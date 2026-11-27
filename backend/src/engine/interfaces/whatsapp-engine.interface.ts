@@ -18,6 +18,7 @@
 // to its own dialect. Full inbound + outbound conformance is being rolled out per-engine.)
 
 import type { ChatKind } from '../identity/wa-id';
+import type { EngineInstanceRuntime } from './engine-runtime.interface';
 
 export enum EngineStatus {
   DISCONNECTED = 'disconnected',
@@ -1458,6 +1459,7 @@ export interface IWhatsAppEngine
     StatusCapability,
     CatalogCapability,
     ChatCapability,
-    PresenceCapability {}
+    PresenceCapability,
+    Partial<EngineInstanceRuntime> {}
 
 

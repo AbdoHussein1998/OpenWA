@@ -33,7 +33,7 @@ describe('durable session runtime attempts', () => {
     await ds.transaction(manager => new AddSessionRuntimeAttempts1789617600000().up(manager.queryRunner!));
     ledger = new SessionRuntimeAttemptService(ds);
     ownership = new SessionOwnershipService(ds.getRepository(Session),new ConfigService({session:{nodeId:'fixture-owner'}}),ledger);
-    const context = {capture: () => ({runtime:{engine:'baileys',key:'fixture',runtimeKind:null},support:()=> 'verified'}),
+    const context = {capture: () => ({runtime:{engine:'baileys',key:'fixture',runtimeKind:null,retirementKind:'baileys'},support:()=> 'verified'}),
       assertCurrent:()=>undefined} as unknown as ProxyAllocationContextService;
     resolver = new ProxyResolverService(ds, {} as ProxyRegistryService, context, ledger);
   });

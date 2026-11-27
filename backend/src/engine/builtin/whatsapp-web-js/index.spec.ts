@@ -1,7 +1,9 @@
 jest.mock('../../adapters/whatsapp-web-js.adapter', () => ({
   WhatsAppWebJsAdapter: jest.fn().mockImplementation((config: unknown) => ({ config })),
 }));
+jest.mock('../../../common/utils/private-dir.util');
 
+import { resolve } from 'node:path';
 import { WhatsAppWebJsPlugin } from './index';
 import { WhatsAppWebJsAdapter } from '../../adapters/whatsapp-web-js.adapter';
 import { PluginContext } from '../../../core/plugins';
@@ -113,7 +115,7 @@ describe('WhatsAppWebJsPlugin.createEngine (opaque config)', () => {
       strictExecutablePath: true,
     });
     expect(config.browserDriver).toBe(browserManager.getBrowser('brave'));
-    expect(config.browserProfileManager.getProfilePath('driver-1')).toContain('/existing/profiles/driver-1');
+    expect(config.browserProfileManager.getProfilePath('driver-1')).toBe(resolve('/existing/profiles', 'driver-1'));
   });
 
   it('exposes the effective profile root used for safe credential purge', () => {

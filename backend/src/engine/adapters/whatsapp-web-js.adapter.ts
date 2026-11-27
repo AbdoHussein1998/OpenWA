@@ -3,6 +3,7 @@ import type { EffectiveNetworkConfig, RouteAdmissionCheck } from '../network/eff
 
 
 import { EventEmitter } from 'events';
+import { localRetirement } from '../interfaces/engine-runtime.interface';
 import { MessageMedia, type Call, type Client, type Message } from 'whatsapp-web.js';
 import {
   CallLinkType,
@@ -506,6 +507,11 @@ export class WhatsAppWebJsAdapter extends EventEmitter implements IWhatsAppEngin
 
   captureBrowserProxyRetirement() {
     return this.lifecycle.captureBrowserProxyRetirement();
+  }
+
+  captureRuntimeRetirement(_identity: string) {
+    const handle = this.captureBrowserProxyRetirement();
+    return handle && localRetirement(handle);
   }
 
   getStatus(): EngineStatus {

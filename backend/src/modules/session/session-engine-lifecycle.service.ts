@@ -15,8 +15,7 @@ import { Repository, DataSource } from 'typeorm';
 import { Session, SessionStatus } from './entities/session.entity';
 import { EngineFactory } from '../../engine/engine.factory';
 import { EngineRegistry } from '../../engine/engine-registry.service';
-import { BaileysAdapter } from '../../engine/adapters/baileys.adapter';
-import { WhatsAppWebJsAdapter } from '../../engine/adapters/whatsapp-web-js.adapter';
+import type { EngineRetirementHandle } from '../../engine/interfaces/engine-runtime.interface';
 import { decideReconnect, clampNumber, type ReconnectAttemptState } from './reconnect-policy';
 import { SessionLivenessWatchdog } from './session-liveness-watchdog.service';
 import { MessageProjector } from './message-projector.service';
@@ -589,13 +588,17 @@ export class SessionEngineLifecycle {
     if (!this.isLiveEngine(id,engine) || this.stoppingSessions.has(id)) throw new RouteAttemptRetiredError();
   }
 
+  private async requireVerifiedRetirement(handle: EngineRetirementHandle): Promise<void> {
+    const result = await handle.retire();
+    if (result.status === 'unverified') throw result.cause;
+    if (result.status !== 'verified' || result.reference !== handle.attemptId) throw new RouteAttemptRetiredError();
+  }
+
   /** Retire only the exact local tracked attempt. Failure keeps the handle and ledger obligation. */
   private captureTrackedRetirement(id: string, engine: IWhatsAppEngine) {
     const attempt = this.trackedEngines.get(engine);
     if (!attempt || !this.runtimeAttempts || !this.ownership?.owns(id) || !this.engines.isRetained(id,engine)) return;
-    const retirement = engine instanceof BaileysAdapter ? {
-      attemptId: `baileys:${attempt.id}`, retire: () => engine.retireTransport(),
-    } : engine instanceof WhatsAppWebJsAdapter ? engine.captureBrowserProxyRetirement() : undefined;
+    const retirement = engine.captureRuntimeRetirement?.(attempt.id);
     if (!retirement) return;
     return {
       attemptId: retirement.attemptId,
@@ -619,7 +622,7 @@ export class SessionEngineLifecycle {
           }
           await this.runtimeAttempts!.beginRetirement(attempt, retirement.attemptId);
           await this.fences.awaitInitialStatus(id,engine);
-          await retirement.retire();
+          await this.requireVerifiedRetirement(retirement);
           await this.awaitPendingTeardown(attempt.sessionName);
           await this.broadcaster.awaitIdle(id,10_000);
           if (!this.ownership?.owns(id) || !this.engines.isRetained(id,engine)) throw new RouteAttemptRetiredError();
@@ -698,10 +701,7 @@ export class SessionEngineLifecycle {
     const generation = this.engineLogScopes.get(engine)?.engineGenerationId;
     const retained = this.proxyStopAttempts.get(id);
     if (!generation || (retained && retained !== engine)) return;
-    const retirement = engine instanceof BaileysAdapter ? {
-      attemptId: `baileys:${generation}`,
-      retire: () => engine.retireTransport(),
-    } : engine instanceof WhatsAppWebJsAdapter ? engine.captureBrowserProxyRetirement() : undefined;
+    const retirement = engine.captureRuntimeRetirement?.(generation);
     if (!retirement) return;
 
     const requireCurrent = () => {
@@ -719,7 +719,7 @@ export class SessionEngineLifecycle {
         this.routeRetiredEngines.add(engine);
         this.markStopping(id);
         this.cancelReconnect(id);
-        await retirement.retire();
+        await this.requireVerifiedRetirement(retirement);
         await this.broadcaster.awaitIdle(id, 10_000);
         requireCurrent();
       },

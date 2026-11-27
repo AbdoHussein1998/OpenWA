@@ -79,7 +79,8 @@ export class ProxyAllocationContextService {
     const current = this.capture().runtime;
     const previous = context.runtime;
     if (current.engine !== previous.engine || current.instance !== previous.instance ||
-        current.runtimeKind !== previous.runtimeKind || current.key !== previous.key) {
+        current.runtimeKind !== previous.runtimeKind || current.retirementKind !== previous.retirementKind ||
+        current.key !== previous.key) {
       throw new ServiceUnavailableException({ code: 'PROXY_ROUTE_CONTEXT_CHANGED' });
     }
     context.assertEvidenceCurrent?.();

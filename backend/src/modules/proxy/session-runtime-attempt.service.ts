@@ -74,7 +74,7 @@ export class SessionRuntimeAttemptService {
     snapshot: AllocationRuntimeSnapshot): Promise<RuntimeReservation> {
     assertProxyMutationTransaction(manager);
     if (!await this.participates(manager, row) || await this.hasOpen(manager, row.id)) throw blocked();
-    const kind = snapshot.engine === 'baileys' ? 'baileys' : snapshot.runtimeKind;
+    const kind = snapshot.retirementKind;
     if (kind !== 'baileys' && kind !== 'chromium-direct' && kind !== 'managed-cdp') throw blocked();
     // Fingerprint identifies the captured selection only; it is NOT network or host evidence.
     await manager.insert(SessionRuntimeAttempt, { id, sessionId: row.id, ownerId, incarnation: this.incarnation,

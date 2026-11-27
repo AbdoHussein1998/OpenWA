@@ -38,7 +38,8 @@ describe('creation-only allocation / migrated SQLite', () => {
     registry = new ProxyRegistryService(ds, new ProxySecretService(new ConfigService(config)));
     deployment = new ProxyDeploymentService(ds, registry);
     release = jest.fn(); support = () => 'verified';
-    const runtime: ProxyAllocationContext['runtime'] = { engine: 'baileys', instance: undefined, runtimeKind: null, key: 'fixture' } as unknown as ProxyAllocationContext['runtime'];
+    const runtime: ProxyAllocationContext['runtime'] = { engine: 'baileys', instance: undefined, runtimeKind: null,
+      retirementKind: 'baileys', key: 'fixture' } as unknown as ProxyAllocationContext['runtime'];
     contexts = { reserve: jest.fn(() => release), capture: jest.fn(() => ({ runtime, support: (network: Parameters<ProxyAllocationContext['support']>[0]) => support(network) })), assertCurrent: jest.fn() };
     allocator = new ProxyAssignmentService(ds, registry, contexts as unknown as ProxyAllocationContextService);
   });

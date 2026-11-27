@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { localRetirement } from '../interfaces/engine-runtime.interface';
 import { ChatLabelsUnsupportedError } from '../../common/errors/chat-labels-unsupported.error';
 import { isChannelJid } from '../identity/wa-id';
 import type * as BaileysLib from '@whiskeysockets/baileys';
@@ -230,6 +231,10 @@ export class BaileysAdapter implements IWhatsAppEngine {
 
   retireTransport(): Promise<void> {
     return this.lifecycle.retireTransport();
+  }
+
+  captureRuntimeRetirement(identity: string) {
+    return localRetirement({ attemptId: `baileys:${identity}`, retire: () => this.retireTransport() });
   }
 
   // Baileys has no separate Chromium process to SIGKILL (destroy() already ends the socket

@@ -64,8 +64,10 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ DATABASE_CONNECTION_TIMEOUT_MS: '10000' })).not.toThrow();
   });
 
-  it('rejects an ENGINE_TYPE typo instead of silently falling back to whatsapp-web.js', () => {
-    expect(() => validateEnv({ ENGINE_TYPE: 'bailys' })).toThrow(/ENGINE_TYPE/);
+  it('validates ENGINE_TYPE syntax before catalog membership is checked at bootstrap', () => {
+    expect(() => validateEnv({ ENGINE_TYPE: 'baileys!' })).toThrow(/ENGINE_TYPE/);
+    expect(() => validateEnv({ ENGINE_TYPE: ' baileys' })).toThrow(/ENGINE_TYPE/);
+    expect(() => validateEnv({ ENGINE_TYPE: 'third-provider' })).not.toThrow();
     expect(() => validateEnv({ ENGINE_TYPE: 'whatsapp-web.js' })).not.toThrow();
     expect(() => validateEnv({ ENGINE_TYPE: 'baileys' })).not.toThrow();
   });

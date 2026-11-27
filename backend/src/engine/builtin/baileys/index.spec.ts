@@ -3,6 +3,7 @@ import type { PluginContext } from '../../../core/plugins';
 jest.mock('../../adapters/baileys.adapter', () => ({
   BaileysAdapter: jest.fn().mockImplementation((config: unknown) => ({ config })),
 }));
+jest.mock('../../../common/utils/private-dir.util');
 
 import { BaileysPlugin } from './index';
 import { BaileysAdapter } from '../../adapters/baileys.adapter';

@@ -1,9 +1,10 @@
 import { Column, Entity, Index, PrimaryColumn } from 'typeorm';
 import { dateColumnType } from '../../../common/utils/column-types';
 import { DateTransformer } from '../../../common/transformers/date.transformer';
+import type { TrackedEngineRuntimeKind } from '../../../engine/interfaces/engine-runtime.interface';
 
 export type RuntimeAttemptState = 'RESERVED' | 'ACTIVE' | 'RETIRING' | 'RETIRED';
-export type TrackedRuntimeKind = 'baileys' | 'chromium-direct' | 'managed-cdp';
+export type TrackedRuntimeKind = TrackedEngineRuntimeKind;
 
 /** Internal lineage ledger. Session ID is a retained historical reference, not a cascading FK. */
 @Entity('session_runtime_attempts')

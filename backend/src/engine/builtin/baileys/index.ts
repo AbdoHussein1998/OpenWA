@@ -1,17 +1,37 @@
-import type { EffectiveNetworkConfig, RouteAdmissionCheck } from '../../network/effective-network-config';
+import { resolve } from 'node:path';
+import { ensurePrivateDir } from '../../../common/utils/private-dir.util';
+import { isSafeSessionName } from '../../../common/utils/path-safety';
+import type { EngineCreateOptions, EngineProvider } from '../../interfaces/engine-provider.interface';
+import type { EngineRuntimeDescriptor, RetirementOutcome } from '../../interfaces/engine-runtime.interface';
+import { resolveEngineNetwork } from '../../network/effective-network-config';
 /**
  * Baileys Engine Plugin
  * Built-in engine plugin that wraps the @whiskeysockets/baileys library (minimal slice).
  */
 
-import { PluginContext, PluginType, IEnginePlugin } from '../../../core/plugins';
+import { PluginContext, PluginType } from '../../../core/plugins';
 import { IWhatsAppEngine } from '../../interfaces/whatsapp-engine.interface';
 import { BaileysAdapter } from '../../adapters/baileys.adapter';
 import { BaileysMessageStore } from '../../types/baileys.types';
 import { LidMappingStore } from '../../identity/lid-mapping-store.service';
 
-export class BaileysPlugin implements IEnginePlugin {
+export class BaileysPlugin implements EngineProvider {
   type = PluginType.ENGINE as const;
+  readonly manifest = {
+    id: 'baileys', name: 'Baileys Engine', version: '1.0.0', type: PluginType.ENGINE as const,
+    description: 'Baileys (WebSocket, no-browser) engine adapter', main: 'index.ts',
+    provides: ['whatsapp-engine'],
+  };
+  readonly authStorage = {
+    reservePurge: (sessionName: string, registeredConfig?: Record<string, unknown>) => ({
+      directories: [this.registeredConfig ?? {}, registeredConfig ?? this.registeredConfig,
+        this.context?.config ?? this.registeredConfig].map(config => ({
+        path: resolve(this.authRoot(config), sessionName),
+      })),
+      assertSafe: async () => {},
+      release: () => {},
+    }),
+  };
   private context?: PluginContext;
 
   // RegisteredConfig (the engine config blob) is also supplied at construction so createEngine
@@ -40,28 +60,38 @@ export class BaileysPlugin implements IEnginePlugin {
   }
 
   createEngine(config: Record<string, unknown>): IWhatsAppEngine {
-    const sessionId = config.sessionId as string;
-    const dbSessionId = config.dbSessionId as string;
-    const proxyUrl = config.proxyUrl as string | undefined;
-    const proxyType = config.proxyType as 'http' | 'https' | 'socks4' | 'socks5' | undefined;
+    return this.create(config as unknown as EngineCreateOptions);
+  }
 
-    // Baileys' own config namespace, read from the opaque per-engine blob the factory supplies via
-    // context.config (the `engine` sub-tree in configuration.ts). Per-call config carries only
-    // engine-neutral fields (sessionId, proxy).
-    const engineConfig = (this.context?.config ?? this.registeredConfig ?? {}) as { baileys?: { authDir?: string } };
-    const authDir = engineConfig.baileys?.authDir ?? './data/baileys';
-
+  create(options: EngineCreateOptions): IWhatsAppEngine {
+    const { sessionId, dbSessionId, proxyUrl, proxyType, network, assertRouteCurrent } = options;
+    if (!isSafeSessionName(sessionId)) throw new Error('Unsafe Baileys session name');
+    resolveEngineNetwork(options);
+    const authDir = this.authRoot(this.context?.config ?? this.registeredConfig);
+    ensurePrivateDir(resolve(authDir, sessionId));
     return new BaileysAdapter({
       sessionId,
       dbSessionId,
       authDir,
       proxyUrl,
       proxyType,
-      ...(config.network !== undefined ? { network: config.network as EffectiveNetworkConfig } : {}),
-      ...(config.assertRouteCurrent ? { assertRouteCurrent: config.assertRouteCurrent as RouteAdmissionCheck } : {}),
+      network,
+      assertRouteCurrent,
       messageStore: this.messageStore,
       lidMappingStore: this.lidMappingStore,
     });
+  }
+
+  private authRoot(config?: Record<string, unknown>): string {
+    return (config?.baileys as { authDir?: string } | undefined)?.authDir ?? './data/baileys';
+  }
+
+  readRuntime(): EngineRuntimeDescriptor {
+    return { runtimeKind: null, retirementKind: 'baileys', key: JSON.stringify(this.getEngineLibrary()) };
+  }
+
+  async recoverRuntime(): Promise<RetirementOutcome> {
+    return { status: 'unsupported' };
   }
 
   getFeatures(): string[] {

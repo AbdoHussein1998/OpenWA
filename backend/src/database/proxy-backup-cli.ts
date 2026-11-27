@@ -8,7 +8,8 @@ import type { ProxyAuthentication } from '../engine/network/effective-network-co
 const MAX_FILE_BYTES=512*1024*1024;
 async function main():Promise<void>{
   // Load the data-source inside the guarded entry point, including CLI env loading.
-  const { default: dataSource } = await import('./data-source');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { default: dataSource } = require('./data-source') as typeof import('./data-source');
   const confirmation = process.env.PROXY_BACKUP_OFFLINE_CONFIRMATION ?? '';
   const [command,path,extra,...rest]=process.argv.slice(2);
   requireBackup(confirmation==='OFFLINE_ALL_WRITERS_AND_RUNTIME_OWNERS_STOPPED','PROXY_BACKUP_OFFLINE_CONFIRMATION_REQUIRED');

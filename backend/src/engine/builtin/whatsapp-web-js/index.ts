@@ -3,7 +3,14 @@
  * Built-in engine plugin that wraps the whatsapp-web.js library
  */
 
-import { PluginContext, PluginType, IEnginePlugin } from '../../../core/plugins';
+import { join, resolve } from 'node:path';
+import { PluginContext, PluginType } from '../../../core/plugins';
+import { createLogger } from '../../../common/services/logger.service';
+import { ensurePrivateDir } from '../../../common/utils/private-dir.util';
+import { isSafeSessionName } from '../../../common/utils/path-safety';
+import type { EngineCreateOptions, EngineProvider } from '../../interfaces/engine-provider.interface';
+import type { EngineAuthPurgeReservation } from '../../interfaces/engine-auth-storage.interface';
+import type { EngineRuntimeDescriptor, RetirementOutcome } from '../../interfaces/engine-runtime.interface';
 import { IWhatsAppEngine } from '../../interfaces/whatsapp-engine.interface';
 import { WhatsAppWebJsAdapter } from '../../adapters/whatsapp-web-js.adapter';
 import { LidMappingStore } from '../../identity/lid-mapping-store.service';
@@ -11,10 +18,17 @@ import { BrowserManager, getLegacyBrowserManager } from '../../browser/browser.m
 import { BrowserSelectionService } from '../../browser/browser-selection.service';
 import { inspectWwebjsRuntime } from '../../adapters/wwebjs-runtime-compat';
 import type { BrowserV2RuntimeSelector } from '../../browser/runtime/browser-v2-runtime-selector';
-import { WwebjsBrowserPreparation, type WwebjsEngineSettings, type WwebjsSessionInput } from '../../browser/runtime/wwebjs-browser-preparation';
+import { WwebjsBrowserPreparation, type WwebjsEngineSettings } from '../../browser/runtime/wwebjs-browser-preparation';
+import { BrowserProfileManager } from '../../browser/browser-profile.manager';
+import { reserveManagedProfilePurge } from '../../browser/runtime/browser-managed-profile-purge';
 
-export class WhatsAppWebJsPlugin implements IEnginePlugin {
+export class WhatsAppWebJsPlugin implements EngineProvider {
   type = PluginType.ENGINE as const;
+  readonly manifest = {
+    id: 'whatsapp-web.js', name: 'WhatsApp Web.js Engine', version: '1.0.0', type: PluginType.ENGINE as const,
+    description: 'Official WhatsApp-web.js engine adapter', main: 'index.ts', provides: ['whatsapp-engine'],
+  };
+  readonly authStorage = { reservePurge: this.reservePurge.bind(this) };
   private context?: PluginContext;
 
   // The engine config blob is also supplied at construction so createEngine has operator
@@ -47,15 +61,16 @@ export class WhatsAppWebJsPlugin implements IEnginePlugin {
   }
 
   createEngine(config: Record<string, unknown>): IWhatsAppEngine {
+    return this.create(config as unknown as EngineCreateOptions);
+  }
+
+  create(options: EngineCreateOptions): IWhatsAppEngine {
+    if (!isSafeSessionName(options.sessionId)) throw new Error('Unsafe WhatsApp Web.js session name');
     const preparation = new WwebjsBrowserPreparation(this.browserManager,
       this.browserSelectionService, this.v2Selector, this.lidMappingStore);
-    return new WhatsAppWebJsAdapter(preparation.prepare(this.effectiveSettings(), {
-      sessionId: config.sessionId as string,
-      proxyUrl: config.proxyUrl as WwebjsSessionInput['proxyUrl'],
-      proxyType: config.proxyType as WwebjsSessionInput['proxyType'],
-      ...(config.network !== undefined ? { network: config.network as WwebjsSessionInput['network'] } : {}),
-      ...(config.assertRouteCurrent ? { assertRouteCurrent: config.assertRouteCurrent as WwebjsSessionInput['assertRouteCurrent'] } : {}),
-    }));
+    const config = preparation.prepare(this.effectiveSettings(), options);
+    ensurePrivateDir(join(resolve(config.sessionDataPath ?? './data/sessions'), `session-${options.sessionId}`));
+    return new WhatsAppWebJsAdapter(config);
   }
 
   /** Uses the same effective plugin overrides and selection as createEngine. */
@@ -68,7 +83,19 @@ export class WhatsAppWebJsPlugin implements IEnginePlugin {
     return (this.context?.config ?? this.registeredConfig ?? {}) as WwebjsEngineSettings;
   }
 
-  /** The same persisted plugin override is used for launch and credential purge. */
+  readRuntime(): EngineRuntimeDescriptor {
+    const { selected, managedCdp } = this.readBrowserSelection();
+    const reference = managedCdp?.reference ?? selected.reference;
+    const entry = selected.registry.resolveReference(reference);
+    const runtimeKind = entry.descriptor.runtimeKind;
+    return {
+      runtimeKind,
+      retirementKind: runtimeKind === 'container-cdp' ? null : runtimeKind,
+      key: JSON.stringify([reference.origin, reference.providerId, reference.version, reference.artifactSha256 ?? null,
+        selected.registry.generation, selected.settings, entry.revision ?? null, process.platform, process.arch]),
+    };
+  }
+
   getEffectiveProfileBasePath(): string {
     return new WwebjsBrowserPreparation(this.browserManager, this.browserSelectionService)
       .profileBasePath(this.effectiveSettings());
@@ -76,6 +103,36 @@ export class WhatsAppWebJsPlugin implements IEnginePlugin {
 
   getEffectiveSessionDataPath(): string {
     return this.effectiveSettings().sessionDataPath ?? './data/sessions';
+  }
+
+  async recoverRuntime(): Promise<RetirementOutcome> {
+    return { status: 'unsupported' };
+  }
+
+  private reservePurge(sessionName: string, registeredConfig?: Record<string, unknown>): EngineAuthPurgeReservation {
+    const preparation = new WwebjsBrowserPreparation(this.browserManager, this.browserSelectionService);
+    const configurations = [this.registeredConfig ?? {}, registeredConfig ?? this.registeredConfig ?? {}, this.effectiveSettings()] as WwebjsEngineSettings[];
+    const profileRoots = new Set(configurations.map(settings => resolve(preparation.profileBasePath(settings))));
+    const managers = [...profileRoots].map(root => new BrowserProfileManager(root, [], this.browserManager));
+    const managed = reserveManagedProfilePurge(sessionName);
+    const logger = createLogger('EngineFactory');
+    return {
+      directories: [
+        ...configurations.map(settings => ({
+          path: join(resolve(settings.sessionDataPath ?? './data/sessions'), `session-${sessionName}`),
+        })),
+        ...managers.map(manager => ({ path: manager.getProfilePath(sessionName) })),
+        ...managed.paths.map(path => ({ path, assertCurrent: () => managed.assertCurrent(path) })),
+      ],
+      async assertSafe() {
+        for (const manager of managers) {
+          await manager.assertProfileUnlocked(sessionName);
+          await manager.assertNoConflictingBrowserProcesses(sessionName, logger);
+        }
+        for (const manager of managers) await manager.assertProfileUnlocked(sessionName);
+      },
+      release: managed.release,
+    };
   }
 
   getFeatures(): string[] {
