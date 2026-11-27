@@ -120,8 +120,8 @@ Replace proposed names with final source symbols. Remove obsolete references. Ke
 | Workstream | Phases | Status | Commit / evidence | Blocking dependencies |
 |---|---|---|---|---|
 | Architecture | 1.1–1.7 | IMPLEMENTED, ACCEPTANCE OPEN | `170fa1cb32bf7848830906b7a644992003bc3e3d`, [Plan 01 evidence](#plan-01-evidence) | Missing readiness archive and current inventory fixture. Baseline regression failures. |
-| Runtime/network | 2.1–2.4 | HARDENING IMPLEMENTED, G2 BLOCKED | `fcacd5042fe7ddd2f84da1212b8aa9c6b33252dd`, [Plan 02 evidence](#plan-02-evidence) | Trusted native launch and containment host, cross-process retirement proof, and live canaries. |
-| Data/recovery | 3.1–3.3 | NOT STARTED | — | G1/G2 for recovery |
+| Runtime/network | 2.1–2.4 | OPERATOR ACCEPTED, G2 UNVERIFIED | `fcacd5042fe7ddd2f84da1212b8aa9c6b33252dd`, [Plan 02 evidence](#plan-02-evidence) | Operator will run the full Linux tests. Cross-process retirement proof remains open. |
+| Data/recovery | 3.1–3.3 | SCHEMA AND BACKUP PILOT DELIVERED, G3 OPEN | `92ff81155051e3f008602a586da3820166394f89`, [Plan 03 evidence](#plan-03-evidence) | Chromium auth restore, live reconnect, and G2-dependent deletion recovery. |
 | Production | 4.1–4.7 | NOT STARTED | — | G0 for early work; G3 final |
 
 Per phase: record changed/new/deleted files, contract versions, migration IDs, commands and evidence, decisions, blockers, rollback impact, documentation updates and next action. Agent 0 maintains this ledger. Start by issuing Plan 01 to Agent 1, Plan 02 analysis-only to Agent 2, Plan 03 schema phase to Agent 3, and Plan 04 early build/frontend tasks to Agent 4.
@@ -186,4 +186,31 @@ Jest ran from `backend` with `node node_modules/jest/bin/jest.js --runInBand --s
 | Windows proxy transitions | `src/modules/proxy/proxy-deletion.integration.spec.ts`, `src/modules/proxy/proxy-reconfiguration.integration.spec.ts`, `src/modules/proxy/proxy-registry.integration.spec.ts` | Exit 0. 24 passed. |
 | Linux host preflight | `bash phase4-host-preflight.sh --inspect` from `src/engine/browser/platform/native-supervisor` | Exit 1. Missing dedicated cgroup parent, supervisor identity, child UID/GID, and Go. Docker Desktop's Linux daemon was unavailable. |
 
-Rollback can use the prior deployment and its credential roots. Evidence signed for v1 cannot approve the v2 transport. Keep all production proxy flags disabled until the applicable gates pass. Plan 03 is awaiting user approval, and its retirement-dependent work requires G2 proof.
+Rollback can use the prior deployment and its credential roots. Evidence signed for v1 cannot approve the v2 transport. Keep all production proxy flags disabled until the applicable gates pass. The operator accepted Plan 02 as a workstream and authorized Plan 03 while retaining the full Linux tests. Retirement-dependent work still requires G2 proof.
+
+### Plan 03 evidence
+
+Plan 03 is on `feature/data-recovery` from `e47922de`. The implementation revision is `data-recovery-v3`. The file manifest is available with `git show --name-status --format= 92ff8115`. No existing migration or drift fixture was edited and no migration ID was added. See the [data recovery workflow](../backend/docs/data-recovery/workflow.md).
+
+| Phase | Result |
+| --- | --- |
+| 3.1 | Main SQLite defaults to migrations, and production rejects synchronization. Both SQLite chains and the PostgreSQL boot chain ran with real drivers. Fixture upgrades retained existing records and constraint checks. The PostgreSQL v2 backup now reads the catalog and leaves the generated search column to PostgreSQL. |
+| 3.2 | Linux Baileys and SQLite/SQLite detached restore pilot. A versioned encrypted capsule binds the account, provider version, migration ledgers, and auth file checksums. Separate sealed proxy credentials bind their exact route and revision and can be reprovisioned under a new keyring. Full Chromium auth, authenticated PostgreSQL capsules, and live pairing-free reconnect remain open. |
+| 3.3 | Existing permanent-deletion reservations and fail-closed foreign-runtime fences passed focused tests. Automatic adoption of interrupted deletion awaits trusted retirement and storage identity. |
+
+The historical SQLite dry-run snapshots reported two failures both before and after the implementation. Observed differences include legacy date declarations, boolean default representation, and anonymous versus generated constraint names. The SQLite upgrade and proxy catalog checks exercised the physical constraints. The PostgreSQL baseline dry-run schema builder failed when it looked for TypeORM metadata for the migration-owned `body_ts` column. The backup now bypasses that dependency and the real PostgreSQL fixture confirms that imported text is indexed through the generated column.
+
+The Windows lane used Node 24.21.0 and better-sqlite3 13.2.0. The Linux lanes used Node 22.22.3 in WSL with a disposable PostgreSQL 16.15 server bound to a private Unix socket. The PostgreSQL test binary archive's SHA-256 is `653ABC065C682B85D3DA50168FB95DC524BD85426CDEC9CE3695A550EF431DF2`. It was sourced from the [Zonky project](https://github.com/zonkyio/embedded-postgres-binaries). Logs are retained as `%TEMP%\openwa-plan03-*.log`.
+
+| Check from `backend` | Result |
+| --- | --- |
+| `npm run build` | Exit 0. |
+| `node node_modules/jest/bin/jest.js --runInBand --silent --runTestsByPath src/config/configuration.spec.ts src/config/env.validation.spec.ts src/database/authenticated-backup-file.spec.ts src/database/proxy-schema-audit.spec.ts src/database/sqlite-schema-upgrade.spec.ts src/database/baileys-auth-backup.integration.spec.ts src/modules/infra/proxy-backup-v2.integration.spec.ts` | Exit 0. 80 passed and 2 Linux-only checks skipped in Windows. Both SQLite upgrade cases also passed individually. |
+| `node node_modules/jest/bin/jest.js --config test/jest-e2e.json --runInBand --silent --runTestsByPath test/sqlite-chain-boot.e2e-spec.ts` | Exit 0. 3 passed against fresh SQLite data and main files. |
+| `node node_modules/jest/bin/jest.js --runInBand --silent --runTestsByPath src/database/migrations/__tests__/managed-proxy-foundation.pg.spec.ts src/database/migrations/__tests__/pg-boot-migrations.pg.spec.ts src/modules/infra/proxy-backup-v2.pg.spec.ts` | Exit 0. 3 passed against PostgreSQL 16.15. |
+| `node node_modules/jest/bin/jest.js --runInBand --silent --runTestsByPath src/database/authenticated-backup-file.spec.ts src/engine/builtin/baileys/baileys-auth-snapshot.spec.ts src/database/baileys-auth-backup.integration.spec.ts` | Exit 0 across two Linux runs. 5 passed, including full detached main/data/auth staging and rejection of an incompatible manifest. |
+| Linux compiled CLI smoke with synthetic SQLite data, auth files and proxy credentials | Exit 0 for the four documented commands in order. Verified restored STOP, byte-identical auth, and successful sealed proxy reprovisioning. See `cli-smoke` logs. |
+| `node node_modules/jest/bin/jest.js --runInBand --silent --runTestsByPath src/modules/proxy/session-runtime-attempt.integration.spec.ts --testNamePattern='locally owned idle tracked deletion\|expired foreign owners'` | Exit 0. 2 passed and 7 filtered out. |
+| `node node_modules/jest/bin/jest.js --testPathIgnorePatterns='/node_modules/' --runInBand --silent --runTestsByPath src/database/migrations/__tests__/migration-drift.spec.ts` | Exit 1. The two historical snapshot mismatches also reproduced on the baseline. |
+
+Keep restored directories detached until reviewed storage and runtime activation. The original source remains the rollback point. G3 acceptance and Plan 04 approval are open.
