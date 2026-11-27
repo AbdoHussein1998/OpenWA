@@ -213,4 +213,36 @@ The Windows lane used Node 24.21.0 and better-sqlite3 13.2.0. The Linux lanes us
 | `node node_modules/jest/bin/jest.js --runInBand --silent --runTestsByPath src/modules/proxy/session-runtime-attempt.integration.spec.ts --testNamePattern='locally owned idle tracked deletion\|expired foreign owners'` | Exit 0. 2 passed and 7 filtered out. |
 | `node node_modules/jest/bin/jest.js --testPathIgnorePatterns='/node_modules/' --runInBand --silent --runTestsByPath src/database/migrations/__tests__/migration-drift.spec.ts` | Exit 1. The two historical snapshot mismatches also reproduced on the baseline. |
 
-Keep restored directories detached until reviewed storage and runtime activation. The original source remains the rollback point. G3 acceptance and Plan 04 approval are open.
+Keep restored directories detached until reviewed storage and runtime activation. The original source remains the rollback point. The operator approved starting Plan 04 and deferred testing the remaining recovery case. G3 staging verification remains open.
+
+### Plan 04 evidence
+
+The local implementation is `ed1aacd2` and `c83efdb5` on `feature/production-acceptance`, based on `30d9795a`. File manifests are available with `git show --name-status --format= ed1aacd2 c83efdb5`. No dependency pins or migration IDs changed. See the [acceptance gates](../backend/docs/production-acceptance/architecture.md) and [operator workflow](../backend/docs/production-acceptance/workflow.md).
+
+| Gate | Outcome |
+| --- | --- |
+| G4-BUILD | Partial. Both builds and focused database and backend checks passed. Clean backend installation on the pinned Windows Node version and broad backend lanes remain open. The operator retained the full Linux pass. |
+| G4-UX | Local checks passed. Scoped eight stylesheets, named the upload and template controls, pinned existing exact English fallbacks, and added regressions for polling cancellation and read-only retries. The built bundle passed Chromium admin and viewer checks against a loopback fixture. Live staging tenant and API verification remains open. |
+| G4-LIVE | Pending authorized accounts, staged endpoints, and trusted containment and network observation for both engines. |
+| G4-RECOVERY | Operator deferred the outstanding recovery test. G3 staging evidence remains open. |
+| G4-LOAD | Pending a measured staging host, signed-off workload and agreed SLOs. No capacity result for 136 connected sessions or 300 app users. |
+| G4-DEPLOY | Both Compose renders passed with disabled feature flags, migrations and an optional read-only evidence mount. The local Docker Linux daemon was unavailable for image or container checks. |
+| G4-RELEASE | Open pending verification, canary and operator approval. |
+
+Frontend verification used Node 22.22.3 and backend verification used the installed Windows Node 24.21.0 and SQLite binding unless otherwise stated. The PostgreSQL smoke used Node 22.22.3 and PostgreSQL 16.15 in WSL on a private socket. Logs and local fixture screenshots are under `%TEMP%\openwa-plan04-*`. The evidence contains no live session or staging account data. SDK-specific acceptance was outside the plan scope.
+
+| Command or lane | Observed result |
+| --- | --- |
+| Frontend `npm ci` in an isolated directory | Exit 0 with the checked-in lockfile and lifecycle enabled. |
+| Frontend `npm run typecheck`, `npm run build`, `npm test` and `npm run i18n:check` | Exit 0. All 452 tests passed. Existing locale fallback warnings remain visible. |
+| `node acceptance/check-dashboard.mjs` | Exit 0. Chrome passed admin checks at 1440 × 900 and 390 × 844, and viewer access at 390 × 844. See the temporary screenshots. |
+| `node acceptance/check-compose.mjs` | Exit 0. Production and development Compose renders passed base and evidence overlay checks. |
+| Backend isolated `npm ci` on Windows Node 22.22.3 | Exit 1. better-sqlite3 fell back to node-gyp and no compatible Visual Studio C++ build toolchain was available. |
+| Backend `npm run postinstall`, `npm run deps:check`, `npm run build` and `npm run test:scripts` | Exit 0 on the installed Windows runtime. Postinstall restored the WhatsApp Web bridge patch and verified the Baileys patches. 139 script tests passed. |
+| Backend focused Jest checks | Exit 0. 124 tests across Compose parity, env precedence, env validation, proxy registry and proxy allocation passed. |
+| Backend SQLite e2e boot and `npm run test:pg-smoke` | Exit 0. Three SQLite migration chain checks passed. PostgreSQL applied all 42 data migrations, and all generated UUID primary keys had database defaults. The smoke command now uses the production migration loader and excludes the two additional intentionally app-supplied IDs. |
+| Backend `npm test -- --runInBand --silent` | Exit 1. Multiple backend failures preceded the upload-spool unhandled client-abort error, so the lane did not produce a complete count. |
+| Backend `npm run test:e2e -- --silent` | Exit 1. Migrated schema boot, suite-specific SQLite files, and current API key provisioning restored test execution. 16 suites passed and 7 failed. 168 tests passed, 13 failed and three were marked todo. Remaining failures cover queue module loading, webhook delivery and replay, session forwarding and teardown, scoped stats and infrastructure export. |
+| Backend `npm run test:docs -- --runInBand` | Exit 1. 242 tests passed and 43 failed, including missing documentation and CI fixtures and historical migration drift. |
+
+The source changes require no data conversion. Use the recorded rollback workflow for a staging or production rollback, and preserve tracking when retirement is unresolved.
