@@ -8,12 +8,17 @@
 // Runs against the compiled migrations in dist/ (so it matches `migration:run:prod`); `npm run build`
 // first. Configured from DATABASE_* env vars.
 require('reflect-metadata');
-const path = require('path');
 const { DataSource } = require('typeorm');
+const { loadMigrationFiles } = require('../dist/database/migration-files');
 
 // @PrimaryColumn tables: their `id` is supplied by the application, so it legitimately has NO DB default.
 // Everything else with an `id` column is expected to be a generated-uuid PK that MUST carry a default.
-const APP_GENERATED_ID_TABLES = ['ingress_events', 'plugin_instances'];
+const APP_GENERATED_ID_TABLES = [
+  'ingress_events',
+  'plugin_instances',
+  'session_runtime_attempts',
+  'proxy_backup_history',
+];
 
 async function main() {
   // Mirror the migration CLI (data-source.ts): a non-public POSTGRES_SCHEMA sets the session
@@ -28,12 +33,16 @@ async function main() {
     username: process.env.DATABASE_USERNAME || 'openwa',
     password: process.env.DATABASE_PASSWORD || 'openwa',
     database: process.env.DATABASE_NAME || 'openwa',
-    migrations: [path.join(__dirname, '..', 'dist', 'database', 'migrations', '*.js')],
+    migrations: loadMigrationFiles('data'),
     ...(useCustomSearchPath ? { extra: { options: `-c search_path=${schema},public` } } : {}),
   });
 
   await ds.initialize();
   const ran = await ds.runMigrations();
+  if (ran.length === 0) {
+    await ds.destroy();
+    throw new Error('No data migrations ran. Use a fresh disposable PostgreSQL database.');
+  }
   console.log(`Applied ${ran.length} data migrations to PostgreSQL from scratch.`);
 
   // Auto-coverage: any `id` column with no DEFAULT that isn't an app-generated PK is a uuid-PK table

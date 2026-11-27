@@ -67,6 +67,7 @@
     "logs": "Kayıtlar (Logs)"
   },
   "chats": {
+    "selectTemplate": "Şablon seç",
     "media": {
       "location": "Konum",
       "call": "Arama",

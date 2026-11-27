@@ -67,6 +67,7 @@
     "logs": "로그"
   },
   "chats": {
+    "selectTemplate": "템플릿 선택",
     "media": {
       "location": "위치",
       "call": "통화",

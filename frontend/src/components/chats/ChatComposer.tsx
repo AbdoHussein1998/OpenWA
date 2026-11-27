@@ -1276,6 +1276,7 @@ function ChatComposer({
             ) : (
               <select
                 className="template-select"
+                aria-label={t('chats.selectTemplate', 'Select template')}
                 value=""
                 onChange={(event: ChangeEvent<HTMLSelectElement>) => {
                   const template =

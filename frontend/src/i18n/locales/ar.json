@@ -67,6 +67,7 @@
     "logs": "السجلات"
   },
   "chats": {
+    "selectTemplate": "اختر قالبًا",
     "media": {
       "location": "الموقع",
       "call": "مكالمة",

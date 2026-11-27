@@ -8,7 +8,7 @@
   margin-bottom: 2rem;
 }
 
-.admin-team-leaders-header-actions {
+:where(.admin-team-leaders-page) .admin-team-leaders-header-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -16,7 +16,7 @@
   flex-wrap: wrap;
 }
 
-.admin-team-leaders-create-btn {
+:where(.admin-team-leaders-page) .admin-team-leaders-create-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -38,26 +38,26 @@
     box-shadow 160ms ease;
 }
 
-.admin-team-leaders-create-btn:hover:not(:disabled) {
+:where(.admin-team-leaders-page) .admin-team-leaders-create-btn:hover:not(:disabled) {
   background: #15803d;
   border-color: #166534;
   box-shadow: 0 6px 16px rgba(22, 163, 74, 0.2);
   transform: translateY(-1px);
 }
 
-.admin-team-leaders-create-btn:focus-visible {
+:where(.admin-team-leaders-page) .admin-team-leaders-create-btn:focus-visible {
   outline: 3px solid rgba(34, 197, 94, 0.25);
   outline-offset: 2px;
 }
 
-.admin-team-leaders-create-btn:disabled {
+:where(.admin-team-leaders-page) .admin-team-leaders-create-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
   transform: none;
   box-shadow: none;
 }
 
-.admin-team-leaders-loading {
+:where(.admin-team-leaders-page) .admin-team-leaders-loading {
   min-height: 400px;
   display: flex;
   align-items: center;
@@ -66,7 +66,7 @@
   color: var(--text-muted);
 }
 
-.admin-team-leaders-alert {
+:where(.admin-team-leaders-page) .admin-team-leaders-alert {
   display: flex;
   align-items: flex-start;
   gap: 0.75rem;
@@ -77,7 +77,7 @@
   background: var(--bg-white);
 }
 
-.admin-team-leaders-alert > div {
+:where(.admin-team-leaders-page) .admin-team-leaders-alert > div {
   min-width: 0;
   flex: 1;
   display: flex;
@@ -85,36 +85,36 @@
   gap: 0.2rem;
 }
 
-.admin-team-leaders-alert strong {
+:where(.admin-team-leaders-page) .admin-team-leaders-alert strong {
   color: var(--text-primary);
   font-size: 0.875rem;
 }
 
-.admin-team-leaders-alert span {
+:where(.admin-team-leaders-page) .admin-team-leaders-alert span {
   color: var(--text-secondary);
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
 
-.admin-team-leaders-alert--error {
+:where(.admin-team-leaders-page) .admin-team-leaders-alert--error {
   border-color: rgba(239, 68, 68, 0.3);
   background: rgba(239, 68, 68, 0.08);
 }
 
-.admin-team-leaders-alert--error > svg {
+:where(.admin-team-leaders-page) .admin-team-leaders-alert--error > svg {
   flex: 0 0 auto;
   margin-top: 0.1rem;
   color: var(--error-text);
 }
 
-.admin-team-leaders-summary-grid {
+:where(.admin-team-leaders-page) .admin-team-leaders-summary-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
   margin-bottom: 1.5rem;
 }
 
-.admin-team-leaders-summary-card {
+:where(.admin-team-leaders-page) .admin-team-leaders-summary-card {
   min-width: 0;
   display: flex;
   align-items: flex-start;
@@ -126,7 +126,7 @@
   box-shadow: var(--shadow-sm);
 }
 
-.admin-team-leaders-summary-icon {
+:where(.admin-team-leaders-page) .admin-team-leaders-summary-icon {
   width: 2.5rem;
   height: 2.5rem;
   flex: 0 0 auto;
@@ -137,14 +137,14 @@
   color: var(--primary-text);
 }
 
-.admin-team-leaders-summary-card > div:last-child {
+:where(.admin-team-leaders-page) .admin-team-leaders-summary-card > div:last-child {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
 }
 
-.admin-team-leaders-summary-label {
+:where(.admin-team-leaders-page) .admin-team-leaders-summary-label {
   color: var(--text-muted);
   font-size: 0.7rem;
   font-weight: 700;
@@ -152,19 +152,19 @@
   letter-spacing: 0.05em;
 }
 
-.admin-team-leaders-summary-value {
+:where(.admin-team-leaders-page) .admin-team-leaders-summary-value {
   color: var(--text-primary);
   font-size: 1.65rem;
   line-height: 1.1;
 }
 
-.admin-team-leaders-summary-hint {
+:where(.admin-team-leaders-page) .admin-team-leaders-summary-hint {
   color: var(--text-secondary);
   font-size: 0.75rem;
   line-height: 1.4;
 }
 
-.admin-team-leaders-section {
+:where(.admin-team-leaders-page) .admin-team-leaders-section {
   overflow: hidden;
   background: var(--bg-white);
   border: 1px solid var(--border);
@@ -172,7 +172,7 @@
   box-shadow: var(--shadow-sm);
 }
 
-.admin-team-leaders-toolbar {
+:where(.admin-team-leaders-page) .admin-team-leaders-toolbar {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -181,17 +181,17 @@
   border-bottom: 1px solid var(--border);
 }
 
-.admin-team-leaders-toolbar > div {
+:where(.admin-team-leaders-page) .admin-team-leaders-toolbar > div {
   min-width: 0;
 }
 
-.admin-team-leaders-toolbar h2 {
+:where(.admin-team-leaders-page) .admin-team-leaders-toolbar h2 {
   margin: 0;
   color: var(--text-primary);
   font-size: 1rem;
 }
 
-.admin-team-leaders-toolbar p {
+:where(.admin-team-leaders-page) .admin-team-leaders-toolbar p {
   max-width: 720px;
   margin: 0.35rem 0 0;
   color: var(--text-secondary);
@@ -199,7 +199,7 @@
   line-height: 1.5;
 }
 
-.admin-team-leaders-search {
+:where(.admin-team-leaders-page) .admin-team-leaders-search {
   width: min(390px, 100%);
   flex: 0 1 390px;
   display: flex;
@@ -212,11 +212,11 @@
   border-radius: var(--radius);
 }
 
-.admin-team-leaders-search:focus-within {
+:where(.admin-team-leaders-page) .admin-team-leaders-search:focus-within {
   border-color: var(--primary);
 }
 
-.admin-team-leaders-search input {
+:where(.admin-team-leaders-page) .admin-team-leaders-search input {
   width: 100%;
   min-width: 0;
   padding: 0;
@@ -228,23 +228,23 @@
   font-size: 0.875rem;
 }
 
-.admin-team-leaders-search input::placeholder {
+:where(.admin-team-leaders-page) .admin-team-leaders-search input::placeholder {
   color: var(--text-muted);
 }
 
-.admin-team-leaders-table-container {
+:where(.admin-team-leaders-page) .admin-team-leaders-table-container {
   width: 100%;
   overflow-x: auto;
 }
 
-.admin-team-leaders-table {
+:where(.admin-team-leaders-page) .admin-team-leaders-table {
   width: 100%;
   min-width: 1080px;
   border-collapse: collapse;
   font-size: 0.875rem;
 }
 
-.admin-team-leaders-table thead th {
+:where(.admin-team-leaders-page) .admin-team-leaders-table thead th {
   padding: 1rem 1.15rem;
   background: var(--bg-light);
   border-bottom: 1px solid var(--border);
@@ -257,37 +257,37 @@
   white-space: nowrap;
 }
 
-.admin-team-leaders-table tbody td {
+:where(.admin-team-leaders-page) .admin-team-leaders-table tbody td {
   padding: 1rem 1.15rem;
   border-bottom: 1px solid var(--border);
   color: var(--text-secondary);
   vertical-align: middle;
 }
 
-.admin-team-leaders-table tbody tr:last-child td {
+:where(.admin-team-leaders-page) .admin-team-leaders-table tbody tr:last-child td {
   border-bottom: none;
 }
 
-.admin-team-leaders-table tbody tr:hover {
+:where(.admin-team-leaders-page) .admin-team-leaders-table tbody tr:hover {
   background: rgba(37, 211, 102, 0.05);
 }
 
-.admin-team-leaders-table tbody tr:nth-child(even) {
+:where(.admin-team-leaders-page) .admin-team-leaders-table tbody tr:nth-child(even) {
   background: rgba(148, 163, 184, 0.06);
 }
 
-.admin-team-leaders-table tbody tr:nth-child(even):hover {
+:where(.admin-team-leaders-page) .admin-team-leaders-table tbody tr:nth-child(even):hover {
   background: rgba(37, 211, 102, 0.05);
 }
 
-.admin-team-leaders-name-cell {
+:where(.admin-team-leaders-page) .admin-team-leaders-name-cell {
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 0.75rem;
 }
 
-.admin-team-leaders-avatar {
+:where(.admin-team-leaders-page) .admin-team-leaders-avatar {
   width: 2.25rem;
   height: 2.25rem;
   flex: 0 0 auto;
@@ -298,44 +298,44 @@
   color: var(--primary-text);
 }
 
-.admin-team-leaders-name-cell > div:last-child {
+:where(.admin-team-leaders-page) .admin-team-leaders-name-cell > div:last-child {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
 }
 
-.admin-team-leaders-name-cell strong {
+:where(.admin-team-leaders-page) .admin-team-leaders-name-cell strong {
   color: var(--text-primary);
   font-weight: 600;
   white-space: nowrap;
 }
 
-.admin-team-leaders-name-cell span {
+:where(.admin-team-leaders-page) .admin-team-leaders-name-cell span {
   color: var(--text-muted);
   font-size: 0.75rem;
 }
 
-.admin-team-leaders-email {
+:where(.admin-team-leaders-page) .admin-team-leaders-email {
   color: var(--text-primary);
   text-decoration: none;
   overflow-wrap: anywhere;
 }
 
-.admin-team-leaders-email:hover {
+:where(.admin-team-leaders-page) .admin-team-leaders-email:hover {
   color: var(--primary-text);
   text-decoration: underline;
 }
 
-.admin-team-leaders-muted {
+:where(.admin-team-leaders-page) .admin-team-leaders-muted {
   color: var(--text-muted);
 }
 
-.admin-team-leaders-count-cell {
+:where(.admin-team-leaders-page) .admin-team-leaders-count-cell {
   width: 84px;
 }
 
-.admin-team-leaders-count-badge {
+:where(.admin-team-leaders-page) .admin-team-leaders-count-badge {
   min-width: 2.25rem;
   height: 2rem;
   display: inline-grid;
@@ -347,19 +347,19 @@
   line-height: 1;
 }
 
-.admin-team-leaders-count-badge--sessions {
+:where(.admin-team-leaders-page) .admin-team-leaders-count-badge--sessions {
   background: rgba(59, 130, 246, 0.1);
   color: #2563eb;
   border: 1px solid rgba(59, 130, 246, 0.18);
 }
 
-.admin-team-leaders-count-badge--agents {
+:where(.admin-team-leaders-page) .admin-team-leaders-count-badge--agents {
   background: rgba(22, 163, 74, 0.1);
   color: #15803d;
   border: 1px solid rgba(22, 163, 74, 0.18);
 }
 
-.admin-team-leaders-id {
+:where(.admin-team-leaders-page) .admin-team-leaders-id {
   display: inline-block;
   max-width: 230px;
   overflow: hidden;
@@ -374,17 +374,17 @@
   vertical-align: middle;
 }
 
-.admin-team-leaders-date {
+:where(.admin-team-leaders-page) .admin-team-leaders-date {
   white-space: nowrap;
 }
 
-.admin-team-leaders-actions-heading,
-.admin-team-leaders-actions-cell {
+:where(.admin-team-leaders-page) .admin-team-leaders-actions-heading,
+:where(.admin-team-leaders-page) .admin-team-leaders-actions-cell {
   text-align: right;
 }
 
-.admin-team-leaders-manage-btn,
-.admin-team-leaders-inline-action {
+:where(.admin-team-leaders-page) .admin-team-leaders-manage-btn,
+:where(.admin-team-leaders-page) .admin-team-leaders-inline-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -403,29 +403,29 @@
     color 150ms ease;
 }
 
-.admin-team-leaders-manage-btn {
+:where(.admin-team-leaders-page) .admin-team-leaders-manage-btn {
   padding: 0.55rem 0.75rem;
 }
 
-.admin-team-leaders-inline-action {
+:where(.admin-team-leaders-page) .admin-team-leaders-inline-action {
   flex: 0 0 auto;
   padding: 0.48rem 0.65rem;
 }
 
-.admin-team-leaders-manage-btn:hover:not(:disabled),
-.admin-team-leaders-inline-action:hover:not(:disabled) {
+:where(.admin-team-leaders-page) .admin-team-leaders-manage-btn:hover:not(:disabled),
+:where(.admin-team-leaders-page) .admin-team-leaders-inline-action:hover:not(:disabled) {
   border-color: rgba(37, 211, 102, 0.5);
   background: rgba(37, 211, 102, 0.08);
   color: var(--primary-text);
 }
 
-.admin-team-leaders-manage-btn:disabled,
-.admin-team-leaders-inline-action:disabled {
+:where(.admin-team-leaders-page) .admin-team-leaders-manage-btn:disabled,
+:where(.admin-team-leaders-page) .admin-team-leaders-inline-action:disabled {
   opacity: 0.48;
   cursor: not-allowed;
 }
 
-.admin-team-leaders-empty-state {
+:where(.admin-team-leaders-page) .admin-team-leaders-empty-state {
   min-height: 300px;
   display: flex;
   flex-direction: column;
@@ -437,11 +437,11 @@
   color: var(--text-muted);
 }
 
-.admin-team-leaders-empty-state--compact {
+:where(.admin-team-leaders-page) .admin-team-leaders-empty-state--compact {
   min-height: 240px;
 }
 
-.admin-team-leaders-empty-icon {
+:where(.admin-team-leaders-page) .admin-team-leaders-empty-icon {
   width: 3.5rem;
   height: 3.5rem;
   display: grid;
@@ -451,14 +451,14 @@
   color: var(--text-muted);
 }
 
-.admin-team-leaders-empty-state h3 {
+:where(.admin-team-leaders-page) .admin-team-leaders-empty-state h3 {
   margin: 0;
   color: var(--text-secondary);
   font-size: 1.125rem;
   font-weight: 600;
 }
 
-.admin-team-leaders-empty-state p {
+:where(.admin-team-leaders-page) .admin-team-leaders-empty-state p {
   max-width: 420px;
   margin: 0;
   color: var(--text-muted);
@@ -466,7 +466,7 @@
   line-height: 1.5;
 }
 
-.admin-team-leaders-note {
+:where(.admin-team-leaders-page) .admin-team-leaders-note {
   display: flex;
   align-items: flex-start;
   gap: 0.65rem;
@@ -478,13 +478,13 @@
   color: var(--text-secondary);
 }
 
-.admin-team-leaders-note svg {
+:where(.admin-team-leaders-page) .admin-team-leaders-note svg {
   flex: 0 0 auto;
   margin-top: 0.1rem;
   color: var(--info);
 }
 
-.admin-team-leaders-note p {
+:where(.admin-team-leaders-page) .admin-team-leaders-note p {
   margin: 0;
   font-size: 0.8125rem;
   line-height: 1.5;
@@ -492,17 +492,17 @@
 
 /* Create Team Leader modal */
 
-.admin-team-leaders-create-form {
+:where(.admin-team-leaders-page) .admin-team-leaders-create-form {
   display: grid;
   gap: 1rem;
 }
 
-.admin-team-leaders-create-form label {
+:where(.admin-team-leaders-page) .admin-team-leaders-create-form label {
   display: grid;
   gap: 0.45rem;
 }
 
-.admin-team-leaders-create-form label > span {
+:where(.admin-team-leaders-page) .admin-team-leaders-create-form label > span {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -512,13 +512,13 @@
   font-weight: 700;
 }
 
-.admin-team-leaders-create-form label small {
+:where(.admin-team-leaders-page) .admin-team-leaders-create-form label small {
   color: var(--text-muted);
   font-size: 0.7rem;
   font-weight: 500;
 }
 
-.admin-team-leaders-create-form input {
+:where(.admin-team-leaders-page) .admin-team-leaders-create-form input {
   width: 100%;
   box-sizing: border-box;
   padding: 0.72rem 0.8rem;
@@ -529,19 +529,19 @@
   font: inherit;
 }
 
-.admin-team-leaders-create-form input:focus {
+:where(.admin-team-leaders-page) .admin-team-leaders-create-form input:focus {
   outline: none;
   border-color: rgba(22, 163, 74, 0.65);
   box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.1);
 }
 
-.admin-team-leaders-create-modal-actions {
+:where(.admin-team-leaders-page) .admin-team-leaders-create-modal-actions {
   display: flex;
   justify-content: flex-end;
   gap: 0.65rem;
 }
 
-.admin-team-leaders-create-hint {
+:where(.admin-team-leaders-page) .admin-team-leaders-create-hint {
   margin: 0.1rem 0 0;
   padding: 0.75rem 0.85rem;
   border-radius: 9px;
@@ -551,39 +551,39 @@
   line-height: 1.5;
 }
 
-.admin-team-leaders-field-error {
+:where(.admin-team-leaders-page) .admin-team-leaders-field-error {
   margin: -0.45rem 0 0;
   color: var(--error-text);
   font-size: 0.76rem;
 }
 
-.admin-team-leaders-created-credential {
+:where(.admin-team-leaders-page) .admin-team-leaders-created-credential {
   display: grid;
   gap: 1rem;
 }
 
-.admin-team-leaders-created-credential-copy {
+:where(.admin-team-leaders-page) .admin-team-leaders-created-credential-copy {
   display: grid;
   gap: 0.25rem;
 }
 
-.admin-team-leaders-created-credential-copy strong {
+:where(.admin-team-leaders-page) .admin-team-leaders-created-credential-copy strong {
   color: var(--text-primary);
 }
 
-.admin-team-leaders-created-credential-copy span {
+:where(.admin-team-leaders-page) .admin-team-leaders-created-credential-copy span {
   color: var(--text-secondary);
   font-size: 0.82rem;
 }
 
 /* Resource management modal */
 
-.admin-team-leaders-management-modal {
+:where(.admin-team-leaders-page) .admin-team-leaders-management-modal {
   width: min(1120px, calc(100vw - 2rem));
   max-width: 1120px;
 }
 
-.admin-team-leaders-modal-loading {
+:where(.admin-team-leaders-page) .admin-team-leaders-modal-loading {
   min-height: 240px;
   display: flex;
   align-items: center;
@@ -592,14 +592,14 @@
   color: var(--text-muted);
 }
 
-.admin-team-leaders-resource-stack {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-stack {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: 1rem;
 }
 
-.admin-team-leaders-resource-panel {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-panel {
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -608,22 +608,22 @@
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
 }
 
-.admin-team-leaders-resource-panel--sessions {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-panel--sessions {
   border-top: 3px solid #3b82f6;
 }
 
-.admin-team-leaders-resource-panel--agents {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-panel--agents {
   border-top: 3px solid #16a34a;
 }
 
-.admin-team-leaders-resource-header {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-header {
   display: grid;
   gap: 0.9rem;
   padding: 1rem;
   border-bottom: 1px solid var(--border);
 }
 
-.admin-team-leaders-resource-panel--sessions .admin-team-leaders-resource-header {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-panel--sessions .admin-team-leaders-resource-header {
   background: linear-gradient(
     180deg,
     rgba(59, 130, 246, 0.08),
@@ -631,7 +631,7 @@
   );
 }
 
-.admin-team-leaders-resource-panel--agents .admin-team-leaders-resource-header {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-panel--agents .admin-team-leaders-resource-header {
   background: linear-gradient(
     180deg,
     rgba(22, 163, 74, 0.08),
@@ -639,11 +639,11 @@
   );
 }
 
-.admin-team-leaders-resource-header > div:first-child {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-header > div:first-child {
   min-width: 0;
 }
 
-.admin-team-leaders-resource-header h3 {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-header h3 {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -652,15 +652,15 @@
   font-size: 0.98rem;
 }
 
-.admin-team-leaders-resource-panel--sessions .admin-team-leaders-resource-header h3 > svg {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-panel--sessions .admin-team-leaders-resource-header h3 > svg {
   color: #2563eb;
 }
 
-.admin-team-leaders-resource-panel--agents .admin-team-leaders-resource-header h3 > svg {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-panel--agents .admin-team-leaders-resource-header h3 > svg {
   color: #15803d;
 }
 
-.admin-team-leaders-resource-header h3 > span {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-header h3 > span {
   min-width: 1.75rem;
   height: 1.55rem;
   display: inline-grid;
@@ -675,27 +675,27 @@
   font-weight: 800;
 }
 
-.admin-team-leaders-resource-header p {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-header p {
   margin: 0.35rem 0 0;
   color: var(--text-secondary);
   font-size: 0.76rem;
   line-height: 1.45;
 }
 
-.admin-team-leaders-transfer-controls {
+:where(.admin-team-leaders-page) .admin-team-leaders-transfer-controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: 0.65rem;
 }
 
-.admin-team-leaders-transfer-controls > label:not(.admin-team-leaders-unassign-toggle) {
+:where(.admin-team-leaders-page) .admin-team-leaders-transfer-controls > label:not(.admin-team-leaders-unassign-toggle) {
   min-width: 0;
   display: grid;
   gap: 0.35rem;
 }
 
-.admin-team-leaders-transfer-controls > label:not(.admin-team-leaders-unassign-toggle) > span {
+:where(.admin-team-leaders-page) .admin-team-leaders-transfer-controls > label:not(.admin-team-leaders-unassign-toggle) > span {
   color: var(--text-muted);
   font-size: 0.68rem;
   font-weight: 800;
@@ -703,7 +703,7 @@
   letter-spacing: 0.045em;
 }
 
-.admin-team-leaders-transfer-controls select {
+:where(.admin-team-leaders-page) .admin-team-leaders-transfer-controls select {
   width: 100%;
   min-width: 0;
   height: 36px;
@@ -716,17 +716,17 @@
   font-size: 0.78rem;
 }
 
-.admin-team-leaders-transfer-controls select:focus {
+:where(.admin-team-leaders-page) .admin-team-leaders-transfer-controls select:focus {
   outline: none;
   border-color: var(--primary);
 }
 
-.admin-team-leaders-transfer-controls .btn-secondary {
+:where(.admin-team-leaders-page) .admin-team-leaders-transfer-controls .btn-secondary {
   min-height: 36px;
   white-space: nowrap;
 }
 
-.admin-team-leaders-unassign-toggle {
+:where(.admin-team-leaders-page) .admin-team-leaders-unassign-toggle {
   grid-column: 1 / -1;
   display: flex;
   align-items: flex-start;
@@ -740,11 +740,11 @@
   line-height: 1.35;
 }
 
-.admin-team-leaders-unassign-toggle input {
+:where(.admin-team-leaders-page) .admin-team-leaders-unassign-toggle input {
   margin-top: 0.08rem;
 }
 
-.admin-team-leaders-resource-list {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-list {
   display: grid;
   gap: 0.55rem;
   max-height: 430px;
@@ -752,7 +752,7 @@
   padding: 0.75rem;
 }
 
-.admin-team-leaders-resource-row {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -766,30 +766,30 @@
     background-color 150ms ease;
 }
 
-.admin-team-leaders-resource-row:hover {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-row:hover {
   border-color: rgba(148, 163, 184, 0.55);
   background: var(--bg-white);
 }
 
-.admin-team-leaders-resource-select {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-select {
   display: grid;
   place-items: center;
 }
 
-.admin-team-leaders-resource-select input {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-select input {
   width: 16px;
   height: 16px;
   margin: 0;
   accent-color: #16a34a;
 }
 
-.admin-team-leaders-resource-main {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-main {
   min-width: 0;
   display: grid;
   gap: 0.22rem;
 }
 
-.admin-team-leaders-resource-main strong {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-main strong {
   overflow: hidden;
   color: var(--text-primary);
   font-size: 0.82rem;
@@ -798,7 +798,7 @@
   white-space: nowrap;
 }
 
-.admin-team-leaders-resource-main > span:not(.admin-team-leaders-resource-warning) {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-main > span:not(.admin-team-leaders-resource-warning) {
   overflow: hidden;
   color: var(--text-secondary);
   font-size: 0.74rem;
@@ -806,7 +806,7 @@
   white-space: nowrap;
 }
 
-.admin-team-leaders-resource-main code {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-main code {
   width: fit-content;
   max-width: 100%;
   overflow: hidden;
@@ -819,7 +819,7 @@
   white-space: nowrap;
 }
 
-.admin-team-leaders-resource-warning {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-warning {
   width: fit-content;
   max-width: 100%;
   padding: 0.25rem 0.45rem;
@@ -832,7 +832,7 @@
   overflow-wrap: anywhere;
 }
 
-.admin-team-leaders-resource-empty {
+:where(.admin-team-leaders-page) .admin-team-leaders-resource-empty {
   margin: 0.75rem;
   padding: 2rem 1rem;
   border: 1px dashed var(--border);
@@ -843,7 +843,7 @@
   text-align: center;
 }
 
-.admin-team-leaders-modal-footer {
+:where(.admin-team-leaders-page) .admin-team-leaders-modal-footer {
   width: 100%;
   display: flex;
   align-items: center;
@@ -851,23 +851,23 @@
   gap: 1rem;
 }
 
-.admin-team-leaders-modal-footer > div {
+:where(.admin-team-leaders-page) .admin-team-leaders-modal-footer > div {
   min-width: 0;
   display: grid;
   gap: 0.2rem;
 }
 
-.admin-team-leaders-modal-footer strong {
+:where(.admin-team-leaders-page) .admin-team-leaders-modal-footer strong {
   color: var(--text-primary);
   font-size: 0.8rem;
 }
 
-.admin-team-leaders-modal-footer span {
+:where(.admin-team-leaders-page) .admin-team-leaders-modal-footer span {
   color: var(--text-secondary);
   font-size: 0.74rem;
 }
 
-.admin-team-leaders-delete-btn {
+:where(.admin-team-leaders-page) .admin-team-leaders-delete-btn {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -885,27 +885,27 @@
   cursor: pointer;
 }
 
-.admin-team-leaders-delete-btn:hover:not(:disabled) {
+:where(.admin-team-leaders-page) .admin-team-leaders-delete-btn:hover:not(:disabled) {
   background: rgba(220, 38, 38, 0.14);
 }
 
-.admin-team-leaders-delete-btn:disabled {
+:where(.admin-team-leaders-page) .admin-team-leaders-delete-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
 @media (max-width: 1180px) {
-  .admin-team-leaders-resource-stack {
+  :where(.admin-team-leaders-page) .admin-team-leaders-resource-stack {
     grid-template-columns: 1fr;
   }
 
-  .admin-team-leaders-resource-list {
+  :where(.admin-team-leaders-page) .admin-team-leaders-resource-list {
     max-height: 360px;
   }
 }
 
 @media (max-width: 1100px) {
-  .admin-team-leaders-summary-grid {
+  :where(.admin-team-leaders-page) .admin-team-leaders-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -915,47 +915,47 @@
     padding: 1rem;
   }
 
-  .admin-team-leaders-header-actions {
+  :where(.admin-team-leaders-page) .admin-team-leaders-header-actions {
     width: 100%;
   }
 
-  .admin-team-leaders-header-actions > button {
+  :where(.admin-team-leaders-page) .admin-team-leaders-header-actions > button {
     flex: 1 1 160px;
   }
 
-  .admin-team-leaders-summary-grid {
+  :where(.admin-team-leaders-page) .admin-team-leaders-summary-grid {
     grid-template-columns: 1fr;
   }
 
-  .admin-team-leaders-toolbar {
+  :where(.admin-team-leaders-page) .admin-team-leaders-toolbar {
     align-items: stretch;
     flex-direction: column;
     padding: 1rem;
   }
 
-  .admin-team-leaders-search {
+  :where(.admin-team-leaders-page) .admin-team-leaders-search {
     width: 100%;
     flex-basis: auto;
   }
 
-  .admin-team-leaders-alert {
+  :where(.admin-team-leaders-page) .admin-team-leaders-alert {
     align-items: stretch;
     flex-wrap: wrap;
   }
 
-  .admin-team-leaders-alert .btn-secondary {
+  :where(.admin-team-leaders-page) .admin-team-leaders-alert .btn-secondary {
     width: 100%;
     justify-content: center;
   }
 
-  .admin-team-leaders-section {
+  :where(.admin-team-leaders-page) .admin-team-leaders-section {
     overflow: visible;
     background: transparent;
     border: none;
     box-shadow: none;
   }
 
-  .admin-team-leaders-toolbar {
+  :where(.admin-team-leaders-page) .admin-team-leaders-toolbar {
     margin-bottom: 1rem;
     background: var(--bg-white);
     border: 1px solid var(--border);
@@ -963,26 +963,26 @@
     box-shadow: var(--shadow-sm);
   }
 
-  .admin-team-leaders-table-container {
+  :where(.admin-team-leaders-page) .admin-team-leaders-table-container {
     overflow-x: visible;
   }
 
-  .admin-team-leaders-table {
+  :where(.admin-team-leaders-page) .admin-team-leaders-table {
     min-width: 0;
     display: block;
   }
 
-  .admin-team-leaders-table thead {
+  :where(.admin-team-leaders-page) .admin-team-leaders-table thead {
     display: none;
   }
 
-  .admin-team-leaders-table tbody {
+  :where(.admin-team-leaders-page) .admin-team-leaders-table tbody {
     display: flex;
     flex-direction: column;
     gap: 1rem;
   }
 
-  .admin-team-leaders-table tbody tr {
+  :where(.admin-team-leaders-page) .admin-team-leaders-table tbody tr {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
@@ -993,13 +993,13 @@
     box-shadow: var(--shadow-sm);
   }
 
-  .admin-team-leaders-table tbody tr:hover,
-  .admin-team-leaders-table tbody tr:nth-child(even),
-  .admin-team-leaders-table tbody tr:nth-child(even):hover {
+  :where(.admin-team-leaders-page) .admin-team-leaders-table tbody tr:hover,
+  :where(.admin-team-leaders-page) .admin-team-leaders-table tbody tr:nth-child(even),
+  :where(.admin-team-leaders-page) .admin-team-leaders-table tbody tr:nth-child(even):hover {
     background: var(--bg-white);
   }
 
-  .admin-team-leaders-table tbody td {
+  :where(.admin-team-leaders-page) .admin-team-leaders-table tbody td {
     display: grid;
     grid-template-columns: minmax(105px, 0.35fr) minmax(0, 1fr);
     align-items: center;
@@ -1008,7 +1008,7 @@
     border: none;
   }
 
-  .admin-team-leaders-table tbody td::before {
+  :where(.admin-team-leaders-page) .admin-team-leaders-table tbody td::before {
     content: attr(data-label);
     color: var(--text-muted);
     font-size: 0.7rem;
@@ -1017,66 +1017,66 @@
     letter-spacing: 0.05em;
   }
 
-  .admin-team-leaders-table tbody td:first-child {
+  :where(.admin-team-leaders-page) .admin-team-leaders-table tbody td:first-child {
     display: block;
     padding-bottom: 0.75rem;
     border-bottom: 1px solid var(--border);
   }
 
-  .admin-team-leaders-table tbody td:first-child::before {
+  :where(.admin-team-leaders-page) .admin-team-leaders-table tbody td:first-child::before {
     display: none;
   }
 
-  .admin-team-leaders-name-cell strong {
+  :where(.admin-team-leaders-page) .admin-team-leaders-name-cell strong {
     white-space: normal;
   }
 
-  .admin-team-leaders-count-cell {
+  :where(.admin-team-leaders-page) .admin-team-leaders-count-cell {
     width: auto;
   }
 
-  .admin-team-leaders-id {
+  :where(.admin-team-leaders-page) .admin-team-leaders-id {
     max-width: 100%;
     word-break: break-all;
     white-space: normal;
   }
 
-  .admin-team-leaders-actions-cell {
+  :where(.admin-team-leaders-page) .admin-team-leaders-actions-cell {
     text-align: left;
   }
 
-  .admin-team-leaders-manage-btn {
+  :where(.admin-team-leaders-page) .admin-team-leaders-manage-btn {
     width: 100%;
   }
 
-  .admin-team-leaders-management-modal {
+  :where(.admin-team-leaders-page) .admin-team-leaders-management-modal {
     width: calc(100vw - 1rem);
   }
 
-  .admin-team-leaders-transfer-controls {
+  :where(.admin-team-leaders-page) .admin-team-leaders-transfer-controls {
     grid-template-columns: 1fr;
   }
 
-  .admin-team-leaders-transfer-controls .btn-secondary,
-  .admin-team-leaders-unassign-toggle {
+  :where(.admin-team-leaders-page) .admin-team-leaders-transfer-controls .btn-secondary,
+  :where(.admin-team-leaders-page) .admin-team-leaders-unassign-toggle {
     grid-column: 1;
   }
 
-  .admin-team-leaders-resource-row {
+  :where(.admin-team-leaders-page) .admin-team-leaders-resource-row {
     grid-template-columns: auto minmax(0, 1fr);
   }
 
-  .admin-team-leaders-inline-action {
+  :where(.admin-team-leaders-page) .admin-team-leaders-inline-action {
     grid-column: 2;
     justify-self: start;
   }
 
-  .admin-team-leaders-modal-footer {
+  :where(.admin-team-leaders-page) .admin-team-leaders-modal-footer {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .admin-team-leaders-delete-btn {
+  :where(.admin-team-leaders-page) .admin-team-leaders-delete-btn {
     width: 100%;
   }
 }
@@ -1086,36 +1086,36 @@
     padding: 0.75rem;
   }
 
-  .admin-team-leaders-table tbody td {
+  :where(.admin-team-leaders-page) .admin-team-leaders-table tbody td {
     grid-template-columns: 1fr;
     gap: 0.3rem;
   }
 
-  .admin-team-leaders-resource-row {
+  :where(.admin-team-leaders-page) .admin-team-leaders-resource-row {
     grid-template-columns: 1fr;
   }
 
-  .admin-team-leaders-resource-select {
+  :where(.admin-team-leaders-page) .admin-team-leaders-resource-select {
     justify-self: start;
   }
 
-  .admin-team-leaders-inline-action {
+  :where(.admin-team-leaders-page) .admin-team-leaders-inline-action {
     grid-column: 1;
     width: 100%;
   }
 
-  .admin-team-leaders-create-modal-actions {
+  :where(.admin-team-leaders-page) .admin-team-leaders-create-modal-actions {
     flex-direction: column-reverse;
   }
 
-  .admin-team-leaders-create-modal-actions > button {
+  :where(.admin-team-leaders-page) .admin-team-leaders-create-modal-actions > button {
     width: 100%;
   }
 }
 
 /* Destructive Team Leader deletion */
 
-.admin-team-leaders-delete-actions {
+:where(.admin-team-leaders-page) .admin-team-leaders-delete-actions {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -1124,8 +1124,8 @@
   flex-wrap: wrap;
 }
 
-.admin-team-leaders-force-delete-btn,
-.admin-team-leaders-force-delete-confirm-btn {
+:where(.admin-team-leaders-page) .admin-team-leaders-force-delete-btn,
+:where(.admin-team-leaders-page) .admin-team-leaders-force-delete-confirm-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1147,41 +1147,41 @@
     transform 150ms ease;
 }
 
-.admin-team-leaders-force-delete-btn:hover:not(:disabled),
-.admin-team-leaders-force-delete-confirm-btn:hover:not(:disabled) {
+:where(.admin-team-leaders-page) .admin-team-leaders-force-delete-btn:hover:not(:disabled),
+:where(.admin-team-leaders-page) .admin-team-leaders-force-delete-confirm-btn:hover:not(:disabled) {
   border-color: #991b1b;
   background: #b91c1c;
   box-shadow: 0 7px 18px rgba(220, 38, 38, 0.2);
   transform: translateY(-1px);
 }
 
-.admin-team-leaders-force-delete-btn:focus-visible,
-.admin-team-leaders-force-delete-confirm-btn:focus-visible {
+:where(.admin-team-leaders-page) .admin-team-leaders-force-delete-btn:focus-visible,
+:where(.admin-team-leaders-page) .admin-team-leaders-force-delete-confirm-btn:focus-visible {
   outline: 3px solid rgba(239, 68, 68, 0.22);
   outline-offset: 2px;
 }
 
-.admin-team-leaders-force-delete-btn:disabled,
-.admin-team-leaders-force-delete-confirm-btn:disabled {
+:where(.admin-team-leaders-page) .admin-team-leaders-force-delete-btn:disabled,
+:where(.admin-team-leaders-page) .admin-team-leaders-force-delete-confirm-btn:disabled {
   opacity: 0.48;
   cursor: not-allowed;
   transform: none;
   box-shadow: none;
 }
 
-.admin-team-leaders-delete-confirm-modal {
+:where(.admin-team-leaders-page) .admin-team-leaders-delete-confirm-modal {
   width: min(620px, calc(100vw - 2rem));
   max-width: 620px;
 }
 
-.admin-team-leaders-delete-confirm-content {
+:where(.admin-team-leaders-page) .admin-team-leaders-delete-confirm-content {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
   gap: 1rem;
 }
 
-.admin-team-leaders-delete-confirm-icon {
+:where(.admin-team-leaders-page) .admin-team-leaders-delete-confirm-icon {
   width: 3.25rem;
   height: 3.25rem;
   display: grid;
@@ -1192,38 +1192,38 @@
   color: #dc2626;
 }
 
-.admin-team-leaders-delete-confirm-icon--danger {
+:where(.admin-team-leaders-page) .admin-team-leaders-delete-confirm-icon--danger {
   border-color: rgba(185, 28, 28, 0.35);
   background: rgba(220, 38, 38, 0.12);
   color: #b91c1c;
 }
 
-.admin-team-leaders-delete-confirm-copy {
+:where(.admin-team-leaders-page) .admin-team-leaders-delete-confirm-copy {
   min-width: 0;
   display: grid;
   gap: 0.7rem;
 }
 
-.admin-team-leaders-delete-confirm-copy > strong {
+:where(.admin-team-leaders-page) .admin-team-leaders-delete-confirm-copy > strong {
   color: var(--text-primary);
   font-size: 1rem;
   line-height: 1.45;
 }
 
-.admin-team-leaders-delete-confirm-copy p {
+:where(.admin-team-leaders-page) .admin-team-leaders-delete-confirm-copy p {
   margin: 0;
   color: var(--text-secondary);
   font-size: 0.82rem;
   line-height: 1.55;
 }
 
-.admin-team-leaders-force-delete-summary {
+:where(.admin-team-leaders-page) .admin-team-leaders-force-delete-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.55rem;
 }
 
-.admin-team-leaders-force-delete-summary > div {
+:where(.admin-team-leaders-page) .admin-team-leaders-force-delete-summary > div {
   display: grid;
   gap: 0.2rem;
   padding: 0.7rem;
@@ -1232,7 +1232,7 @@
   background: rgba(220, 38, 38, 0.05);
 }
 
-.admin-team-leaders-force-delete-summary span {
+:where(.admin-team-leaders-page) .admin-team-leaders-force-delete-summary span {
   color: var(--text-muted);
   font-size: 0.67rem;
   font-weight: 750;
@@ -1240,12 +1240,12 @@
   letter-spacing: 0.04em;
 }
 
-.admin-team-leaders-force-delete-summary strong {
+:where(.admin-team-leaders-page) .admin-team-leaders-force-delete-summary strong {
   color: #b91c1c;
   font-size: 1.15rem;
 }
 
-.admin-team-leaders-force-delete-warning {
+:where(.admin-team-leaders-page) .admin-team-leaders-force-delete-warning {
   padding: 0.7rem 0.8rem;
   border-left: 3px solid #dc2626;
   border-radius: 6px;
@@ -1253,7 +1253,7 @@
   color: var(--text-primary) !important;
 }
 
-.admin-team-leaders-delete-confirm-actions {
+:where(.admin-team-leaders-page) .admin-team-leaders-delete-confirm-actions {
   width: 100%;
   display: flex;
   align-items: center;
@@ -1262,39 +1262,39 @@
 }
 
 @media (max-width: 768px) {
-  .admin-team-leaders-delete-actions {
+  :where(.admin-team-leaders-page) .admin-team-leaders-delete-actions {
     width: 100%;
     align-items: stretch;
     flex-direction: column;
   }
 
-  .admin-team-leaders-delete-actions > button,
-  .admin-team-leaders-force-delete-btn,
-  .admin-team-leaders-delete-btn {
+  :where(.admin-team-leaders-page) .admin-team-leaders-delete-actions > button,
+  :where(.admin-team-leaders-page) .admin-team-leaders-force-delete-btn,
+  :where(.admin-team-leaders-page) .admin-team-leaders-delete-btn {
     width: 100%;
   }
 
-  .admin-team-leaders-delete-confirm-content {
+  :where(.admin-team-leaders-page) .admin-team-leaders-delete-confirm-content {
     grid-template-columns: 1fr;
   }
 
-  .admin-team-leaders-delete-confirm-icon {
+  :where(.admin-team-leaders-page) .admin-team-leaders-delete-confirm-icon {
     width: 2.75rem;
     height: 2.75rem;
   }
 }
 
 @media (max-width: 520px) {
-  .admin-team-leaders-force-delete-summary {
+  :where(.admin-team-leaders-page) .admin-team-leaders-force-delete-summary {
     grid-template-columns: 1fr;
   }
 
-  .admin-team-leaders-delete-confirm-actions {
+  :where(.admin-team-leaders-page) .admin-team-leaders-delete-confirm-actions {
     align-items: stretch;
     flex-direction: column-reverse;
   }
 
-  .admin-team-leaders-delete-confirm-actions > button {
+  :where(.admin-team-leaders-page) .admin-team-leaders-delete-confirm-actions > button {
     width: 100%;
   }
 }

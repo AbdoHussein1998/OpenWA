@@ -67,6 +67,7 @@
     "logs": "లాగ్స్"
   },
   "chats": {
+    "selectTemplate": "టెంప్లేట్‌ని ఎంచుకోండి",
     "media": {
       "location": "స్థానం",
       "call": "కాల్",

@@ -1,11 +1,11 @@
-.sessions-summary-grid {
+:where(.sessions-page) .sessions-summary-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
   margin-bottom: 1.25rem;
 }
 
-.sessions-summary-card {
+:where(.sessions-page) .sessions-summary-card {
   min-width: 0;
   display: flex;
   align-items: flex-start;
@@ -17,7 +17,7 @@
   box-shadow: var(--shadow-sm);
 }
 
-.sessions-summary-icon {
+:where(.sessions-page) .sessions-summary-icon {
   width: 2.5rem;
   height: 2.5rem;
   flex: 0 0 auto;
@@ -28,24 +28,24 @@
   color: #2563eb;
 }
 
-.sessions-summary-card--assigned .sessions-summary-icon {
+:where(.sessions-page) .sessions-summary-card--assigned .sessions-summary-icon {
   background: rgba(22, 163, 74, 0.1);
   color: #15803d;
 }
 
-.sessions-summary-card--unassigned .sessions-summary-icon {
+:where(.sessions-page) .sessions-summary-card--unassigned .sessions-summary-icon {
   background: rgba(245, 158, 11, 0.11);
   color: #b45309;
 }
 
-.sessions-summary-card > div:last-child {
+:where(.sessions-page) .sessions-summary-card > div:last-child {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
 }
 
-.sessions-summary-label {
+:where(.sessions-page) .sessions-summary-label {
   color: var(--text-muted);
   font-size: 0.7rem;
   font-weight: 700;
@@ -53,19 +53,19 @@
   letter-spacing: 0.05em;
 }
 
-.sessions-summary-value {
+:where(.sessions-page) .sessions-summary-value {
   color: var(--text-primary);
   font-size: 1.65rem;
   line-height: 1.1;
 }
 
-.sessions-summary-hint {
+:where(.sessions-page) .sessions-summary-hint {
   color: var(--text-secondary);
   font-size: 0.75rem;
   line-height: 1.4;
 }
 
-.session-card-badges {
+:where(.sessions-page) .session-card-badges {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -73,7 +73,7 @@
   flex-wrap: wrap;
 }
 
-.session-assignment-badge {
+:where(.sessions-page) .session-assignment-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
@@ -86,26 +86,26 @@
   white-space: nowrap;
 }
 
-.session-assignment-badge.assigned {
+:where(.sessions-page) .session-assignment-badge.assigned {
   border-color: rgba(22, 163, 74, 0.22);
   background: rgba(22, 163, 74, 0.1);
   color: #15803d;
 }
 
-.session-assignment-badge.unassigned {
+:where(.sessions-page) .session-assignment-badge.unassigned {
   border-color: rgba(245, 158, 11, 0.24);
   background: rgba(245, 158, 11, 0.11);
   color: #b45309;
 }
 
 @media (max-width: 900px) {
-  .sessions-summary-grid {
+  :where(.sessions-page) .sessions-summary-grid {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 640px) {
-  .session-card-badges {
+  :where(.sessions-page) .session-card-badges {
     justify-content: flex-start;
   }
 }

@@ -1,4 +1,4 @@
-.agent-qr-ready {
+:where(.agent-page) .agent-qr-ready {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -11,47 +11,47 @@
   background: rgba(34, 197, 94, 0.08);
 }
 
-.agent-qr-ready-copy {
+:where(.agent-page) .agent-qr-ready-copy {
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 0.8rem;
 }
 
-.agent-qr-ready-copy > svg {
+:where(.agent-page) .agent-qr-ready-copy > svg {
   flex: 0 0 auto;
   color: #16a34a;
 }
 
-.agent-qr-ready-copy > div {
+:where(.agent-page) .agent-qr-ready-copy > div {
   min-width: 0;
   display: grid;
   gap: 0.2rem;
 }
 
-.agent-qr-ready-copy strong {
+:where(.agent-page) .agent-qr-ready-copy strong {
   color: var(--text-primary);
   font-size: 0.9rem;
 }
 
-.agent-qr-ready-copy span {
+:where(.agent-page) .agent-qr-ready-copy span {
   color: var(--text-secondary);
   font-size: 0.78rem;
   line-height: 1.45;
 }
 
-.agent-qr-modal {
+:where(.agent-page) .agent-qr-modal {
   width: min(520px, calc(100vw - 2rem));
   max-width: 520px;
 }
 
-.agent-qr-modal-content {
+:where(.agent-page) .agent-qr-modal-content {
   display: grid;
   gap: 1rem;
   justify-items: center;
 }
 
-.agent-qr-modal-image-wrap {
+:where(.agent-page) .agent-qr-modal-image-wrap {
   width: min(100%, 360px);
   aspect-ratio: 1;
   display: grid;
@@ -63,32 +63,32 @@
   background: #fff;
 }
 
-.agent-qr-modal-image {
+:where(.agent-page) .agent-qr-modal-image {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
 }
 
-.agent-qr-modal-copy {
+:where(.agent-page) .agent-qr-modal-copy {
   display: grid;
   gap: 0.3rem;
   max-width: 420px;
   text-align: center;
 }
 
-.agent-qr-modal-copy strong {
+:where(.agent-page) .agent-qr-modal-copy strong {
   color: var(--text-primary);
   font-size: 1rem;
 }
 
-.agent-qr-modal-copy span {
+:where(.agent-page) .agent-qr-modal-copy span {
   color: var(--text-secondary);
   font-size: 0.8rem;
   line-height: 1.5;
 }
 
-.agent-qr-modal-loading {
+:where(.agent-page) .agent-qr-modal-loading {
   min-height: 300px;
   display: grid;
   place-items: center;
@@ -99,34 +99,34 @@
   color: var(--text-secondary);
 }
 
-.agent-qr-modal-loading strong {
+:where(.agent-page) .agent-qr-modal-loading strong {
   color: var(--text-primary);
 }
 
-.agent-qr-modal-loading span {
+:where(.agent-page) .agent-qr-modal-loading span {
   max-width: 360px;
   font-size: 0.8rem;
   line-height: 1.5;
 }
 
 @media (max-width: 560px) {
-  .agent-qr-ready {
+  :where(.agent-page) .agent-qr-ready {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .agent-qr-ready .btn-primary {
+  :where(.agent-page) .agent-qr-ready .btn-primary {
     width: 100%;
     justify-content: center;
   }
 
-  .agent-qr-modal-image-wrap {
+  :where(.agent-page) .agent-qr-modal-image-wrap {
     width: min(100%, 320px);
   }
 }
 
 /* Stable QR action lives with the Session lifecycle controls. */
-.agent-show-qr-btn {
+:where(.agent-page) .agent-show-qr-btn {
   min-height: 38px;
   display: inline-flex;
   align-items: center;
@@ -148,26 +148,26 @@
     box-shadow 160ms ease;
 }
 
-.agent-show-qr-btn:hover:not(:disabled) {
+:where(.agent-page) .agent-show-qr-btn:hover:not(:disabled) {
   background: #15803d;
   border-color: #166534;
   box-shadow: 0 6px 16px rgba(22, 163, 74, 0.2);
   transform: translateY(-1px);
 }
 
-.agent-show-qr-btn:focus-visible {
+:where(.agent-page) .agent-show-qr-btn:focus-visible {
   outline: 3px solid rgba(34, 197, 94, 0.25);
   outline-offset: 2px;
 }
 
-.agent-show-qr-btn:disabled {
+:where(.agent-page) .agent-show-qr-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
   transform: none;
   box-shadow: none;
 }
 
-.agent-qr-ready-action-hint {
+:where(.agent-page) .agent-qr-ready-action-hint {
   display: block;
   color: var(--text-secondary);
   font-size: 0.78rem;

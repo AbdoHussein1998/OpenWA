@@ -782,7 +782,7 @@ test('old backend without browser endpoints still allows saving non-browser sett
   overrides = { browsersError: true };
   const { container } = renderInfrastructure();
   await screen.findByText('Browser Runtime');
-  await waitFor(() => assert.ok(screen.getByText(/Browser management is unavailable/)));
+  await waitFor(() => assert.match(screen.getByTestId('browser-runtime').textContent ?? '', /Host browser management is unavailable/));
   assert.equal((container.querySelector('#infra-browser-type') as HTMLSelectElement | null)?.disabled, undefined);
   fireEvent.click(screen.getByRole('button', { name: 'Save Configuration' }));
   await waitFor(() => assert.ok(findFetchCall('PUT', '/api/infra/config')));
@@ -821,7 +821,7 @@ test('signed ZIP uses one upload and blocked terminal result never triggers prep
   const panel = await rtl.screen.findByTestId('browser-plugin-manager');
   const input = panel.querySelector('#browser-plugin-bundle') as HTMLInputElement;
   rtl.fireEvent.change(input, { target: { files: [new File(['ZIP fixture'], 'test-browser.zip')] } });
-  const button = rtl.within(panel).getByRole('button', { name: 'Install', exact: true }) as HTMLButtonElement;
+  const button = rtl.within(panel).getByRole('button', { name: 'Install' }) as HTMLButtonElement;
   await rtl.waitFor(() => assert.equal(button.disabled, false));
   assert.equal(findFetchCall('POST', '/api/infra/browsers/plugins/install'), undefined);
   rtl.fireEvent.click(button);
@@ -839,7 +839,7 @@ test('unknown publisher is refused without an automatic enrollment request', asy
   resetFetchCalls(); renderInfrastructure();
   const panel = await rtl.screen.findByTestId('browser-plugin-manager');
   rtl.fireEvent.change(panel.querySelector('#browser-plugin-bundle')!, { target: { files: [new File(['ZIP fixture'], 'unknown.zip')] } });
-  const button = rtl.within(panel).getByRole('button', { name: 'Install', exact: true }) as HTMLButtonElement;
+  const button = rtl.within(panel).getByRole('button', { name: 'Install' }) as HTMLButtonElement;
   await rtl.waitFor(() => assert.equal(button.disabled, false));
   rtl.fireEvent.click(button);
   await rtl.within(panel).findByText(/PUBLISHER_NOT_TRUSTED/);
@@ -964,12 +964,12 @@ test('operational logging is admin-only, collapsed by default, and independent o
   await rtl.screen.findByText(/Newest matching sample/);
   assert.ok(rtl.screen.getByText(/Partial evidence/));
   assert.ok(findFetchCall('GET', '/api/infra/logs/status'));
-  rtl.fireEvent.click(rtl.screen.getByRole('button', { name: 'Explorer', exact: true }));
+  rtl.fireEvent.click(rtl.screen.getByRole('button', { name: 'Explorer' }));
   await rtl.screen.findByText('engine.browser.death_observed');
   rtl.fireEvent.click(rtl.screen.getByRole('button', { name: 'session-one' }));
   await rtl.waitFor(() => assert.ok(findFetchCall('GET', '/api/infra/logs?range=24h&limit=50&sessionId=session-one')));
   assert.equal(findFetchCall('PUT', '/api/infra/config'), undefined);
-  rtl.fireEvent.click(rtl.screen.getByRole('button', { name: 'Collapse', exact: true }));
+  rtl.fireEvent.click(rtl.screen.getByRole('button', { name: 'Collapse' }));
   assert.equal(section.querySelector('.oplog-panel'), null);
 });
 
@@ -989,12 +989,12 @@ test('leaving the live logging view aborts the authenticated stream', async () =
   loggingStreamSignal = undefined;
   renderInfrastructure();
   rtl.fireEvent.click(await rtl.screen.findByRole('button', { name: 'Open logging console' }));
-  rtl.fireEvent.click(rtl.screen.getByRole('button', { name: 'Live', exact: true }));
+  rtl.fireEvent.click(rtl.screen.getByRole('button', { name: 'Live' }));
   rtl.fireEvent.click(rtl.screen.getByRole('button', { name: 'Start live feed' }));
   await rtl.screen.findByText('Connected — indexed best effort');
   const signal = readLoggingStreamSignal();
   assert.ok(signal && !signal.aborted);
-  rtl.fireEvent.click(rtl.screen.getByRole('button', { name: 'Explorer', exact: true }));
+  rtl.fireEvent.click(rtl.screen.getByRole('button', { name: 'Explorer' }));
   assert.equal(signal.aborted, true);
 });
 
@@ -1006,7 +1006,7 @@ test('Phase 7 displays transfer progress separately from the durable job and sub
   resetFetchCalls(); renderInfrastructure();
   const panel = await rtl.screen.findByTestId('browser-plugin-manager');
   rtl.fireEvent.change(panel.querySelector('#browser-plugin-bundle')!, {target: {files: [new File(['ZIP fixture'], 'upload.zip')]}});
-  const button = rtl.within(panel).getByRole('button', {name: 'Install', exact: true}) as HTMLButtonElement;
+  const button = rtl.within(panel).getByRole('button', {name: 'Install'}) as HTMLButtonElement;
   await rtl.waitFor(() => assert.equal(button.disabled, false));
   rtl.fireEvent.click(button);
   try {
@@ -1023,7 +1023,7 @@ test('Phase 7 recheck is read-only and cannot activate an installed blocked rele
   resetFetchCalls(); renderInfrastructure();
   const panel = await rtl.screen.findByTestId('browser-plugin-manager');
   (panel.querySelector('#browser-plugin-advanced') as HTMLDetailsElement).open = true;
-  rtl.fireEvent.click(await rtl.within(panel).findByRole('button', {name: 'Manage', exact: true}));
+  rtl.fireEvent.click(await rtl.within(panel).findByRole('button', {name: 'Manage'}));
   const button = await rtl.within(panel).findByRole('button', {name: 'Recheck signed V3 artifact'});
   await rtl.waitFor(() => assert.equal((button as HTMLButtonElement).disabled, false));
   rtl.fireEvent.click(button);
@@ -1044,7 +1044,8 @@ test('installed but blocked browser can be selected for inspection without activ
   await rtl.waitFor(() => assert.equal(radio.disabled, false));
   rtl.fireEvent.click(radio);
   assert.equal(radio.checked, true);
-  await rtl.within(panel).findByText('V3_NATIVE_OS_ISOLATION_NOT_CERTIFIED');
+  await rtl.waitFor(() => assert.match(panel.querySelector('.browser-selection-findings')?.textContent ?? '',
+    /V3_NATIVE_OS_ISOLATION_NOT_CERTIFIED/));
   assert.equal((rtl.within(panel).getByRole('button', { name: 'Save browser' }) as HTMLButtonElement).disabled, true);
   assert.match(panel.querySelector('[data-testid="browser-current"]')!.textContent!, /Brave/);
   assert.equal(findFetchCall('POST', '/api/infra/browsers/activate'), undefined);
@@ -1100,7 +1101,7 @@ test('a ready installed browser appears after the job publishes it, without a pa
   await rtl.waitFor(() => assert.ok(rtl.within(panel).getByRole('radio', {name: /Brave/})));
   assert.equal(rtl.within(panel).queryByRole('radio', {name: /Test Browser/}), null);
   rtl.fireEvent.change(panel.querySelector('#browser-plugin-bundle')!, {target: {files: [new File(['ZIP fixture'], 'browser.zip')]}});
-  const install = rtl.within(panel).getByRole('button', {name: 'Install', exact: true}) as HTMLButtonElement;
+  const install = rtl.within(panel).getByRole('button', {name: 'Install'}) as HTMLButtonElement;
   await rtl.waitFor(() => assert.equal(install.disabled, false));
   rtl.fireEvent.click(install);
   try {
@@ -1145,6 +1146,6 @@ test('a temporary job lookup failure does not unlock duplicate installation', as
   assert.equal(findFetchCall('POST', '/api/infra/browsers/plugins/install'), undefined);
   overrides.pluginJobError = undefined;
   overrides.pluginJob = {...PLUGIN_JOB, state: 'blocked', terminal: true, revision: 2, progressPercent: 100};
-  rtl.fireEvent.click(rtl.within(panel).getByRole('button', {name: 'Retry', exact: true}));
+  rtl.fireEvent.click(rtl.within(panel).getByRole('button', {name: 'Retry'}));
   await rtl.waitFor(() => assert.equal((panel.querySelector('.browser-plugin-primary') as HTMLButtonElement).disabled, false));
 });

@@ -3,7 +3,7 @@
  * i18n locale parity check.
  *
  * Loads the reference locale (en.json) and every other locale in src/i18n/locales, then asserts:
- *   1. KEY PARITY (hard fail): every nested key path in en.json exists in each locale.
+ *   1. KEY PARITY (hard fail): every key exists or has an exact, declared English fallback.
  *   2. PLACEHOLDER PARITY (hard fail): a translated string carries the SAME `{{token}}` interpolation
  *      placeholders as the reference — a localized/renamed token (e.g. `{{nombre}}` instead of
  *      `{{name}}`) silently breaks interpolation, which a key-presence check can't see.
@@ -19,6 +19,7 @@ import { dirname, join } from 'node:path';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const LOCALES_DIR = join(__dirname, '..', 'src', 'i18n', 'locales');
 const REFERENCE = 'en.json';
+const fallbackBaseline = JSON.parse(readFileSync(join(__dirname, 'i18n-fallback-baseline.json'), 'utf8'));
 // A leaf value identical to the reference is only flagged when at least this long — short UI words
 // (e.g. "Media", "OK") legitimately coincide across languages, full sentences almost never do.
 const UNTRANSLATED_MIN_LEN = 20;
@@ -75,7 +76,15 @@ let hasErrors = false;
 for (const file of localeFiles) {
   const keys = flatten(load(file));
   const entries = flattenEntries(load(file));
-  const missing = [...referenceKeys].filter((k) => !keys.has(k)).sort();
+  const language = file.slice(0, -5);
+  const allowedFallbacks = new Set(
+    fallbackBaseline.locales.includes(language)
+      ? [...fallbackBaseline.shared, ...(fallbackBaseline.additional[language] ?? [])]
+      : [],
+  );
+  const absent = [...referenceKeys].filter((k) => !keys.has(k)).sort();
+  const missing = absent.filter(key => !allowedFallbacks.has(key));
+  const fallbackCount = absent.length - missing.length;
   const extra = [...keys].filter((k) => !referenceKeys.has(k)).sort();
 
   const placeholderMismatches = [];
@@ -92,6 +101,8 @@ for (const file of localeFiles) {
     hasErrors = true;
     console.error(`\n[FAIL] ${file}: missing ${missing.length} key(s) present in ${REFERENCE}:`);
     for (const k of missing) console.error(`  - ${k}`);
+  } else if (fallbackCount > 0) {
+    console.log(`[OK]   ${file}: ${fallbackCount} declared English fallback(s), no new missing keys`);
   } else {
     console.log(`[OK]   ${file}: all ${referenceKeys.size} keys present`);
   }

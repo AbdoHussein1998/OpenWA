@@ -114,6 +114,7 @@ export function BrowserPluginManagerSection({ isAdmin, switching, inventory, con
     <div className="browser-install-area">
       {capabilities.isError && <p role="alert">{t(p + 'apiUnavailable')}</p>}
       <input ref={fileInput} id="browser-plugin-bundle" type="file" accept=".zip,application/zip" hidden
+        aria-label={selectText('uploadZip')}
         disabled={busy} onChange={e => { const picked = e.target.files?.[0]; if (!picked) return; setFile(picked); setKey(newBrowserPluginAttemptKey()); setNotice(''); setProgress(undefined); upload.reset(); void capabilities.refetch(); if (trackedJobId) void job.refetch(); }} />
       <div className="browser-install-actions">
         <button type="button" className="btn-secondary btn-sm browser-plugin-upload-button" aria-controls="browser-plugin-bundle"

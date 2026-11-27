@@ -137,9 +137,9 @@ process.env.QUEUE_ENABLED = 'false';
 // jest worker would boot with Redis-backed throttling/cache.
 process.env.REDIS_ENABLED = 'false';
 process.env.AUTO_START_SESSIONS = 'false';
-// Keep the auth/audit + data schema zero-config for the test boot.
-process.env.MAIN_DATABASE_SYNCHRONIZE = 'true';
-process.env.DATABASE_SYNCHRONIZE = 'true';
+// Boot both isolated databases through the same migration chains used by deployments.
+process.env.MAIN_DATABASE_SYNCHRONIZE = 'false';
+process.env.DATABASE_SYNCHRONIZE = 'false';
 // e2e suites burst many requests at the API; relax the per-second rate limit so the
 // ThrottlerGuard (still wired) doesn't 429 a normal test run.
 process.env.RATE_LIMIT_SHORT_LIMIT = '100000';

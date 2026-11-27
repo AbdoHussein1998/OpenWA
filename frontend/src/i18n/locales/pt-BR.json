@@ -67,6 +67,7 @@
     "templates": "Modelos"
   },
   "chats": {
+    "selectTemplate": "Selecionar modelo",
     "media": {
       "location": "Localização",
       "call": "Chamada",

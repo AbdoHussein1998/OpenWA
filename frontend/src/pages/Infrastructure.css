@@ -187,7 +187,7 @@
 }
 
 .infrastructure-page .migration-warning,
-.infra-restart-modal .migration-warning {
+:where(.infrastructure-page) .infra-restart-modal .migration-warning {
   display: flex;
   gap: 0.6rem;
   text-align: left;
@@ -199,13 +199,13 @@
   color: var(--text-primary);
 }
 .infrastructure-page .migration-warning svg,
-.infra-restart-modal .migration-warning svg {
+:where(.infrastructure-page) .infra-restart-modal .migration-warning svg {
   flex-shrink: 0;
   color: var(--warning-text);
   margin-top: 0.1rem;
 }
 .infrastructure-page .migration-warning p,
-.infra-restart-modal .migration-warning p {
+:where(.infrastructure-page) .infra-restart-modal .migration-warning p {
   margin: 0.25rem 0 0.6rem;
   font-size: 0.8125rem;
   color: var(--text-secondary);
@@ -234,7 +234,7 @@
 }
 .infrastructure-page .data-migration-actions .btn-sm,
 .infrastructure-page .migration-warning .btn-sm,
-.infra-restart-modal .migration-warning .btn-sm {
+:where(.infrastructure-page) .infra-restart-modal .migration-warning .btn-sm {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -350,56 +350,56 @@
 
 /* Restart / migration progress modal */
 .infrastructure-page .restart-modal,
-.infra-restart-modal {
+:where(.infrastructure-page) .infra-restart-modal {
   max-width: 500px;
   text-align: center;
 }
 
 .infrastructure-page .restart-modal .modal-header,
-.infra-restart-modal .modal-header {
+:where(.infrastructure-page) .infra-restart-modal .modal-header {
   justify-content: center;
   border-bottom: none;
 }
 
 .infrastructure-page .restart-modal .modal-body,
-.infra-restart-modal .modal-body {
+:where(.infrastructure-page) .infra-restart-modal .modal-body {
   padding: 2rem;
 }
 
 .infrastructure-page .restart-idle-desc,
-.infra-restart-modal .restart-idle-desc {
+:where(.infrastructure-page) .infra-restart-modal .restart-idle-desc {
   font-size: 1rem;
   color: var(--text-secondary);
   margin-bottom: 1.5rem;
 }
 
 .infrastructure-page .restart-actions,
-.infra-restart-modal .restart-actions {
+:where(.infrastructure-page) .infra-restart-modal .restart-actions {
   display: flex;
   gap: 1rem;
   justify-content: center;
 }
 
 .infrastructure-page .restart-countdown,
-.infra-restart-modal .restart-countdown {
+:where(.infrastructure-page) .infra-restart-modal .restart-countdown {
   margin-bottom: 1.5rem;
 }
 
 .infrastructure-page .restart-status-icon,
-.infra-restart-modal .restart-status-icon {
+:where(.infrastructure-page) .infra-restart-modal .restart-status-icon {
   color: var(--success-text);
   margin-bottom: 1rem;
 }
 
 .infrastructure-page .restart-countdown-msg,
-.infra-restart-modal .restart-countdown-msg {
+:where(.infrastructure-page) .infra-restart-modal .restart-countdown-msg {
   font-size: 1.125rem;
   color: var(--text-primary);
   font-weight: 500;
 }
 
 .infrastructure-page .restart-progress-track,
-.infra-restart-modal .restart-progress-track {
+:where(.infrastructure-page) .infra-restart-modal .restart-progress-track {
   width: 100%;
   height: 8px;
   background: var(--border);
@@ -408,27 +408,27 @@
 }
 
 .infrastructure-page .restart-progress-fill,
-.infra-restart-modal .restart-progress-fill {
+:where(.infrastructure-page) .infra-restart-modal .restart-progress-fill {
   height: 100%;
   background: var(--primary);
   transition: width 1s linear;
 }
 
 .infrastructure-page .restart-dont-close,
-.infra-restart-modal .restart-dont-close {
+:where(.infrastructure-page) .infra-restart-modal .restart-dont-close {
   margin-top: 1rem;
   font-size: 0.875rem;
   color: var(--text-muted);
 }
 
 .infrastructure-page .restart-success-msg,
-.infra-restart-modal .restart-success-msg {
+:where(.infrastructure-page) .infra-restart-modal .restart-success-msg {
   font-size: 1rem;
   color: var(--text-secondary);
 }
 
 .infrastructure-page .restart-error-msg,
-.infra-restart-modal .restart-error-msg {
+:where(.infrastructure-page) .infra-restart-modal .restart-error-msg {
   font-size: 1rem;
   color: var(--error-text);
   margin-bottom: 1rem;
@@ -522,11 +522,11 @@
 .infrastructure-page .page-footer > button svg { width: 16px; height: 16px; }
 .infrastructure-page .browser-runtime-summary > div { min-width: 0; }
 .infrastructure-page .browser-runtime-switch select { min-width: 0; }
-.infra-restart-modal .browser-runtime-alert { display: flex; align-items: flex-start; gap: .5rem; text-align: start; padding: .75rem; margin: .75rem 0; border: 1px solid var(--error-text); border-radius: 8px; color: var(--error-text); font-size: .8125rem; }
-.infra-restart-modal .browser-runtime-alert svg { flex-shrink: 0; }
-.infra-restart-modal .restart-actions { flex-wrap: wrap; margin-top: 1rem; }
+:where(.infrastructure-page) .infra-restart-modal .browser-runtime-alert { display: flex; align-items: flex-start; gap: .5rem; text-align: start; padding: .75rem; margin: .75rem 0; border: 1px solid var(--error-text); border-radius: 8px; color: var(--error-text); font-size: .8125rem; }
+:where(.infrastructure-page) .infra-restart-modal .browser-runtime-alert svg { flex-shrink: 0; }
+:where(.infrastructure-page) .infra-restart-modal .restart-actions { flex-wrap: wrap; margin-top: 1rem; }
 @media (prefers-reduced-motion: reduce) {
-  .infrastructure-page .radio-option, .infrastructure-page .toggle-slider, .infrastructure-page .toggle-slider::before, .infrastructure-page .form-group input, .infrastructure-page .form-group select, .infra-restart-modal .restart-progress-fill { transition: none; }
+  .infrastructure-page .radio-option, .infrastructure-page .toggle-slider, .infrastructure-page .toggle-slider::before, .infrastructure-page .form-group input, .infrastructure-page .form-group select, :where(.infrastructure-page) .infra-restart-modal .restart-progress-fill { transition: none; }
 }
 
 

@@ -35,8 +35,8 @@ export function Proxies() {
   const registry=caps.isSuccess && caps.data.registryEnabled === true;
   const mutations=caps.isSuccess && canMutateRoutes(caps.data);
   const inventory=useQuery({queryKey:queryKeys.proxies,queryFn:proxyApi.list,enabled:registry,retry:false,refetchInterval:registry?15_000:false});
-  const operation=useQuery({queryKey:queryKeys.proxyOperation(operationId),queryFn:async()=>{
-    const result=await proxyApi.operation(operationId);
+  const operation=useQuery({queryKey:queryKeys.proxyOperation(operationId),queryFn:async({signal})=>{
+    const result=await proxyApi.operation(operationId,signal);
     if(result.id!==operationId) throw new Error('OPERATION_ID_MISMATCH');
     return result;
   },enabled:registry && !!operationId,retry:false,refetchInterval:q=>q.state.status==='error'||terminalOperation(q.state.data)?false:3000,refetchOnWindowFocus:true});
@@ -93,7 +93,7 @@ export function Proxies() {
             {job.retirementPending&&<span>{t('proxies.retirementPending')}</span>}
             {job.lastErrorCode&&<span>{safeProxyCode(job.lastErrorCode)??'UNKNOWN_PROXY_ERROR'}</span>}
             <span>{t('proxies.attempts')}: {job.attempts}</span>
-            {job.status==='FAILED'&&<button className="btn-secondary" disabled={busy||operation.isError} onClick={()=>void run(async()=>{await proxyApi.retry(operationId,job.sessionId,job.attempts);if(mounted.current)await operation.refetch();})}>{t('proxies.retry')}</button>}
+            {job.status==='FAILED'&&<button className="btn-secondary" disabled={!mutations||busy||operation.isError} onClick={()=>void run(async()=>{await proxyApi.retry(operationId,job.sessionId,job.attempts);if(mounted.current)await operation.refetch();})}>{t('proxies.retry')}</button>}
           </li>)}</ul>
         </div>}
       </section>

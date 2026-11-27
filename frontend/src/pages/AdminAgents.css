@@ -13,7 +13,7 @@
    LOADING / ALERTS
    ============================================================ */
 
-.admin-agents-loading {
+:where(.admin-agents-page) .admin-agents-loading {
   min-height: 400px;
   display: flex;
   align-items: center;
@@ -22,7 +22,7 @@
   color: var(--text-muted);
 }
 
-.admin-agents-alert {
+:where(.admin-agents-page) .admin-agents-alert {
   display: flex;
   align-items: flex-start;
   gap: 0.75rem;
@@ -34,7 +34,7 @@
   box-shadow: var(--shadow-sm);
 }
 
-.admin-agents-alert > div {
+:where(.admin-agents-page) .admin-agents-alert > div {
   min-width: 0;
   flex: 1;
   display: flex;
@@ -42,23 +42,23 @@
   gap: 0.2rem;
 }
 
-.admin-agents-alert strong {
+:where(.admin-agents-page) .admin-agents-alert strong {
   color: var(--text-primary);
   font-size: 0.875rem;
 }
 
-.admin-agents-alert span {
+:where(.admin-agents-page) .admin-agents-alert span {
   color: var(--text-secondary);
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
 
-.admin-agents-alert--error {
+:where(.admin-agents-page) .admin-agents-alert--error {
   background: rgba(239, 68, 68, 0.08);
   border-color: rgba(239, 68, 68, 0.3);
 }
 
-.admin-agents-alert--error > svg {
+:where(.admin-agents-page) .admin-agents-alert--error > svg {
   flex: 0 0 auto;
   margin-top: 0.1rem;
   color: var(--error-text);
@@ -68,14 +68,14 @@
    SUMMARY CARDS
    ============================================================ */
 
-.admin-agents-summary-grid {
+:where(.admin-agents-page) .admin-agents-summary-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
   margin-bottom: 1.5rem;
 }
 
-.admin-agents-summary-card {
+:where(.admin-agents-page) .admin-agents-summary-card {
   min-width: 0;
   display: flex;
   align-items: flex-start;
@@ -87,7 +87,7 @@
   box-shadow: var(--shadow-sm);
 }
 
-.admin-agents-summary-icon {
+:where(.admin-agents-page) .admin-agents-summary-icon {
   width: 2.5rem;
   height: 2.5rem;
   flex: 0 0 auto;
@@ -98,14 +98,14 @@
   color: var(--primary-text);
 }
 
-.admin-agents-summary-card > div:last-child {
+:where(.admin-agents-page) .admin-agents-summary-card > div:last-child {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
 }
 
-.admin-agents-summary-label {
+:where(.admin-agents-page) .admin-agents-summary-label {
   color: var(--text-muted);
   font-size: 0.7rem;
   font-weight: 700;
@@ -113,13 +113,13 @@
   letter-spacing: 0.05em;
 }
 
-.admin-agents-summary-value {
+:where(.admin-agents-page) .admin-agents-summary-value {
   color: var(--text-primary);
   font-size: 1.65rem;
   line-height: 1.1;
 }
 
-.admin-agents-summary-hint {
+:where(.admin-agents-page) .admin-agents-summary-hint {
   color: var(--text-secondary);
   font-size: 0.75rem;
   line-height: 1.4;
@@ -129,7 +129,7 @@
    INVENTORY SECTION / TOOLBAR
    ============================================================ */
 
-.admin-agents-section {
+:where(.admin-agents-page) .admin-agents-section {
   min-width: 0;
   overflow: hidden;
   background: var(--bg-white);
@@ -138,7 +138,7 @@
   box-shadow: var(--shadow-sm);
 }
 
-.admin-agents-toolbar {
+:where(.admin-agents-page) .admin-agents-toolbar {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -147,17 +147,17 @@
   border-bottom: 1px solid var(--border);
 }
 
-.admin-agents-toolbar > div {
+:where(.admin-agents-page) .admin-agents-toolbar > div {
   min-width: 0;
 }
 
-.admin-agents-toolbar h2 {
+:where(.admin-agents-page) .admin-agents-toolbar h2 {
   margin: 0;
   color: var(--text-primary);
   font-size: 1rem;
 }
 
-.admin-agents-toolbar p {
+:where(.admin-agents-page) .admin-agents-toolbar p {
   max-width: 760px;
   margin: 0.35rem 0 0;
   color: var(--text-secondary);
@@ -165,7 +165,7 @@
   line-height: 1.5;
 }
 
-.admin-agents-search {
+:where(.admin-agents-page) .admin-agents-search {
   width: min(390px, 100%);
   flex: 0 1 390px;
   display: flex;
@@ -181,12 +181,12 @@
     box-shadow 0.2s ease;
 }
 
-.admin-agents-search:focus-within {
+:where(.admin-agents-page) .admin-agents-search:focus-within {
   border-color: var(--primary);
   box-shadow: 0 0 0 2px rgba(37, 211, 102, 0.12);
 }
 
-.admin-agents-search input {
+:where(.admin-agents-page) .admin-agents-search input {
   width: 100%;
   min-width: 0;
   padding: 0;
@@ -198,7 +198,7 @@
   font-size: 0.875rem;
 }
 
-.admin-agents-search input::placeholder {
+:where(.admin-agents-page) .admin-agents-search input::placeholder {
   color: var(--text-muted);
 }
 
@@ -206,19 +206,19 @@
    TABLE
    ============================================================ */
 
-.admin-agents-table-wrap {
+:where(.admin-agents-page) .admin-agents-table-wrap {
   width: 100%;
   overflow-x: auto;
 }
 
-.admin-agents-table {
+:where(.admin-agents-page) .admin-agents-table {
   width: 100%;
   min-width: 1320px;
   border-collapse: collapse;
   font-size: 0.875rem;
 }
 
-.admin-agents-table thead th {
+:where(.admin-agents-page) .admin-agents-table thead th {
   padding: 1.125rem 1.5rem;
   background: var(--bg-light);
   border-bottom: 1px solid var(--border);
@@ -231,26 +231,26 @@
   white-space: nowrap;
 }
 
-.admin-agents-table tbody td {
+:where(.admin-agents-page) .admin-agents-table tbody td {
   padding: 1.125rem 1.5rem;
   border-bottom: 1px solid var(--border);
   color: var(--text-secondary);
   vertical-align: middle;
 }
 
-.admin-agents-table tbody tr:last-child td {
+:where(.admin-agents-page) .admin-agents-table tbody tr:last-child td {
   border-bottom: none;
 }
 
-.admin-agents-table tbody tr:hover {
+:where(.admin-agents-page) .admin-agents-table tbody tr:hover {
   background: rgba(37, 211, 102, 0.05);
 }
 
-.admin-agents-table tbody tr:nth-child(even) {
+:where(.admin-agents-page) .admin-agents-table tbody tr:nth-child(even) {
   background: rgba(148, 163, 184, 0.08);
 }
 
-.admin-agents-table tbody tr:nth-child(even):hover {
+:where(.admin-agents-page) .admin-agents-table tbody tr:nth-child(even):hover {
   background: rgba(37, 211, 102, 0.05);
 }
 
@@ -258,29 +258,29 @@
    TABLE CELLS
    ============================================================ */
 
-.admin-agents-identity-cell,
-.admin-agents-session-cell {
+:where(.admin-agents-page) .admin-agents-identity-cell,
+:where(.admin-agents-page) .admin-agents-session-cell {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
 }
 
-.admin-agents-identity-cell strong,
-.admin-agents-session-cell strong {
+:where(.admin-agents-page) .admin-agents-identity-cell strong,
+:where(.admin-agents-page) .admin-agents-session-cell strong {
   color: var(--text-primary);
   font-size: 0.875rem;
   font-weight: 600;
 }
 
-.admin-agents-identity-cell span,
-.admin-agents-session-cell span {
+:where(.admin-agents-page) .admin-agents-identity-cell span,
+:where(.admin-agents-page) .admin-agents-session-cell span {
   color: var(--text-secondary);
   font-size: 0.75rem;
 }
 
-.admin-agents-identity-cell code,
-.admin-agents-session-cell code {
+:where(.admin-agents-page) .admin-agents-identity-cell code,
+:where(.admin-agents-page) .admin-agents-session-cell code {
   display: inline-block;
   width: fit-content;
   max-width: 230px;
@@ -295,14 +295,14 @@
   white-space: nowrap;
 }
 
-.admin-agents-phone,
-.admin-agents-date {
+:where(.admin-agents-page) .admin-agents-phone,
+:where(.admin-agents-page) .admin-agents-date {
   color: var(--text-secondary);
   font-size: 0.8125rem;
   white-space: nowrap;
 }
 
-.admin-agents-muted {
+:where(.admin-agents-page) .admin-agents-muted {
   color: var(--text-muted) !important;
   font-size: 0.75rem;
   line-height: 1.4;
@@ -312,7 +312,7 @@
    STATUS / QUOTA PILLS
    ============================================================ */
 
-.admin-agents-status-pill {
+:where(.admin-agents-page) .admin-agents-status-pill {
   display: inline-flex;
   align-items: center;
   width: fit-content;
@@ -327,41 +327,41 @@
   white-space: nowrap;
 }
 
-.admin-agents-status-pill--ready {
+:where(.admin-agents-page) .admin-agents-status-pill--ready {
   background: rgba(37, 211, 102, 0.1);
   color: var(--primary-text);
 }
 
-.admin-agents-status-pill--created {
+:where(.admin-agents-page) .admin-agents-status-pill--created {
   background: rgba(148, 163, 184, 0.12);
   color: var(--text-secondary);
 }
 
-.admin-agents-status-pill--initializing,
-.admin-agents-status-pill--authenticating,
-.admin-agents-status-pill--qr_ready {
+:where(.admin-agents-page) .admin-agents-status-pill--initializing,
+:where(.admin-agents-page) .admin-agents-status-pill--authenticating,
+:where(.admin-agents-page) .admin-agents-status-pill--qr_ready {
   background: rgba(59, 130, 246, 0.12);
   color: var(--info);
 }
 
-.admin-agents-status-pill--disconnected {
+:where(.admin-agents-page) .admin-agents-status-pill--disconnected {
   background: rgba(148, 163, 184, 0.14);
   color: var(--text-secondary);
 }
 
-.admin-agents-status-pill--action_required,
-.admin-agents-status-pill--warning {
+:where(.admin-agents-page) .admin-agents-status-pill--action_required,
+:where(.admin-agents-page) .admin-agents-status-pill--warning {
   background: rgba(245, 158, 11, 0.14);
   color: var(--warning-text);
 }
 
-.admin-agents-status-pill--failed {
+:where(.admin-agents-page) .admin-agents-status-pill--failed {
   background: rgba(239, 68, 68, 0.12);
   color: var(--error-text);
 }
 
-.admin-agents-status-pill--unassigned,
-.admin-agents-status-pill--quota {
+:where(.admin-agents-page) .admin-agents-status-pill--unassigned,
+:where(.admin-agents-page) .admin-agents-status-pill--quota {
   background: var(--bg-light);
   color: var(--text-secondary);
 }
@@ -370,11 +370,11 @@
    ACTIONS
    ============================================================ */
 
-.admin-agents-actions-column {
+:where(.admin-agents-page) .admin-agents-actions-column {
   text-align: right !important;
 }
 
-.admin-agents-row-actions {
+:where(.admin-agents-page) .admin-agents-row-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -382,7 +382,7 @@
   flex-wrap: wrap;
 }
 
-.admin-agents-action-btn {
+:where(.admin-agents-page) .admin-agents-action-btn {
   min-height: 2rem;
   display: inline-flex;
   align-items: center;
@@ -403,18 +403,18 @@
     color 0.2s ease;
 }
 
-.admin-agents-action-btn:hover:not(:disabled) {
+:where(.admin-agents-page) .admin-agents-action-btn:hover:not(:disabled) {
   background: var(--bg-light);
   border-color: var(--primary);
   color: var(--text-primary);
 }
 
-.admin-agents-action-btn:focus-visible {
+:where(.admin-agents-page) .admin-agents-action-btn:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
-.admin-agents-action-btn:disabled {
+:where(.admin-agents-page) .admin-agents-action-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -423,7 +423,7 @@
    EMPTY STATES
    ============================================================ */
 
-.admin-agents-empty-state {
+:where(.admin-agents-page) .admin-agents-empty-state {
   min-height: 300px;
   display: flex;
   flex-direction: column;
@@ -435,11 +435,11 @@
   color: var(--text-muted);
 }
 
-.admin-agents-empty-state--compact {
+:where(.admin-agents-page) .admin-agents-empty-state--compact {
   min-height: 240px;
 }
 
-.admin-agents-empty-icon {
+:where(.admin-agents-page) .admin-agents-empty-icon {
   width: 3.5rem;
   height: 3.5rem;
   display: grid;
@@ -449,14 +449,14 @@
   color: var(--text-muted);
 }
 
-.admin-agents-empty-state h3 {
+:where(.admin-agents-page) .admin-agents-empty-state h3 {
   margin: 0;
   color: var(--text-secondary);
   font-size: 1.125rem;
   font-weight: 600;
 }
 
-.admin-agents-empty-state p {
+:where(.admin-agents-page) .admin-agents-empty-state p {
   max-width: 520px;
   margin: 0;
   color: var(--text-muted);
@@ -469,7 +469,7 @@
    ============================================================ */
 
 @media (max-width: 1100px) {
-  .admin-agents-summary-grid {
+  :where(.admin-agents-page) .admin-agents-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -484,39 +484,39 @@
     justify-content: center;
   }
 
-  .admin-agents-summary-grid {
+  :where(.admin-agents-page) .admin-agents-summary-grid {
     grid-template-columns: 1fr;
   }
 
-  .admin-agents-toolbar {
+  :where(.admin-agents-page) .admin-agents-toolbar {
     align-items: stretch;
     flex-direction: column;
     padding: 1rem;
   }
 
-  .admin-agents-search {
+  :where(.admin-agents-page) .admin-agents-search {
     width: 100%;
     flex-basis: auto;
   }
 
-  .admin-agents-alert {
+  :where(.admin-agents-page) .admin-agents-alert {
     align-items: stretch;
     flex-wrap: wrap;
   }
 
-  .admin-agents-alert .btn-secondary {
+  :where(.admin-agents-page) .admin-agents-alert .btn-secondary {
     width: 100%;
     justify-content: center;
   }
 
-  .admin-agents-section {
+  :where(.admin-agents-page) .admin-agents-section {
     overflow: visible;
     background: transparent;
     border: none;
     box-shadow: none;
   }
 
-  .admin-agents-toolbar {
+  :where(.admin-agents-page) .admin-agents-toolbar {
     margin-bottom: 1rem;
     background: var(--bg-white);
     border: 1px solid var(--border);
@@ -524,26 +524,26 @@
     box-shadow: var(--shadow-sm);
   }
 
-  .admin-agents-table-wrap {
+  :where(.admin-agents-page) .admin-agents-table-wrap {
     overflow-x: visible;
   }
 
-  .admin-agents-table {
+  :where(.admin-agents-page) .admin-agents-table {
     min-width: 0;
     display: block;
   }
 
-  .admin-agents-table thead {
+  :where(.admin-agents-page) .admin-agents-table thead {
     display: none;
   }
 
-  .admin-agents-table tbody {
+  :where(.admin-agents-page) .admin-agents-table tbody {
     display: flex;
     flex-direction: column;
     gap: 1rem;
   }
 
-  .admin-agents-table tbody tr {
+  :where(.admin-agents-page) .admin-agents-table tbody tr {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
@@ -554,13 +554,13 @@
     box-shadow: var(--shadow-sm);
   }
 
-  .admin-agents-table tbody tr:hover,
-  .admin-agents-table tbody tr:nth-child(even),
-  .admin-agents-table tbody tr:nth-child(even):hover {
+  :where(.admin-agents-page) .admin-agents-table tbody tr:hover,
+  :where(.admin-agents-page) .admin-agents-table tbody tr:nth-child(even),
+  :where(.admin-agents-page) .admin-agents-table tbody tr:nth-child(even):hover {
     background: var(--bg-white);
   }
 
-  .admin-agents-table tbody td {
+  :where(.admin-agents-page) .admin-agents-table tbody td {
     display: grid;
     grid-template-columns: minmax(115px, 0.35fr) minmax(0, 1fr);
     align-items: start;
@@ -569,7 +569,7 @@
     border: none;
   }
 
-  .admin-agents-table tbody td::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td::before {
     color: var(--text-muted);
     font-size: 0.7rem;
     font-weight: 700;
@@ -577,70 +577,70 @@
     letter-spacing: 0.05em;
   }
 
-  .admin-agents-table tbody td:nth-child(1)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(1)::before {
     content: 'Agent';
   }
 
-  .admin-agents-table tbody td:nth-child(2)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(2)::before {
     content: 'Team Leader';
   }
 
-  .admin-agents-table tbody td:nth-child(3)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(3)::before {
     content: 'Session';
   }
 
-  .admin-agents-table tbody td:nth-child(4)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(4)::before {
     content: 'Configured phone';
   }
 
-  .admin-agents-table tbody td:nth-child(5)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(5)::before {
     content: 'Connected phone';
   }
 
-  .admin-agents-table tbody td:nth-child(6)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(6)::before {
     content: 'Status';
   }
 
-  .admin-agents-table tbody td:nth-child(7)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(7)::before {
     content: 'Template quota';
   }
 
-  .admin-agents-table tbody td:nth-child(8)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(8)::before {
     content: 'Created';
   }
 
-  .admin-agents-table tbody td:nth-child(9)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(9)::before {
     content: 'Actions';
   }
 
-  .admin-agents-table tbody td:first-child {
+  :where(.admin-agents-page) .admin-agents-table tbody td:first-child {
     display: block;
     padding-bottom: 0.75rem;
     border-bottom: 1px solid var(--border);
   }
 
-  .admin-agents-table tbody td:first-child::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:first-child::before {
     display: none;
   }
 
-  .admin-agents-identity-cell strong,
-  .admin-agents-session-cell strong {
+  :where(.admin-agents-page) .admin-agents-identity-cell strong,
+  :where(.admin-agents-page) .admin-agents-session-cell strong {
     white-space: normal;
   }
 
-  .admin-agents-identity-cell code,
-  .admin-agents-session-cell code {
+  :where(.admin-agents-page) .admin-agents-identity-cell code,
+  :where(.admin-agents-page) .admin-agents-session-cell code {
     max-width: 100%;
     word-break: break-all;
     white-space: normal;
   }
 
-  .admin-agents-phone,
-  .admin-agents-date {
+  :where(.admin-agents-page) .admin-agents-phone,
+  :where(.admin-agents-page) .admin-agents-date {
     white-space: normal;
   }
 
-  .admin-agents-row-actions {
+  :where(.admin-agents-page) .admin-agents-row-actions {
     justify-content: flex-start;
   }
 }
@@ -650,24 +650,24 @@
     padding: 0.75rem;
   }
 
-  .admin-agents-table tbody td {
+  :where(.admin-agents-page) .admin-agents-table tbody td {
     grid-template-columns: 1fr;
     gap: 0.3rem;
   }
 
-  .admin-agents-row-actions {
+  :where(.admin-agents-page) .admin-agents-row-actions {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .admin-agents-action-btn {
+  :where(.admin-agents-page) .admin-agents-action-btn {
     width: 100%;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .admin-agents-search,
-  .admin-agents-action-btn {
+  :where(.admin-agents-page) .admin-agents-search,
+  :where(.admin-agents-page) .admin-agents-action-btn {
     transition: none;
   }
 }
@@ -676,7 +676,7 @@
    ADMIN REASSIGNMENT / DELETION
    ============================================================ */
 
-.admin-agents-bulk-bar {
+:where(.admin-agents-page) .admin-agents-bulk-bar {
   display: flex;
   align-items: flex-end;
   gap: 0.8rem;
@@ -685,7 +685,7 @@
   background: rgba(148, 163, 184, 0.05);
 }
 
-.admin-agents-bulk-selection {
+:where(.admin-agents-page) .admin-agents-bulk-selection {
   min-width: 110px;
   display: flex;
   flex-direction: column;
@@ -693,12 +693,12 @@
   gap: 0.15rem;
 }
 
-.admin-agents-bulk-selection strong {
+:where(.admin-agents-page) .admin-agents-bulk-selection strong {
   color: var(--text-primary);
   font-size: 0.78rem;
 }
 
-.admin-agents-text-button {
+:where(.admin-agents-page) .admin-agents-text-button {
   padding: 0;
   border: none;
   background: transparent;
@@ -708,19 +708,19 @@
   font-size: 0.72rem;
 }
 
-.admin-agents-text-button:disabled {
+:where(.admin-agents-page) .admin-agents-text-button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.admin-agents-bulk-field {
+:where(.admin-agents-page) .admin-agents-bulk-field {
   min-width: 220px;
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
 }
 
-.admin-agents-bulk-field > span {
+:where(.admin-agents-page) .admin-agents-bulk-field > span {
   color: var(--text-muted);
   font-size: 0.68rem;
   font-weight: 700;
@@ -728,8 +728,8 @@
   letter-spacing: 0.04em;
 }
 
-.admin-agents-bulk-field select,
-.admin-agents-form-field select {
+:where(.admin-agents-page) .admin-agents-bulk-field select,
+:where(.admin-agents-page) .admin-agents-form-field select {
   width: 100%;
   padding: 0.52rem 0.65rem;
   border: 1px solid var(--border);
@@ -740,13 +740,13 @@
   font-size: 0.8rem;
 }
 
-.admin-agents-bulk-field select:focus-visible,
-.admin-agents-form-field select:focus-visible {
+:where(.admin-agents-page) .admin-agents-bulk-field select:focus-visible,
+:where(.admin-agents-page) .admin-agents-form-field select:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
-.admin-agents-bulk-checkbox {
+:where(.admin-agents-page) .admin-agents-bulk-checkbox {
   flex: 1;
   display: flex;
   align-items: center;
@@ -757,41 +757,41 @@
   line-height: 1.35;
 }
 
-.admin-agents-bulk-checkbox input,
-.admin-agents-select-column input,
-.admin-agents-select-cell input,
-.admin-agents-move-checkbox input {
+:where(.admin-agents-page) .admin-agents-bulk-checkbox input,
+:where(.admin-agents-page) .admin-agents-select-column input,
+:where(.admin-agents-page) .admin-agents-select-cell input,
+:where(.admin-agents-page) .admin-agents-move-checkbox input {
   accent-color: var(--primary);
 }
 
-.admin-agents-select-column,
-.admin-agents-select-cell {
+:where(.admin-agents-page) .admin-agents-select-column,
+:where(.admin-agents-page) .admin-agents-select-cell {
   width: 42px;
   text-align: center !important;
 }
 
-.admin-agents-action-btn--danger {
+:where(.admin-agents-page) .admin-agents-action-btn--danger {
   border-color: rgba(239, 68, 68, 0.25);
   color: var(--error-text);
 }
 
-.admin-agents-action-btn--danger:hover:not(:disabled) {
+:where(.admin-agents-page) .admin-agents-action-btn--danger:hover:not(:disabled) {
   border-color: var(--error-text);
   background: rgba(239, 68, 68, 0.08);
   color: var(--error-text);
 }
 
-.admin-agents-move-modal {
+:where(.admin-agents-page) .admin-agents-move-modal {
   width: min(560px, calc(100vw - 2rem));
 }
 
-.admin-agents-move-form {
+:where(.admin-agents-page) .admin-agents-move-form {
   display: flex;
   flex-direction: column;
   gap: 1rem;
 }
 
-.admin-agents-current-owner {
+:where(.admin-agents-page) .admin-agents-current-owner {
   display: flex;
   flex-direction: column;
   gap: 0.22rem;
@@ -801,8 +801,8 @@
   background: var(--bg-light);
 }
 
-.admin-agents-current-owner > span,
-.admin-agents-form-field > span {
+:where(.admin-agents-page) .admin-agents-current-owner > span,
+:where(.admin-agents-page) .admin-agents-form-field > span {
   color: var(--text-muted);
   font-size: 0.7rem;
   font-weight: 700;
@@ -810,24 +810,24 @@
   letter-spacing: 0.04em;
 }
 
-.admin-agents-current-owner strong {
+:where(.admin-agents-page) .admin-agents-current-owner strong {
   color: var(--text-primary);
   font-size: 0.88rem;
 }
 
-.admin-agents-current-owner code {
+:where(.admin-agents-page) .admin-agents-current-owner code {
   color: var(--text-secondary);
   font-size: 0.72rem;
   overflow-wrap: anywhere;
 }
 
-.admin-agents-form-field {
+:where(.admin-agents-page) .admin-agents-form-field {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
 }
 
-.admin-agents-move-checkbox {
+:where(.admin-agents-page) .admin-agents-move-checkbox {
   display: flex;
   align-items: flex-start;
   gap: 0.55rem;
@@ -836,29 +836,29 @@
   border-radius: 9px;
 }
 
-.admin-agents-move-checkbox input {
+:where(.admin-agents-page) .admin-agents-move-checkbox input {
   margin-top: 0.15rem;
 }
 
-.admin-agents-move-checkbox > span {
+:where(.admin-agents-page) .admin-agents-move-checkbox > span {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
 }
 
-.admin-agents-move-checkbox strong {
+:where(.admin-agents-page) .admin-agents-move-checkbox strong {
   color: var(--text-primary);
   font-size: 0.8rem;
 }
 
-.admin-agents-move-checkbox small {
+:where(.admin-agents-page) .admin-agents-move-checkbox small {
   color: var(--text-secondary);
   font-size: 0.73rem;
   line-height: 1.45;
 }
 
-.admin-agents-modal-actions {
+:where(.admin-agents-page) .admin-agents-modal-actions {
   width: 100%;
   display: flex;
   justify-content: flex-end;
@@ -866,22 +866,22 @@
 }
 
 @media (max-width: 1100px) {
-  .admin-agents-bulk-bar {
+  :where(.admin-agents-page) .admin-agents-bulk-bar {
     align-items: stretch;
     flex-wrap: wrap;
   }
 
-  .admin-agents-bulk-field {
+  :where(.admin-agents-page) .admin-agents-bulk-field {
     flex: 1 1 240px;
   }
 
-  .admin-agents-bulk-checkbox {
+  :where(.admin-agents-page) .admin-agents-bulk-checkbox {
     flex: 1 1 280px;
   }
 }
 
 @media (max-width: 768px) {
-  .admin-agents-bulk-bar {
+  :where(.admin-agents-page) .admin-agents-bulk-bar {
     margin-bottom: 1rem;
     padding: 1rem;
     border: 1px solid var(--border);
@@ -890,71 +890,71 @@
     box-shadow: var(--shadow-sm);
   }
 
-  .admin-agents-bulk-selection,
-  .admin-agents-bulk-field,
-  .admin-agents-bulk-checkbox,
-  .admin-agents-bulk-bar .btn-secondary {
+  :where(.admin-agents-page) .admin-agents-bulk-selection,
+  :where(.admin-agents-page) .admin-agents-bulk-field,
+  :where(.admin-agents-page) .admin-agents-bulk-checkbox,
+  :where(.admin-agents-page) .admin-agents-bulk-bar .btn-secondary {
     width: 100%;
   }
 
-  .admin-agents-table tbody td:nth-child(1)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(1)::before {
     content: 'Select';
   }
 
-  .admin-agents-table tbody td:nth-child(2)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(2)::before {
     content: 'Agent';
   }
 
-  .admin-agents-table tbody td:nth-child(3)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(3)::before {
     content: 'Team Leader';
   }
 
-  .admin-agents-table tbody td:nth-child(4)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(4)::before {
     content: 'Session';
   }
 
-  .admin-agents-table tbody td:nth-child(5)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(5)::before {
     content: 'Configured phone';
   }
 
-  .admin-agents-table tbody td:nth-child(6)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(6)::before {
     content: 'Connected phone';
   }
 
-  .admin-agents-table tbody td:nth-child(7)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(7)::before {
     content: 'Status';
   }
 
-  .admin-agents-table tbody td:nth-child(8)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(8)::before {
     content: 'Template quota';
   }
 
-  .admin-agents-table tbody td:nth-child(9)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(9)::before {
     content: 'Created';
   }
 
-  .admin-agents-table tbody td:nth-child(10)::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:nth-child(10)::before {
     content: 'Actions';
   }
 
-  .admin-agents-table tbody td:first-child {
+  :where(.admin-agents-page) .admin-agents-table tbody td:first-child {
     display: grid;
     padding-bottom: 0;
     border-bottom: none;
   }
 
-  .admin-agents-table tbody td:first-child::before {
+  :where(.admin-agents-page) .admin-agents-table tbody td:first-child::before {
     display: block;
   }
 }
 
 @media (max-width: 480px) {
-  .admin-agents-modal-actions {
+  :where(.admin-agents-page) .admin-agents-modal-actions {
     flex-direction: column-reverse;
   }
 
-  .admin-agents-modal-actions .btn-secondary,
-  .admin-agents-modal-actions .btn-primary {
+  :where(.admin-agents-page) .admin-agents-modal-actions .btn-secondary,
+  :where(.admin-agents-page) .admin-agents-modal-actions .btn-primary {
     width: 100%;
     justify-content: center;
   }

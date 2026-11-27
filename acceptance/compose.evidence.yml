@@ -1,0 +1,12 @@
+# Optional staging input. The backend's existing admission rules still apply.
+services:
+  al-hakim-api:
+    environment:
+      PROXY_NETWORK_EVIDENCE_FILE: /run/openwa/network-evidence.json
+    volumes:
+      - type: bind
+        source: ${PROXY_NETWORK_EVIDENCE_HOST_FILE:?Set the existing signed staging evidence file}
+        target: /run/openwa/network-evidence.json
+        read_only: true
+        bind:
+          create_host_path: false

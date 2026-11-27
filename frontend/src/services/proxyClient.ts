@@ -19,7 +19,7 @@ export function createProxyClient(request: Request) {
     assign: (id: string, sessionIds: string[], startPolicy: ProxyStartPolicy, key?: string) => request<ProxyOperation>(`${proxyPath(id)}/assign-sessions`,json('POST',{sessionIds,startPolicy},key)),
     assignSession: (sessionId: string, proxyId: string | null, startPolicy: ProxyStartPolicy, key?: string) => request<ProxyOperation>(`/admin/sessions/${encodeURIComponent(sessionId)}/proxy`,json('PUT',{proxyId,startPolicy},key)),
     remove: (id: string) => request<ProxyDeleteReceipt>(proxyPath(id),{method:'DELETE'}),
-    operation: (id: string) => request<ProxyOperationDetail>(opPath(id)),
+    operation: (id: string, signal?: AbortSignal) => request<ProxyOperationDetail>(opPath(id), { signal }),
     retry: (id: string, sessionId: string, attempts: number) => request<{operationId: string; sessionId: string; requeued: boolean}>(`${opPath(id)}/sessions/${encodeURIComponent(sessionId)}/retry/${attempts}`,{method:'POST'}),
   };
 }

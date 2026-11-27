@@ -10,6 +10,9 @@ const opId='0a941dac-a965-45e7-b318-74ae8be134f1';
 const proxy:SafeProxy={id,name:'Test Proxy',scheme:'http',host:'example.test',port:8080,status:'DEPLOYED',assignedCount:1,capacity:5,freeCount:4,authenticationConfigured:false,secretRequired:false,lastTestAt:null,lastTestStatus:null,lastExitIp:null,lastLatencyMs:null};
 let rtl:typeof import('@testing-library/react');let Proxies:typeof import('./Proxies.tsx')['Proxies'];let ProxyBadge:typeof import('../components/ProxyBadge.tsx')['ProxyBadge'];let client:QueryClient|undefined;
 let registryEnabled=false;let mutationsEnabled=false;let rejectedCreate=false;
+let failedOperation=false;
+let holdOperation=false;
+let operationSignal: AbortSignal | null = null;
 const calls:{method:string;path:string;body?:unknown}[]=[];
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}});
 before(async()=>{
@@ -22,12 +25,26 @@ before(async()=>{
     if(path==='/api/admin/proxies'&&method==='GET')return json([proxy]);
     if(path==='/api/admin/proxies'&&method==='POST')return rejectedCreate?json({message:'do not show fixture-secret',code:'PROXY_CONFIGURATION_INVALID'},400):json(proxy,201);
     if(path===`/api/admin/proxies/${id}`&&method==='DELETE')return json({operationId:opId,status:'accepted',affectedCount:1},202);
-    if(path===`/api/admin/proxy-operations/${opId}`)return json({id:opId,status:'PROCESSING',affectedCount:1,succeededCount:0,failedCount:0,pendingCount:1,supersededCount:0,lastErrorCode:null,sessions:[{sessionId:id,status:'PENDING',lastErrorCode:null,retirementPending:true,attempts:0}]});
+    if(path===`/api/admin/proxy-operations/${opId}`){
+      operationSignal=init?.signal??null;
+      if(holdOperation)return new Promise<Response>((_,reject)=>{
+        operationSignal?.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true});
+      });
+      return json({id:opId,status:failedOperation?'FAILED':'PROCESSING',affectedCount:1,succeededCount:0,
+        failedCount:failedOperation?1:0,pendingCount:failedOperation?0:1,supersededCount:0,lastErrorCode:null,
+        sessions:[{sessionId:id,status:failedOperation?'FAILED':'PENDING',lastErrorCode:null,retirementPending:true,attempts:0}]});
+    }
     return json({message:'unstubbed'},404);
   };
 });
-afterEach(()=>{rtl.cleanup();client?.clear();client=undefined;calls.length=0;registryEnabled=false;mutationsEnabled=false;rejectedCreate=false;});
-function render(){client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:1000}}});return rtl.render(createElement(QueryClientProvider,{client},createElement(MemoryRouter,null,createElement(Proxies))));}
+afterEach(()=>{
+  rtl.cleanup();client?.clear();client=undefined;calls.length=0;
+  registryEnabled=false;mutationsEnabled=false;rejectedCreate=false;failedOperation=false;holdOperation=false;operationSignal=null;
+});
+function render(location='/admin/proxies'){
+  client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:1000}}});
+  return rtl.render(createElement(QueryClientProvider,{client},createElement(MemoryRouter,{initialEntries:[location]},createElement(Proxies))));
+}
 test('disabled registry never fetches inventory and Add is disabled',async()=>{
   render();await rtl.screen.findByText('The proxy registry is disabled on the server.');assert.equal((rtl.screen.getByRole('button',{name:'Add proxy'}) as HTMLButtonElement).disabled,true);assert.equal(calls.some(c=>c.path==='/api/admin/proxies'),false);
 });
@@ -42,4 +59,19 @@ test('credential validation failures are redacted and clear inputs',async()=>{
 });
 test('badge distinguishes missing assignment from explicit direct',()=>{
   const view=rtl.render(createElement(ProxyBadge,{}));assert.ok(view.getByText('Proxy unknown'));view.rerender(createElement(ProxyBadge,{proxy:{assigned:false,source:'direct'}}));assert.ok(view.getByText('No Proxy'));view.rerender(createElement(ProxyBadge,{proxy:{assigned:true,source:'managed'}}));assert.ok(view.getByText('Proxy'));
+});
+test('registry-only views can inspect failed operations without retrying them', async()=>{
+  registryEnabled=true;failedOperation=true;render(`/admin/proxies?operation=${opId}`);
+  const retry=await rtl.screen.findByRole('button',{name:'Retry'});
+  assert.equal((retry as HTMLButtonElement).disabled,true);
+  rtl.fireEvent.click(retry);
+  assert.equal(calls.some(call=>call.method==='POST'&&call.path.includes('/retry/')),false);
+});
+test('leaving operation tracking aborts its pending read', async()=>{
+  registryEnabled=true;holdOperation=true;
+  const view=render(`/admin/proxies?operation=${opId}`);
+  await rtl.waitFor(()=>assert.ok(operationSignal));
+  const signal=operationSignal;
+  view.unmount();
+  await rtl.waitFor(()=>assert.equal(signal?.aborted,true));
 });

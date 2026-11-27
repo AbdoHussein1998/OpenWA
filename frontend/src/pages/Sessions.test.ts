@@ -259,7 +259,7 @@ test('creating a session issues POST /api/sessions with the entered name', async
   await waitFor(() => {
     const call = findFetchCall('POST', '/api/sessions');
     assert.ok(call, 'expected a POST to /sessions');
-    assert.deepEqual(call!.body, { name: 'backup-bot' });
+    assert.deepEqual(call!.body, { name: 'backup-bot', config: { autoRejectCalls: false } });
   });
 
   await screen.findByText('backup-bot');

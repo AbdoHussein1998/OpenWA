@@ -67,6 +67,7 @@
     "templates": "Plantillas"
   },
   "chats": {
+    "selectTemplate": "Seleccionar plantilla",
     "media": {
       "location": "Ubicación",
       "call": "Llamada",

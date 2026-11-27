@@ -67,6 +67,7 @@
     "logs": "日志"
   },
   "chats": {
+    "selectTemplate": "选择模板",
     "media": {
       "location": "位置",
       "call": "通话",

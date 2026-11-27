@@ -67,6 +67,7 @@
     "logs": "לוגים"
   },
   "chats": {
+    "selectTemplate": "בחירת תבנית",
     "media": {
       "location": "מיקום",
       "call": "שיחה",

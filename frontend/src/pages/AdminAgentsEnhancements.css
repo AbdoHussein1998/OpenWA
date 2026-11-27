@@ -1,4 +1,4 @@
-.admin-agents-header-actions {
+:where(.admin-agents-page) .admin-agents-header-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -6,7 +6,7 @@
   flex-wrap: wrap;
 }
 
-.admin-agents-create-btn {
+:where(.admin-agents-page) .admin-agents-create-btn {
   min-height: 38px;
   display: inline-flex;
   align-items: center;
@@ -28,36 +28,36 @@
     box-shadow 160ms ease;
 }
 
-.admin-agents-create-btn:hover:not(:disabled) {
+:where(.admin-agents-page) .admin-agents-create-btn:hover:not(:disabled) {
   background: #15803d;
   border-color: #166534;
   box-shadow: 0 6px 16px rgba(22, 163, 74, 0.2);
   transform: translateY(-1px);
 }
 
-.admin-agents-create-btn:focus-visible {
+:where(.admin-agents-page) .admin-agents-create-btn:focus-visible {
   outline: 3px solid rgba(34, 197, 94, 0.25);
   outline-offset: 2px;
 }
 
-.admin-agents-create-btn:disabled {
+:where(.admin-agents-page) .admin-agents-create-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
   transform: none;
   box-shadow: none;
 }
 
-.admin-agents-create-form {
+:where(.admin-agents-page) .admin-agents-create-form {
   display: grid;
   gap: 1rem;
 }
 
-.admin-agents-create-form label {
+:where(.admin-agents-page) .admin-agents-create-form label {
   display: grid;
   gap: 0.45rem;
 }
 
-.admin-agents-create-form label > span {
+:where(.admin-agents-page) .admin-agents-create-form label > span {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -67,14 +67,14 @@
   font-weight: 700;
 }
 
-.admin-agents-create-form label small {
+:where(.admin-agents-page) .admin-agents-create-form label small {
   color: var(--text-muted);
   font-size: 0.7rem;
   font-weight: 500;
 }
 
-.admin-agents-create-form input,
-.admin-agents-create-form select {
+:where(.admin-agents-page) .admin-agents-create-form input,
+:where(.admin-agents-page) .admin-agents-create-form select {
   width: 100%;
   min-height: 40px;
   box-sizing: border-box;
@@ -86,60 +86,60 @@
   font: inherit;
 }
 
-.admin-agents-create-form input:focus,
-.admin-agents-create-form select:focus {
+:where(.admin-agents-page) .admin-agents-create-form input:focus,
+:where(.admin-agents-page) .admin-agents-create-form select:focus {
   outline: none;
   border-color: rgba(22, 163, 74, 0.65);
   box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.1);
 }
 
-.admin-agents-create-modal-actions {
+:where(.admin-agents-page) .admin-agents-create-modal-actions {
   display: flex;
   justify-content: flex-end;
   gap: 0.65rem;
 }
 
-.admin-agents-created-credential {
+:where(.admin-agents-page) .admin-agents-created-credential {
   display: grid;
   gap: 1rem;
 }
 
-.admin-agents-created-credential > div:first-child {
+:where(.admin-agents-page) .admin-agents-created-credential > div:first-child {
   display: grid;
   gap: 0.25rem;
 }
 
-.admin-agents-created-credential strong {
+:where(.admin-agents-page) .admin-agents-created-credential strong {
   color: var(--text-primary);
 }
 
-.admin-agents-created-credential span {
+:where(.admin-agents-page) .admin-agents-created-credential span {
   color: var(--text-secondary);
   font-size: 0.82rem;
 }
 
-.admin-agents-field-error {
+:where(.admin-agents-page) .admin-agents-field-error {
   margin: -0.5rem 0 0;
   color: var(--error-text);
   font-size: 0.76rem;
 }
 
 @media (max-width: 768px) {
-  .admin-agents-header-actions {
+  :where(.admin-agents-page) .admin-agents-header-actions {
     width: 100%;
   }
 
-  .admin-agents-header-actions > button {
+  :where(.admin-agents-page) .admin-agents-header-actions > button {
     flex: 1 1 160px;
   }
 }
 
 @media (max-width: 480px) {
-  .admin-agents-create-modal-actions {
+  :where(.admin-agents-page) .admin-agents-create-modal-actions {
     flex-direction: column-reverse;
   }
 
-  .admin-agents-create-modal-actions > button {
+  :where(.admin-agents-page) .admin-agents-create-modal-actions > button {
     width: 100%;
   }
 }

@@ -67,6 +67,7 @@
     "logs": "Journaux"
   },
   "chats": {
+    "selectTemplate": "Sélectionner un modèle",
     "media": {
       "location": "Localisation",
       "call": "Appel",

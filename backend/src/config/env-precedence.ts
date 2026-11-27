@@ -86,6 +86,16 @@ export const BLANK_SHADOWED_ENV_KEYS: string[] = [
   'SESSION_LEASE_HEARTBEAT_MS',
   'SESSION_TAKEOVER_SWEEP_MS',
   'SESSION_PROXY_TIMEOUT_MS',
+  'PROXY_SECRET_ACTIVE_KEY_ID',
+  'PROXY_SECRET_KEYS_JSON',
+  'PROXY_TEST_EGRESS_URL',
+  'PROXY_TEST_ALLOWED_INTERNAL_IPS',
+  'PROXY_TEST_ALLOWED_PORTS',
+  'PROXY_NETWORK_EVIDENCE_FILE',
+  'PROXY_NETWORK_EVIDENCE_SHA256',
+  'PROXY_NETWORK_DEPLOYMENT_SHA256',
+  'PROXY_NETWORK_OBSERVER_SHA256',
+  'PROXY_NETWORK_EVIDENCE_PUBLIC_KEY',
   // Autoreply rule cap, blank-forwarded like the knobs above so an operator who sets nothing does
   // not have an empty string shadow a value in .env / data/.env.generated.
   'AUTOMATION_MAX_PER_SESSION',

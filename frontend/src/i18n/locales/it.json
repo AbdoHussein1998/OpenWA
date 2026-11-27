@@ -67,6 +67,7 @@
     "logs": "Log"
   },
   "chats": {
+    "selectTemplate": "Seleziona un modello",
     "media": {
       "location": "Posizione",
       "call": "Chiamata",

@@ -67,6 +67,7 @@
     "logs": "Protokolle"
   },
   "chats": {
+    "selectTemplate": "Vorlage auswählen",
     "media": {
       "location": "Standort",
       "call": "Anruf",

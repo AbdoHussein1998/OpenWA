@@ -3,8 +3,7 @@
 # This runs the backend production image against a local SQLite DB
 # with a bind-mounted ./data plus separate Node frontend and Nginx edge, NOT a
 # hot-reload development environment (there is no source mount or `start:dev`).
-# DATABASE_SYNCHRONIZE=true keeps the SQLite schema zero-config for local use; the
-# production compose (docker-compose.yml) never forces synchronize (it defaults to false).
+# Both SQLite connections run their migration chains for local smoke and production.
 #
 # Quick Start: docker compose -f docker-compose.dev.yml up -d
 
@@ -15,6 +14,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: al-hakim-api-dev
+    stop_grace_period: 45s
     # Container hardening — same posture as production (same Dockerfile/entrypoint).
     security_opt:
       - 'no-new-privileges:true'
@@ -58,7 +58,7 @@ services:
       - AUTO_START_SESSIONS=${AUTO_START_SESSIONS:-true}
       - DATABASE_TYPE=${DATABASE_TYPE:-sqlite}
       - DATABASE_NAME=${DATABASE_NAME:-}
-      - DATABASE_SYNCHRONIZE=${DATABASE_SYNCHRONIZE:-true}
+      - DATABASE_SYNCHRONIZE=${DATABASE_SYNCHRONIZE:-false}
       # Engine. Forwarded empty by default so the dashboard (Infrastructure > Engine) selects the
       # active engine via data/.env.generated (default whatsapp-web.js); main.ts treats a blank
       # ENGINE_TYPE as unset, so .env.generated wins. Set ENGINE_TYPE in your .env/host to pin an
@@ -106,7 +106,7 @@ services:
       - SERVE_DASHBOARD=false
       - CACHE_ENABLED=${CACHE_ENABLED:-}
       - DATABASE_LOGGING=${DATABASE_LOGGING:-}
-      - MAIN_DATABASE_SYNCHRONIZE=${MAIN_DATABASE_SYNCHRONIZE:-}
+      - MAIN_DATABASE_SYNCHRONIZE=${MAIN_DATABASE_SYNCHRONIZE:-false}
       - RATE_LIMIT_SHORT_TTL=${RATE_LIMIT_SHORT_TTL:-}
       - RATE_LIMIT_SHORT_LIMIT=${RATE_LIMIT_SHORT_LIMIT:-}
       - RATE_LIMIT_MEDIUM_TTL=${RATE_LIMIT_MEDIUM_TTL:-}
@@ -148,6 +148,24 @@ services:
       - SESSION_LEASE_HEARTBEAT_MS=${SESSION_LEASE_HEARTBEAT_MS:-}
       - SESSION_TAKEOVER_SWEEP_MS=${SESSION_TAKEOVER_SWEEP_MS:-}
       - SESSION_PROXY_TIMEOUT_MS=${SESSION_PROXY_TIMEOUT_MS:-}
+      - BROWSER_TYPE=${BROWSER_TYPE:-}
+      - BROWSER_EXECUTABLE_PATH=${BROWSER_EXECUTABLE_PATH:-}
+      - BROWSER_PROFILE_BASE_PATH=${BROWSER_PROFILE_BASE_PATH:-}
+      - PROXY_REGISTRY_ENABLED=${PROXY_REGISTRY_ENABLED:-false}
+      - PROXY_RUNTIME_ATTEMPTS_ENABLED=${PROXY_RUNTIME_ATTEMPTS_ENABLED:-false}
+      - PROXY_NETWORK_EVIDENCE_ENABLED=${PROXY_NETWORK_EVIDENCE_ENABLED:-false}
+      - PROXY_ALLOCATION_ENABLED=${PROXY_ALLOCATION_ENABLED:-false}
+      - PROXY_MUTATIONS_ENABLED=${PROXY_MUTATIONS_ENABLED:-false}
+      - PROXY_SECRET_ACTIVE_KEY_ID=${PROXY_SECRET_ACTIVE_KEY_ID:-}
+      - PROXY_SECRET_KEYS_JSON=${PROXY_SECRET_KEYS_JSON:-}
+      - PROXY_TEST_EGRESS_URL=${PROXY_TEST_EGRESS_URL:-}
+      - PROXY_TEST_ALLOWED_INTERNAL_IPS=${PROXY_TEST_ALLOWED_INTERNAL_IPS:-}
+      - PROXY_TEST_ALLOWED_PORTS=${PROXY_TEST_ALLOWED_PORTS:-}
+      - PROXY_NETWORK_EVIDENCE_FILE=${PROXY_NETWORK_EVIDENCE_FILE:-}
+      - PROXY_NETWORK_EVIDENCE_SHA256=${PROXY_NETWORK_EVIDENCE_SHA256:-}
+      - PROXY_NETWORK_DEPLOYMENT_SHA256=${PROXY_NETWORK_DEPLOYMENT_SHA256:-}
+      - PROXY_NETWORK_OBSERVER_SHA256=${PROXY_NETWORK_OBSERVER_SHA256:-}
+      - PROXY_NETWORK_EVIDENCE_PUBLIC_KEY=${PROXY_NETWORK_EVIDENCE_PUBLIC_KEY:-}
       # Security / boot knobs the app reads. Like the blocks above, this list is the only path into
       # the container; compose-parity.spec.ts derives the required set from .env.example.
       - API_MASTER_KEY=${API_MASTER_KEY:-}

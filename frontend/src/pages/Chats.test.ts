@@ -15,6 +15,7 @@ import { test, before, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import type { Session, Chat, ChatMessage } from '../services/api';
 import type { installJsdomGlobals as installJsdomGlobalsFn } from '../test-helpers/jsdom.ts';
 
@@ -264,7 +265,8 @@ function renderChats(): { container: HTMLElement } {
     createElement(
       QueryClientProvider,
       { client: queryClient },
-      createElement(RoleProvider, null, createElement(ToastProvider, null, createElement(Chats))),
+      createElement(MemoryRouter, null,
+        createElement(RoleProvider, null, createElement(ToastProvider, null, createElement(Chats)))),
     ),
   );
 }
