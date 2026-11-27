@@ -77,6 +77,8 @@ const PRESENCE_STATES: ReadonlySet<PresenceState> = new Set<PresenceState>([
 export interface BaileysEventsHost {
   /** Live socket handle for media re-upload requests (inbound media download). */
   getSocket(): WASocket;
+  /** Standalone downloadMediaMessage has no certified proxy transport. */
+  allowsStandaloneMediaDownload(): boolean;
   /** Raw socket handle, null before connect — rejectCall must tell "not connected" apart from a live socket. */
   getSocketOrNull(): WASocket | null;
   readonly logger: ReturnType<typeof createLogger>;
@@ -715,6 +717,8 @@ export class BaileysEvents {
     let stream: (AsyncIterable<Buffer> & { destroy?: () => void }) | undefined;
     const download = (async (): Promise<Buffer | null> => {
       const b = await this.host.loadLib();
+      // Recheck at the actual I/O boundary, after the asynchronous library load.
+      if (!this.host.allowsStandaloneMediaDownload()) return null;
       stream = (await b.downloadMediaMessage(
         msg,
         'stream',
@@ -775,7 +779,7 @@ export class BaileysEvents {
     // the REST send path persists it, so re-downloading it here would buy nothing. This is where
     // Baileys deliberately diverges from wwjs, whose echo does download the payload
     // (wwebjs-message-events.ts) because a phone-composed send has no other source for it.
-    if (skipMediaDownload || !isMediaDownloadEnabled()) {
+    if (skipMediaDownload || !isMediaDownloadEnabled() || !this.host.allowsStandaloneMediaDownload()) {
       // Emit the omitted marker so the media field is present (webhook/n8n/dashboard contract).
       // mimetype is available pre-download from the message content.
       const normalizedContent = b.normalizeMessageContent(content) ?? content;

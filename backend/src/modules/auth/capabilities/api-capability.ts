@@ -67,4 +67,6 @@ export enum ApiCapability {
   PROXY_UPDATE = 'proxy_update',
   PROXY_TEST = 'proxy_test',
   PROXY_DELETE = 'proxy_delete',
+  PROXY_DEPLOY = 'proxy_deploy',
+  PROXY_ASSIGN = 'proxy_assign',
 }

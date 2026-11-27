@@ -25,6 +25,7 @@ describe('docs/05 documents the real column names', () => {
 
   const DATA_ENTITIES = [
     'modules/session',
+    'modules/proxy',
     'modules/webhook',
     'modules/message',
     'modules/template',

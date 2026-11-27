@@ -85,3 +85,12 @@ describe('BaileysPlugin.createEngine (opaque config)', () => {
     );
   });
 });
+
+// Phase 7: do not reconstruct raw credentials at the plugin boundary.
+it('forwards normalized route and owner admission check through baileys', () => {
+  const plugin = new BaileysPlugin();
+  const network = Object.freeze({ mode: 'proxy', protocol: 'http', host: 'fixture', port: 8080 });
+  const assertRouteCurrent = jest.fn().mockResolvedValue(undefined);
+  plugin.createEngine({ sessionId: 'normalized', dbSessionId: 'db-normalized', network, assertRouteCurrent });
+  expect(BaileysAdapter).toHaveBeenCalledWith(expect.objectContaining({ network, assertRouteCurrent }));
+});

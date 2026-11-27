@@ -1080,3 +1080,10 @@
   color: var(--text-secondary);
   font-size: 0.85rem;
 }
+
+/* Browser drivers use a separate, narrowly privileged installer. */
+.plugins-page .plugin-browser-driver-note {
+  margin: 0 0 1rem;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}

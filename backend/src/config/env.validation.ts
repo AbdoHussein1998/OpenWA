@@ -1,5 +1,8 @@
 import { resolve } from 'path';
-import { SUPPORTED_BROWSER_TYPES } from '../engine/browser/browser.types';
+import { parseProxyKeyring } from '../modules/proxy/proxy-secret.service';
+import { readEgressUrl, readInternalAddresses, readProbePorts } from '../modules/proxy/proxy-configuration.policy';
+import { parseNetworkEvidenceSettings } from '../modules/proxy/proxy-network-evidence';
+import { isBrowserType } from '../engine/browser/browser.types';
 
 type EnvConfig = Record<string, unknown>;
 
@@ -77,7 +80,9 @@ export function validateEnv(config: EnvConfig): EnvConfig {
   checkEnum('STORAGE_TYPE', ['local', 's3']);
   // The same supported-driver set used by BrowserManager: no independent allowlist
   // that can drift when another verified Chromium driver is registered.
-  checkEnum('BROWSER_TYPE', [...SUPPORTED_BROWSER_TYPES]);
+  if (str('BROWSER_TYPE') && !isBrowserType(str('BROWSER_TYPE'))) {
+    errors.push(`BROWSER_TYPE is not a registered built-in or installed browser driver (got ${str('BROWSER_TYPE')})`);
+  }
   if (config.BROWSER_TYPE !== undefined && typeof config.BROWSER_TYPE !== 'string') {
     errors.push('BROWSER_TYPE must be a string');
   }
@@ -125,6 +130,10 @@ export function validateEnv(config: EnvConfig): EnvConfig {
   const rawNodeEnv = config.NODE_ENV;
   if (typeof rawNodeEnv === 'string' && rawNodeEnv !== '' && !nodeEnvAllowed.includes(rawNodeEnv)) {
     errors.push(`NODE_ENV must be one of ${nodeEnvAllowed.map(v => `"${v}"`).join(', ')} (got "${rawNodeEnv}")`);
+  }
+
+  if (dbType !== 'postgres' && config['DATABASE_SYNCHRONIZE'] === 'true') {
+    errors.push('DATABASE_SYNCHRONIZE=true is not allowed with the managed proxy data schema. Set DATABASE_SYNCHRONIZE=false and run migrations.');
   }
 
   if (dbType === 'postgres') {
@@ -402,6 +411,11 @@ export function validateEnv(config: EnvConfig): EnvConfig {
     'MCP_ENABLED',
     'SERVE_DASHBOARD',
     'AUTO_START_SESSIONS',
+    'PROXY_REGISTRY_ENABLED',
+    'PROXY_RUNTIME_ATTEMPTS_ENABLED',
+    'PROXY_NETWORK_EVIDENCE_ENABLED',
+    'PROXY_ALLOCATION_ENABLED',
+    'PROXY_MUTATIONS_ENABLED',
     'STATUS_SEED_ON_READY',
     'STORE_EPHEMERAL_MESSAGES',
     'RESOLVE_LID_TO_PHONE',
@@ -462,6 +476,36 @@ export function validateEnv(config: EnvConfig): EnvConfig {
     // safe state, so strictness here would refuse working deployments to no benefit.
   ]) {
     checkBool(key);
+  }
+
+  // Do not activate signed network evidence until actual engine egress and direct-bypass
+  // canaries pass. Existing allocation and mutation release gates stay closed.
+  for (const key of ['PROXY_ALLOCATION_ENABLED', 'PROXY_MUTATIONS_ENABLED', 'PROXY_NETWORK_EVIDENCE_ENABLED']) {
+    if (config[key] === 'true') errors.push(`${key} is not available until its implementation and release gates pass`);
+  }
+
+  // Stage 9B.1 enrollment is for isolated staging, not a distributed admission contract.
+  if (config.PROXY_RUNTIME_ATTEMPTS_ENABLED === 'true' && (config.NODE_URL || config.BROWSER_PACKAGE_CLUSTER_MODE === 'true')) {
+    errors.push('PROXY_RUNTIME_ATTEMPTS_ENABLED requires isolated single-node staging');
+  }
+
+  if (config.PROXY_NETWORK_EVIDENCE_ENABLED === 'true') {
+    if (config.PROXY_RUNTIME_ATTEMPTS_ENABLED !== 'true' || config.PROXY_REGISTRY_ENABLED !== 'true' ||
+        config.ENGINE_TYPE !== 'baileys' || process.platform !== 'linux' || config.NODE_URL ||
+        config.BROWSER_PACKAGE_CLUSTER_MODE === 'true' || config.DATABASE_LOGGING === 'true') {
+      errors.push('PROXY_NETWORK_EVIDENCE_ENABLED requires isolated Linux Baileys staging with runtime attempts and registry enabled');
+    }
+    try { parseNetworkEvidenceSettings(config); }
+    catch { errors.push('PROXY_NETWORK_EVIDENCE_ENABLED requires valid operator-pinned evidence settings'); }
+  }
+
+  if (config.PROXY_REGISTRY_ENABLED === 'true') {
+    try { parseProxyKeyring(config.PROXY_SECRET_ACTIVE_KEY_ID, config.PROXY_SECRET_KEYS_JSON); }
+    catch { errors.push('PROXY_REGISTRY_ENABLED requires valid PROXY_SECRET_ACTIVE_KEY_ID and PROXY_SECRET_KEYS_JSON'); }
+    try { readEgressUrl(config.PROXY_TEST_EGRESS_URL); readInternalAddresses(config.PROXY_TEST_ALLOWED_INTERNAL_IPS); readProbePorts(config.PROXY_TEST_ALLOWED_PORTS); }
+    catch { errors.push('PROXY_REGISTRY_ENABLED requires a valid PROXY_TEST_EGRESS_URL and internal IP / port allowlists'); }
+    if (config.DATABASE_LOGGING === 'true') errors.push('PROXY_REGISTRY_ENABLED requires DATABASE_LOGGING=false');
+    if (config.NODE_TLS_REJECT_UNAUTHORIZED === '0') errors.push('PROXY_REGISTRY_ENABLED requires TLS verification');
   }
 
   // MEDIA_DOWNLOAD_ENABLED is the one boolean whose read site NORMALISES before comparing

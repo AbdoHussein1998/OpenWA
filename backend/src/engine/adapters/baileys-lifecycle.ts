@@ -1,3 +1,7 @@
+import { resolveEngineNetwork } from '../network/effective-network-config';
+import { normalizeLegacyNetwork, proxyAgentUrl, NetworkConfigurationError, type NetworkProxyProtocol, type ProxyNetworkConfig } from '../network/effective-network-config';
+import { lifecycleEvent, proxyScheme } from '../../common/services/logging/log-lifecycle';
+import { bindOperationalCallback, runWithLogOperation } from '../../common/services/logging/log-context';
 import { LogLevel } from '../../common/services/logger.service';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -34,6 +38,20 @@ const BAILEYS_BROWSER: [string, string, string] = [
  * transport surfaces as a retryable 502 instead of wedging the session.
  */
 const BAILEYS_LOGOUT_ACK_TIMEOUT_MS = 8_000;
+const BAILEYS_RETIREMENT_TIMEOUT_MS = 10_000;
+
+interface BaileysTransport {
+  ended: boolean;
+  agent?: Agent;
+  socketCreated: boolean;
+}
+
+const SOCKET_EVENTS = [
+  'connection.update', 'creds.update', 'messages.upsert', 'messages.update',
+  'contacts.upsert', 'contacts.update', 'chats.upsert', 'chats.update',
+  'messaging-history.set', 'lid-mapping.update', 'group-participants.update',
+  'groups.update', 'group.join-request', 'call', 'presence.update',
+] as const;
 
 /**
  * Build the Node-layer agent for a session egress proxy (#859). Both the WhatsApp WebSocket
@@ -42,15 +60,20 @@ const BAILEYS_LOGOUT_ACK_TIMEOUT_MS = 8_000;
  * exposed to applies here. The scheme set matches the create-session DTO validator; anything else
  * (a pre-validation DB row) throws, failing the session closed rather than silently going direct.
  */
-export function createProxyAgent(proxyUrl: string): Agent {
-  const { protocol } = new URL(proxyUrl);
-  if (protocol === 'http:' || protocol === 'https:') {
-    return new HttpsProxyAgent(proxyUrl);
+export function createProxyAgent(proxyUrl: string, proxyType?: NetworkProxyProtocol): Agent {
+  const network = normalizeLegacyNetwork({ proxyUrl, proxyType });
+  if (network.mode !== 'proxy') throw new NetworkConfigurationError('PROXY_CONFIGURATION_INVALID');
+  return createProxyAgentFromNetwork(network);
+}
+
+function createProxyAgentFromNetwork(network: ProxyNetworkConfig): Agent {
+  try {
+    const url = proxyAgentUrl(network);
+    return network.protocol === 'http' || network.protocol === 'https'
+      ? new HttpsProxyAgent(url) : new SocksProxyAgent(url);
+  } catch {
+    throw new NetworkConfigurationError('PROXY_AGENT_CREATION_FAILED');
   }
-  if (protocol === 'socks4:' || protocol === 'socks5:') {
-    return new SocksProxyAgent(proxyUrl);
-  }
-  throw new Error(`Unsupported proxy protocol for the baileys engine: ${protocol}`);
 }
 
 /**
@@ -124,7 +147,10 @@ export class BaileysLifecycle {
   private pushName: string | null = null;
   private intentionalClose = false;
   private readonly versionResolver: BaileysVersionResolver;
-  private connecting = false;
+  private pendingConnect?: Promise<void>;
+  private readonly transports = new Map<WASocket, BaileysTransport>();
+  private readonly pendingCredentialWrites = new Set<Promise<void>>();
+  private retirement?: Promise<void>;
   private reconnectAttempts = 0;
   private reconnectTimer?: ReturnType<typeof setTimeout>;
   /** Date.now() of the last close that scheduled a reconnect — input to the stability reset. */
@@ -159,45 +185,87 @@ export class BaileysLifecycle {
     try {
       await this.connect();
     } catch (err) {
-      this.setStatus(EngineStatus.FAILED);
-      this.host.getOnError()?.(err instanceof Error ? err.message : String(err));
+      if (!this.intentionalClose) {
+        this.setStatus(EngineStatus.FAILED);
+        this.host.getOnError()?.(err instanceof Error ? err.message : String(err));
+      }
       throw err;
     }
   }
 
-  private async connect(): Promise<void> {
-    this.host.logger.event(LogLevel.DEBUG, 'engine.baileys.connect', 'connect', 'Baileys connect requested', { sessionId: this.host.config.sessionId });
-    // I4: in-flight guard — skip if a connect() is already in progress.
-    if (this.connecting) {
-      return;
+  private connect(): Promise<void> {
+    if (this.intentionalClose) return Promise.resolve();
+    if (this.pendingConnect) {
+      lifecycleEvent(this.host.logger, LogLevel.DEBUG, 'engine.baileys.connect_skipped', 'connect', 'Connect already in progress', { status: 'skipped', reasonCode: 'CONNECT_IN_PROGRESS' });
+      return Promise.resolve();
     }
-    this.connecting = true;
+    const pending = Promise.resolve().then(() =>
+      runWithLogOperation({ sessionId: this.host.config.dbSessionId }, () => this.connectScoped()));
+    this.pendingConnect = pending;
+    return pending.finally(() => {
+      if (this.pendingConnect === pending) this.pendingConnect = undefined;
+    });
+  }
+
+  private async connectScoped(): Promise<void> {
+    this.host.logger.event(LogLevel.DEBUG, 'engine.baileys.connect', 'connect', 'Baileys connect requested', { sessionId: this.host.config.sessionId });
     try {
       await this.connectInner();
-    } finally {
-      this.connecting = false;
+      lifecycleEvent(this.host.logger, LogLevel.INFO, 'engine.baileys.connect_returned', 'connect', 'Socket initialization returned; READY is reported separately', { status: 'succeeded' });
+    } catch (error) {
+      lifecycleEvent(this.host.logger, LogLevel.ERROR, 'engine.baileys.connect_failed', 'connect', 'Baileys connect rejected', { status: 'failed', reasonCode: 'SOCKET_INIT_FAILED' });
+      throw error;
     }
   }
 
   private async connectInner(): Promise<void> {
+    if (this.intentionalClose) return;
+    if (this.host.config.assertRouteCurrent) await this.host.config.assertRouteCurrent();
+    if (this.intentionalClose) return;
     this.setStatus(EngineStatus.INITIALIZING);
     // Build the egress proxy agent BEFORE any auth-state I/O so an unusable proxy value fails the
     // session (engine_error) instead of silently connecting direct (#859).
     let proxyAgent: Agent | undefined;
-    if (this.host.config.proxyUrl) {
-      proxyAgent = createProxyAgent(this.host.config.proxyUrl);
-      const { protocol, host } = new URL(this.host.config.proxyUrl);
-      // Credential-stripped, matching the wwjs adapter's log line (#628).
-      this.host.logger.log(`Using proxy: ${protocol}//${host}`, { sessionId: this.host.config.sessionId });
+    try {
+      const network = resolveEngineNetwork({ network: this.host.config.network, proxyUrl: this.host.config.proxyUrl,
+        proxyType: this.host.config.proxyType });
+      if (network.mode === 'proxy') {
+        proxyAgent = createProxyAgentFromNetwork(network);
+        lifecycleEvent(this.host.logger, LogLevel.INFO, 'engine.proxy.configuration_prepared', 'connect',
+          'Baileys proxy agent constructed; connectivity not verified', { sessionId: this.host.config.sessionId,
+            engineType: 'baileys', proxyScheme: network.protocol, proxyEnabled: true, status: 'succeeded' });
+        this.host.logger.warn('Standalone inbound media download disabled for proxy route; transport is not certified', { sessionId: this.host.config.sessionId });
+      } else {
+        lifecycleEvent(this.host.logger, LogLevel.INFO, 'engine.proxy.not_configured', 'connect', 'No session-specific Baileys proxy configured', {
+          sessionId: this.host.config.sessionId, engineType: 'baileys', proxyEnabled: false,
+        });
+      }
+    } catch (error) {
+      lifecycleEvent(this.host.logger, LogLevel.WARN, 'engine.proxy.configuration_refused', 'connect', 'Baileys proxy configuration refused', {
+        sessionId: this.host.config.sessionId, engineType: 'baileys', proxyScheme: proxyScheme(this.host.config.proxyUrl ?? ''),
+        status: 'failed', reasonCode: error instanceof NetworkConfigurationError ? error.code : 'PROXY_AGENT_CREATION_FAILED',
+      });
+      throw error;
     }
+    const transport: BaileysTransport = { ended: false, agent: proxyAgent, socketCreated: false };
+    try {
+      await this.openSocket(transport);
+    } finally {
+      // Once a socket is created, its transport owns the agent until it ends.
+      if (!transport.socketCreated) proxyAgent?.destroy();
+    }
+  }
+
+  private async openSocket(transport: BaileysTransport): Promise<void> {
+    const proxyAgent = transport.agent;
     const b = await this.loadLib();
     const { state, saveCreds } = await b.useMultiFileAuthState(this.host.authPath);
-    const version = await this.versionResolver.resolve(b, { dispatcher: proxyAgent });
+    const version = await this.versionResolver.resolve(b, { offlineOnly: !!proxyAgent });
     // BaileysLogger matches ILogger exactly; cast needed because the module resolves the type
     // through a deep import path that TypeScript does not auto-unify here. Shared by the key
     // store wrapper below and the socket itself, rather than constructing two instances.
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-    const baileysLogger = createBaileysLogger() as unknown as ILogger;
+    const baileysLogger = createBaileysLogger({ sessionId: this.host.config.dbSessionId }) as unknown as ILogger;
 
     // Wrap the raw file-backed signal key store with Baileys' own official caching layer.
     // Without it, every session read/write hits disk directly with no protection against a
@@ -224,27 +292,15 @@ export class BaileysLifecycle {
     const previous = this.sock;
     if (previous) {
       try {
-        previous.ev.removeAllListeners('connection.update');
-        previous.ev.removeAllListeners('creds.update');
-        previous.ev.removeAllListeners('messages.upsert');
-        previous.ev.removeAllListeners('messages.update');
-        previous.ev.removeAllListeners('contacts.upsert');
-        previous.ev.removeAllListeners('contacts.update');
-        previous.ev.removeAllListeners('chats.upsert');
-        previous.ev.removeAllListeners('chats.update');
-        previous.ev.removeAllListeners('messaging-history.set');
-        previous.ev.removeAllListeners('lid-mapping.update');
-        previous.ev.removeAllListeners('group-participants.update');
-        previous.ev.removeAllListeners('groups.update');
-        previous.ev.removeAllListeners('group.join-request');
-        previous.ev.removeAllListeners('call');
-        previous.ev.removeAllListeners('presence.update');
+        for (const event of SOCKET_EVENTS) previous.ev.removeAllListeners(event);
         void previous.end(undefined);
       } catch {
         // end() may already have run from Baileys' own close handler — a safe no-op.
       }
     }
 
+    if (this.host.config.assertRouteCurrent) await this.host.config.assertRouteCurrent();
+    if (this.intentionalClose) return;
     const sock = b.default({
       auth: state,
       version,
@@ -283,48 +339,58 @@ export class BaileysLifecycle {
       logger: baileysLogger,
     });
     this.sock = sock;
+    transport.socketCreated = true;
+    this.transports.set(sock, transport);
+    sock.registerSocketEndHandler?.(() => {
+      transport.ended = true;
+      this.releaseClosedTransport(sock, transport);
+    });
 
     sock.ev.on(
       'creds.update',
-      () =>
-        void saveCreds().catch(err => {
+      bindOperationalCallback(() => {
+        if (this.intentionalClose || this.sock !== sock) return;
+        const write = saveCreds().catch(err => {
           this.host.logger.warn('Baileys creds.update save failed', {
             sessionId: this.host.config.sessionId,
             error: err instanceof Error ? err.message : String(err),
           });
-        }),
+        });
+        this.pendingCredentialWrites.add(write);
+        void write.finally(() => this.pendingCredentialWrites.delete(write));
+      }),
     );
-    sock.ev.on('connection.update', update => this.handleConnectionUpdate(update));
-    sock.ev.on('messages.upsert', event => this.host.handleMessagesUpsert(event));
-    sock.ev.on('messages.update', updates => this.host.handleMessagesUpdate(updates));
-    sock.ev.on('contacts.upsert', contacts => {
+    sock.ev.on('connection.update', bindOperationalCallback(update => this.handleConnectionUpdate(update)));
+    sock.ev.on('messages.upsert', bindOperationalCallback(event => this.host.handleMessagesUpsert(event)));
+    sock.ev.on('messages.update', bindOperationalCallback(updates => this.host.handleMessagesUpdate(updates)));
+    sock.ev.on('contacts.upsert', bindOperationalCallback(contacts => {
       this.host.logContactEvent('contacts.upsert', contacts);
       this.host.upsertContacts(contacts);
-    });
-    sock.ev.on('contacts.update', updates => {
+    }));
+    sock.ev.on('contacts.update', bindOperationalCallback(updates => {
       this.host.logContactEvent('contacts.update', updates);
       this.host.upsertContacts(updates);
-    });
-    sock.ev.on('chats.upsert', chats => {
+    }));
+    sock.ev.on('chats.upsert', bindOperationalCallback(chats => {
       this.host.logger.debug('Baileys chats event', {
         action: 'baileys_chats',
         event: 'upsert',
         count: chats?.length ?? 0,
       });
       this.host.upsertChats(chats);
-    });
-    sock.ev.on('chats.update', updates => {
+    }));
+    sock.ev.on('chats.update', bindOperationalCallback(updates => {
       this.host.logger.debug('Baileys chats event', {
         action: 'baileys_chats',
         event: 'update',
         count: updates?.length ?? 0,
       });
       this.host.upsertChats(updates);
-    });
-    sock.ev.on('group-participants.update', event => this.host.handleGroupParticipantsUpdate(event));
-    sock.ev.on('groups.update', updates => this.host.handleGroupsUpdate(updates));
-    sock.ev.on('group.join-request', event => this.host.handleGroupJoinRequest(event));
-    sock.ev.on('messaging-history.set', history => {
+    }));
+    sock.ev.on('group-participants.update', bindOperationalCallback(event => this.host.handleGroupParticipantsUpdate(event)));
+    sock.ev.on('groups.update', bindOperationalCallback(updates => this.host.handleGroupsUpdate(updates)));
+    sock.ev.on('group.join-request', bindOperationalCallback(event => this.host.handleGroupJoinRequest(event)));
+    sock.ev.on('messaging-history.set', bindOperationalCallback(history => {
       this.host.upsertContacts(history.contacts);
       this.host.upsertChats(history.chats);
       this.host.addLidMappings(history.lidPnMappings ?? []);
@@ -342,12 +408,12 @@ export class BaileysLifecycle {
         lidContacts: history.contacts?.filter(c => c.lid).length ?? 0,
         lidPnMappings: history.lidPnMappings?.length ?? 0,
       });
-    });
+    }));
     // WhatsApp pushes this when a lid<->phone mapping is learned (renamed from the pre-v7
     // 'chats.phoneNumberShare' event, whose { lid, jid } payload this shape directly replaces).
-    sock.ev.on('lid-mapping.update', ({ lid, pn }) => this.host.addLidMappings([{ lid, pn }]));
-    sock.ev.on('call', calls => this.host.handleCallEvents(calls));
-    sock.ev.on('presence.update', update => this.host.handlePresenceUpdate(update));
+    sock.ev.on('lid-mapping.update', bindOperationalCallback(({ lid, pn }) => this.host.addLidMappings([{ lid, pn }])));
+    sock.ev.on('call', bindOperationalCallback(calls => this.host.handleCallEvents(calls)));
+    sock.ev.on('presence.update', bindOperationalCallback(update => this.host.handlePresenceUpdate(update)));
   }
 
   private handleConnectionUpdate(update: {
@@ -392,6 +458,8 @@ export class BaileysLifecycle {
       this.phoneNumber = this.host.extractPhone(this.sock?.user?.id);
       this.pushName = this.sock?.user?.name ?? null;
       // I4: reset the reconnect counter on a successful connection.
+      if (this.reconnectAttempts > 0) lifecycleEvent(this.host.logger, LogLevel.INFO, 'engine.baileys.reconnect.ready_observed', 'handleConnectionUpdate',
+        'Baileys socket open after reconnect attempts', { sessionId: this.host.config.sessionId, attempts: this.reconnectAttempts, status: 'succeeded' });
       this.reconnectAttempts = 0;
       // Small backward buffer for clock skew between this host and WhatsApp's server (messageTimestamp
       // is WA's clock, Date.now() is ours) — without it, a message sent right at reconnect time could
@@ -553,7 +621,9 @@ export class BaileysLifecycle {
     }
     this.reconnectAttempts += 1;
     const delay = Math.min(60_000, 1_000 * 2 ** (this.reconnectAttempts - 1)) + Math.floor(Math.random() * 1000);
-    this.reconnectTimer = setTimeout(() => {
+    lifecycleEvent(this.host.logger, LogLevel.INFO, 'engine.baileys.reconnect.timer_scheduled', 'scheduleReconnect',
+      'Baileys reconnect timer scheduled', { sessionId: this.host.config.sessionId, attempt: this.reconnectAttempts, delayMs: delay, status: 'succeeded' });
+    this.reconnectTimer = setTimeout(bindOperationalCallback(() => {
       this.reconnectTimer = undefined;
       if (this.intentionalClose) {
         return; // stopped while waiting — abort
@@ -565,9 +635,9 @@ export class BaileysLifecycle {
           attempt: this.reconnectAttempts,
           error: err instanceof Error ? err.message : String(err),
         });
-        this.scheduleReconnect();
+        if (!(err instanceof Error && err.message === 'PROXY_ROUTE_ATTEMPT_RETIRED')) this.scheduleReconnect();
       });
-    }, delay);
+    }), delay);
   }
 
   /** Render the raw Baileys QR ref to a PNG data URL, then publish it (mirrors the whatsapp-web.js engine). */
@@ -602,6 +672,58 @@ export class BaileysLifecycle {
     this.host.liveCalls.clear();
     this.setStatus(EngineStatus.DISCONNECTED);
     return Promise.resolve();
+  }
+
+  private releaseClosedTransport(sock: WASocket, transport: BaileysTransport): void {
+    if (this.transports.get(sock) !== transport || !transport.ended || sock.ws.isClosed !== true) return;
+    transport.agent?.destroy();
+    this.transports.delete(sock);
+  }
+
+  /**
+   * Retire this adapter in place, preserving its auth files. Baileys end() can return
+   * early if another caller began shutdown, so require its end hook and actual WS closure.
+   */
+  async retireTransport(): Promise<void> {
+    this.intentionalClose = true;
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = undefined;
+    if (!this.retirement) {
+      this.retirement = this.finishTransportRetirement().finally(() => {
+        this.retirement = undefined;
+      });
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        this.retirement,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('BAILEYS_TRANSPORT_RETIREMENT_TIMEOUT')), BAILEYS_RETIREMENT_TIMEOUT_MS);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async finishTransportRetirement(): Promise<void> {
+    await this.pendingConnect?.catch(() => undefined);
+    const current = this.sock;
+    if (current && !this.transports.has(current) && current.ws.isClosed !== true) {
+      throw new Error('BAILEYS_TRANSPORT_UNVERIFIED');
+    }
+    // Hide the retiring socket from feature methods. The map retains its exact handle.
+    this.sock = null;
+    this.host.liveCalls.clear();
+    for (const [sock, transport] of this.transports) {
+      for (const event of SOCKET_EVENTS) sock.ev.removeAllListeners(event);
+      if (!transport.ended) await sock.end(undefined);
+      this.releaseClosedTransport(sock, transport);
+    }
+    if (this.transports.size) throw new Error('BAILEYS_TRANSPORT_UNVERIFIED');
+    await Promise.all(this.pendingCredentialWrites);
+    // The caller owns durable state and notifications after its ownership recheck.
+    this.setStatus(EngineStatus.DISCONNECTED, false);
   }
 
   async logout(): Promise<void> {
@@ -834,7 +956,7 @@ export class BaileysLifecycle {
     }
   }
 
-  private setStatus(status: EngineStatus): void {
+  private setStatus(status: EngineStatus, notify = true): void {
     if (this.status === status) {
       return;
     }
@@ -847,7 +969,11 @@ export class BaileysLifecycle {
     if (status !== EngineStatus.QR_READY) {
       this.qrCode = null;
     }
+    const previousStatus = this.status;
     this.status = status;
-    this.host.getOnStateChanged()?.(status);
+    lifecycleEvent(this.host.logger, LogLevel.INFO, 'engine.baileys.status.changed', 'setStatus', 'Baileys engine state observed', {
+      sessionId: this.host.config.sessionId, engineType: 'baileys', previousStatus, nextStatus: status,
+    });
+    if (notify) this.host.getOnStateChanged()?.(status);
   }
 }

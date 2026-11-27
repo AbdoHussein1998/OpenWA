@@ -58,6 +58,12 @@ function createSession(
   overrides: Partial<Session> = {},
 ): Session {
   return {
+    assignedProxyId: null,
+    proxyConfigVersion: 0,
+    lifecycleIntent: 'UNSPECIFIED',
+    lifecycleGeneration: 0,
+    everStarted: null,
+    legacyProxySecretRequired: false,
     id: 'session-1',
     name: 'team-session',
     ownerTeamLeaderId: 'team-leader-1',

@@ -1227,3 +1227,49 @@ describe('InfraConfigController audit trail (light-dependency handlers)', () => 
     expect(calls[0][1].metadata.profiles).toEqual(['postgres']);
   });
 });
+
+describe('InfraConfigController browser selection (Phase 3)', () => {
+  beforeEach(() => {
+    (fs.existsSync as jest.Mock).mockReturnValue(false);
+    (fs.readFileSync as jest.Mock).mockReturnValue('');
+    (fs.writeFileSync as jest.Mock).mockClear();
+  });
+
+  it('persists browser type/path/profile in the existing generated env', () => {
+    const controller = new InfraConfigController({} as never, {} as never, {} as never);
+    const result = controller.saveConfig({ engine: {
+      browserType: 'chromium',
+      browserExecutablePath: '/usr/bin/chromium',
+      browserProfileBasePath: './data/chromium-profiles',
+    } });
+    expect(result.saved).toBe(true);
+    const content = (fs.writeFileSync as jest.Mock).mock.calls[0][1] as string;
+    expect(content).toContain('BROWSER_TYPE=chromium');
+    expect(content).toContain('BROWSER_EXECUTABLE_PATH=/usr/bin/chromium');
+    expect(content).toContain('BROWSER_PROFILE_BASE_PATH=./data/chromium-profiles');
+    expect(content).not.toContain('ENGINE_TYPE=');
+  });
+
+  it('exposes browser settings from the generated env', () => {
+    (fs.existsSync as jest.Mock).mockReturnValue(true);
+    (fs.readFileSync as jest.Mock).mockReturnValue(
+      'BROWSER_TYPE=chromium\nBROWSER_EXECUTABLE_PATH=/usr/bin/chromium\n' +
+      'BROWSER_PROFILE_BASE_PATH=./profiles\n',
+    );
+    const config = new InfraConfigController({} as never, {} as never, {} as never).getConfig();
+    expect(config.engine.browserType).toBe('chromium');
+    expect(config.engine.browserExecutablePath).toBe('/usr/bin/chromium');
+    expect(config.engine.browserProfileBasePath).toBe('./profiles');
+  });
+
+  it('rejects browser settings that a persisted plugin override would shadow', () => {
+    const controller = new InfraConfigController(
+      {} as never, {} as never, {} as never, undefined,
+      undefined,
+      { getPluginConfig: () => ({ browser: { type: 'brave' } }) } as never,
+    );
+    expect(() => controller.saveConfig({ engine: { browserType: 'chromium' } }))
+      .toThrow(BadRequestException);
+    expect(fs.writeFileSync).not.toHaveBeenCalled();
+  });
+});

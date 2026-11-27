@@ -99,6 +99,8 @@ const ROLE_CAPABILITIES: Readonly<Record<ApiKeyRole, ReadonlySet<ApiCapability>>
     ApiCapability.PROXY_UPDATE,
     ApiCapability.PROXY_TEST,
     ApiCapability.PROXY_DELETE,
+    ApiCapability.PROXY_DEPLOY,
+    ApiCapability.PROXY_ASSIGN,
   ]),
 
   /**

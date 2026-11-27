@@ -18,6 +18,8 @@ describe('RoleCapabilityPolicy', () => {
     ApiCapability.PROXY_UPDATE,
     ApiCapability.PROXY_TEST,
     ApiCapability.PROXY_DELETE,
+    ApiCapability.PROXY_DEPLOY,
+    ApiCapability.PROXY_ASSIGN,
   ])('restricts %s to ADMIN', capability => {
     for (const role of Object.values(ApiKeyRole)) {
       expect(RoleCapabilityPolicy.hasCapability(key(role), capability)).toBe(role === ApiKeyRole.ADMIN);

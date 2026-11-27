@@ -74,6 +74,31 @@ export class WwebjsStuckAuth {
     }
 
     const client = this.host.getClient();
+    if (this.host.config.managedCdp) {
+      // V2's isolated-volume namespace is NOT managed by BrowserProfileManager.
+      // Never delete the Brave/Chromium profile as a side effect of recovery.
+      this.host.beginProfileReset?.();
+      this.host.setClient(null);
+      client?.removeAllListeners?.();
+      const retirement = (async () => {
+        if (!this.host.stopClientForProfileReset || !this.host.completeProfileReset)
+          throw new Error('MANAGED_CDP_PROFILE_RESET_GUARD_REQUIRED');
+        await this.host.stopClientForProfileReset(client);
+        await this.host.completeProfileReset();
+      })();
+      this.host.getCallbacks().onCredentialTeardownStarted?.(retirement);
+      try { await retirement; }
+      catch (error) {
+        this.host.logger.error('Managed-CDP stuck-auth stop could not verify process exit',
+          String(error), { sessionId: this.host.config.sessionId, action: 'managed_cdp_auth_stop_unverified' });
+      }
+      this.host.setStatus(EngineStatus.FAILED);
+      this.host.getCallbacks().onError?.(
+        'Managed browser could not restore authentication. Browser profile was preserved; ' +
+        'inspect the feature warnings and reset the isolated profile manually only after verified shutdown.',
+      );
+      return;
+    }
 
     // Retire this generation before any await. A late qr/authenticated/ready/disconnected from this
     // Client must not mutate lifecycle state while its browser/profile is being removed.
@@ -146,32 +171,14 @@ export class WwebjsStuckAuth {
     );
   }
 
-  /**
-   * Resolve the shared manager. The Brave-named config property is a deprecated
-   * compatibility alias; production adapter construction always populates the
-   * browser-neutral property and makes both refer to the same instance.
-   */
   private getProfileManager(): BrowserProfileManager {
-    const manager = this.host.config.browserProfileManager ?? this.host.config.braveProfileManager;
+    const manager = this.host.config.browserProfileManager;
     if (!manager) throw new Error('Browser profile manager is unavailable');
-    if (this.host.config.browserProfileManager && this.host.config.braveProfileManager &&
-        this.host.config.browserProfileManager !== this.host.config.braveProfileManager) {
-      throw new Error('Conflicting browser profile managers; refusing credential deletion');
-    }
     return manager;
   }
 
-  /**
-   * Prefer the browser-neutral check. Old standalone test hosts may inject a
-   * legacy manager double that only implements killOrphanedBraveProcesses().
-   * The production BrowserProfileManager always implements the neutral method.
-   */
   private async assertNoConflictingProcesses(manager: BrowserProfileManager): Promise<void> {
-    if (typeof manager.assertNoConflictingBrowserProcesses === 'function') {
-      await manager.assertNoConflictingBrowserProcesses(this.host.config.sessionId, this.host.logger);
-      return;
-    }
-    await manager.killOrphanedBraveProcesses(this.host.config.sessionId, this.host.logger, false);
+    await manager.assertNoConflictingBrowserProcesses(this.host.config.sessionId, this.host.logger);
   }
 
   /**

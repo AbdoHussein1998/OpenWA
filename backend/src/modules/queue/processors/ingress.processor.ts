@@ -1,4 +1,8 @@
-import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { LogLevel } from '../../../common/services/logger.service';
+import { lifecycleEvent } from '../../../common/services/logging/log-lifecycle';
+import { observeJobAttempt } from '../../../common/services/logging/log-observability';
+import { runWithJobLogContext, type QueuedLogContext } from '../../../common/services/logging/log-context';
+import { Processor, WorkerHost, OnWorkerEvent } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -11,6 +15,7 @@ import { createLogger } from '../../../common/services/logger.service';
 import { KeyedAsyncLock, orderingKeyFor } from '../../integration/ordering-lock';
 
 export interface IngressJobData {
+  logContext?: QueuedLogContext;
   pluginId: string;
   instanceId: string;
   route: string;
@@ -49,7 +54,18 @@ export class IngressProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<IngressJobData>): Promise<void> {
+  process(job: Job<IngressJobData>): Promise<void> {
+    return runWithJobLogContext(QUEUE_NAMES.INGRESS, job.id, job.data.sessionId, job.data.logContext,
+      () => observeJobAttempt(this.logger, QUEUE_NAMES.INGRESS, job, () => this.processScoped(job)));
+  }
+
+  @OnWorkerEvent('stalled')
+  onWorkerStalled(jobId: string): void {
+    runWithJobLogContext(QUEUE_NAMES.INGRESS, jobId, undefined, undefined, () =>
+      lifecycleEvent(this.logger, LogLevel.WARN, 'job.stalled', 'processJob', 'Worker reported a stalled job', { queue: QUEUE_NAMES.INGRESS, reasonCode: 'JOB_STALLED' }));
+  }
+
+  private async processScoped(job: Job<IngressJobData>): Promise<void> {
     const d = job.data;
     try {
       await this.lock.run(orderingKeyFor(d), () => this.loader.dispatchWebhookForInstance(d));

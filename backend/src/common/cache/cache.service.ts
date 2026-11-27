@@ -1,3 +1,4 @@
+import { dependencyObserver, networkFailureCode } from '../services/logging/log-observability';
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
@@ -80,9 +81,10 @@ export class CacheService implements OnModuleDestroy {
       retryStrategy: times => Math.min(times * 500, 5000),
     });
 
-    redis.on('error', err => {
-      this.logger.warn(`Redis error: ${err.message}`);
-    });
+    const report = dependencyObserver(this.logger, 'redis-cache');
+    redis.on('error', err => report('error_observed', networkFailureCode(err)));
+    redis.on('ready', () => report('up'));
+    redis.on('close', () => report('down', 'CONNECTION_CLOSED'));
 
     redis.on('connect', () => {
       this.logger.log('Redis cache connected');

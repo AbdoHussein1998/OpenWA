@@ -1,5 +1,8 @@
 import { DataSource } from 'typeorm';
-import { readdirSync, readFileSync } from 'fs';
+import { readFileSync } from 'fs';
+import { loadMigrationFiles } from '../../migration-files';
+import { loadDataEntities } from '../../data-entities';
+import { MAIN_ENTITIES } from '../../main-entities';
 import { join } from 'path';
 
 /**
@@ -15,32 +18,13 @@ import { join } from 'path';
  * Each connection builds its FULL chain on an in-memory SQLite DataSource, then asks TypeORM's
  * schema builder what it would change to match the entity metadata (captured inside a transaction
  * that is rolled back, so nothing persists). The result is compared against a pinned snapshot of
- * the drift the chain carries TODAY. This is the same harness the from-scratch boot e2e drives
+ * the historical drift snapshot (intentionally not regenerated in Phase 18). This is the same harness the from-scratch boot e2e drives
  * (test/sqlite-chain-boot).
  */
-const importMigrations = (dir: string): unknown[] => {
-  const out: unknown[] = [];
-  for (const file of readdirSync(dir)
-    .filter(f => f.endsWith('.ts') && !f.includes('__tests__') && !f.endsWith('.spec.ts'))
-    .sort()) {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const mod = require(join(dir, file)) as Record<string, unknown>;
-    const Ctor = Object.values(mod).find(
-      (v): v is new () => { up: (runner: never) => Promise<void> } =>
-        typeof v === 'function' && (v as { prototype?: { up?: unknown } }).prototype?.up !== undefined,
-    );
-    if (!Ctor) throw new Error(`Non-migration file in chain dir: ${file}`);
-    out.push(Ctor);
-  }
-  return out;
-};
-
-const repoRoot = join(__dirname, '../../../..');
-
 async function driftStatements(ds: DataSource): Promise<string[]> {
   await ds.initialize();
-  await ds.runMigrations({ transaction: 'all' });
   try {
+    await ds.runMigrations({ transaction: 'all' });
     // log() is TypeORM's own dry run: it enables SQL memory on a fresh query runner, computes
     // every statement the sync WOULD run, and returns them without executing a single one.
     const builder = ds.driver.createSchemaBuilder() as unknown as {
@@ -65,15 +49,13 @@ async function driftStatements(ds: DataSource): Promise<string[]> {
  * not have that blind spot, because a new column changes the CREATE TABLE body and a new index adds
  * a statement that is not in the snapshot.
  *
- * The known drift itself is cosmetic: the baseline migration created dated columns as 'datetime'
+ * The original snapshot included cosmetic drift; it predates later entities and migration-owned constraints: the baseline migration created dated columns as 'datetime'
  * while the entities declare dateColumnType() = 'text' on SQLite (both TEXT affinity, so the data is
  * identical), plus index-NAME differences where TypeORM's auto-generated hash names differ from the
- * migration-declared ones. A normalizing migration at the chain tail closes it.
+ * migration-declared ones. Do not run generated rebuild SQL: it may remove migration-owned constraints.
  *
- * WHEN THIS FAILS: read the diff before touching the snapshot. Statements listed as unexpected are
- * schema your entities declare and your migrations do not create, which is a real bug that reaches
- * production (a synchronize-disabled deploy answers 500 `no such column` on the first query that
- * touches it). Regenerate the snapshot only when you have deliberately changed the known drift, for
+ * WHEN THIS FAILS: read the diff before touching the snapshot. Unexpected statements may indicate missing schema or deliberate migration-owned
+ * constraints absent from TypeORM metadata. Classify each before proposing DDL. Regenerate the snapshot only when you have deliberately changed the known drift, for
  * example by landing a normalizing migration, and expect the count to go DOWN when you do.
  */
 const KNOWN = JSON.parse(readFileSync(join(__dirname, '__fixtures__/known-migration-drift.json'), 'utf8')) as {
@@ -113,31 +95,20 @@ const dataConnection = (): DataSource =>
   new DataSource({
     type: 'better-sqlite3',
     database: ':memory:',
-    entities: [
-      join(repoRoot, 'src/modules/session/**/*.entity{.ts,.js}'),
-      join(repoRoot, 'src/modules/webhook/**/*.entity{.ts,.js}'),
-      join(repoRoot, 'src/modules/message/**/*.entity{.ts,.js}'),
-      join(repoRoot, 'src/modules/template/**/*.entity{.ts,.js}'),
-      join(repoRoot, 'src/engine/**/*.entity{.ts,.js}'),
-      join(repoRoot, 'src/modules/integration/**/*.entity{.ts,.js}'),
-      join(repoRoot, 'src/modules/status-store/**/*.entity{.ts,.js}'),
-      join(repoRoot, 'src/modules/automation/**/*.entity{.ts,.js}'),
-    ],
-    migrations: importMigrations(join(repoRoot, 'src/database/migrations')) as never,
+    entities: loadDataEntities(),
+    migrations: loadMigrationFiles('data'),
   });
 
 const mainConnection = (): DataSource =>
   new DataSource({
     type: 'better-sqlite3',
     database: ':memory:',
-    entities: [
-      join(repoRoot, 'src/modules/auth/**/*.entity{.ts,.js}'),
-      join(repoRoot, 'src/modules/audit/**/*.entity{.ts,.js}'),
-    ],
-    migrations: importMigrations(join(repoRoot, 'src/database/migrations-main')) as never,
+    entities: MAIN_ENTITIES,
+    migrations: loadMigrationFiles('main'),
   });
 
-describe('migration chain matches entity metadata (drift gate)', () => {
+// Run in a SQLite-configured test process; data column decorators resolve DATABASE_TYPE on import.
+(process.env.DATABASE_TYPE === 'postgres' ? describe.skip : describe)('migration chain matches entity metadata (drift gate)', () => {
   it('data connection: drift is EXACTLY the pinned set (a new column or index fails)', async () => {
     expectDriftMatchesSnapshot(await driftStatements(dataConnection()), KNOWN.data);
   }, 60_000);

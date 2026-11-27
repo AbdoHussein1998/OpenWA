@@ -1,3 +1,4 @@
+import { dependencyObserver, networkFailureCode } from '../services/logging/log-observability';
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { ThrottlerStorage } from '@nestjs/throttler';
@@ -53,9 +54,10 @@ export class RedisThrottlerStorage implements ThrottlerStorage, OnModuleDestroy 
     // An ioredis client with no 'error' listener reports every connection failure via an unstructured
     // console dump; log it through the structured logger instead. Never rethrow — the client keeps
     // reconnecting in the background and increment() already fails open per request.
-    this.redis.on('error', (error: Error) => {
-      this.logger.warn('Throttler Redis client error', { error: error.message });
-    });
+    const report = dependencyObserver(this.logger, 'redis-throttler');
+    this.redis.on('error', (error: Error) => report('error_observed', networkFailureCode(error)));
+    this.redis.on('ready', () => report('up'));
+    this.redis.on('close', () => report('down', 'CONNECTION_CLOSED'));
   }
 
   async onModuleDestroy(): Promise<void> {

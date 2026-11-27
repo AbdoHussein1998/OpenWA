@@ -4,6 +4,7 @@ import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { ProxyCoreModule } from '../proxy/proxy-core.module';
 import { AccessControlModule } from '../access-control/access-control.module';
 
 import { Session } from './entities/session.entity';
@@ -77,6 +78,7 @@ import {
      * aggregate routes such as GET /sessions and stats/overview.
      */
     AccessControlModule,
+    ProxyCoreModule,
 
     WebhookModule,
     StatusStoreModule,

@@ -6,6 +6,10 @@ import { existsSync, readFileSync } from 'fs';
 import { extname, join } from 'path';
 import { DASHBOARD_DIST, dashboardServingEnabled, dashboardBuildPresent } from './app.module';
 import { createInflightBodyBudget, resolveInflightBodyBudgetBytes } from './config/inflight-body-budget';
+import { createBrowserUploadAdmission, isBrowserPluginUpload } from './config/browser-upload-admission';
+import { browserUploadPlatformPolicy } from './engine/browser/package-install/browser-upload-platform-policy';
+import { configuredBrowserUploadLimit, configuredBrowserUploadSlots } from './engine/browser/package-install/browser-v3-upload-spool';
+import { requestLoggingMiddleware } from './common/middleware/request-logging.middleware';
 import { requestContextMiddleware } from './common/middleware/request-context.middleware';
 import { injectDashboardCspNonce } from './config/dashboard-csp';
 import { resolveCorsPolicy, isUpgradeInsecureRequestsEnabled, resolveBodyLimit } from './config/bootstrap-security';
@@ -49,6 +53,10 @@ export function configureApp(app: INestApplication, options: ConfigureAppOptions
     enabled: dashboardServingEnabled && dashboardBuildPresent,
   };
 
+  // Establish context and access logging before any early middleware rejection.
+  app.use(requestContextMiddleware);
+  app.use(requestLoggingMiddleware);
+
   // Aggregate in-flight body budget (DoS hardening): once too many body bytes are being buffered
   // across ALL connections, new requests get 503 + Retry-After without their body being read.
   // This is a deliberate PRE-GUARD: the throttler/auth guards run at the Nest routing layer —
@@ -59,14 +67,24 @@ export function configureApp(app: INestApplication, options: ConfigureAppOptions
     process.env.INFLIGHT_BODY_BUDGET_BYTES,
     process.env.BODY_SIZE_LIMIT,
   );
-  app.use(
-    createInflightBodyBudget(inflightBudgetBytes, {
-      trustedProxies: (process.env.TRUSTED_PROXIES || '')
-        .split(',')
-        .map(p => p.trim())
-        .filter(Boolean),
-    }).middleware,
-  );
+  const bufferedBodyBudget = createInflightBodyBudget(inflightBudgetBytes, {
+    trustedProxies: (process.env.TRUSTED_PROXIES || '')
+      .split(',')
+      .map(p => p.trim())
+      .filter(Boolean),
+  });
+  const browserUploadAdmission = createBrowserUploadAdmission({
+    maxZipBytes: configuredBrowserUploadLimit(),
+    slots: configuredBrowserUploadSlots(),
+    requestTimeoutMs: Number(process.env.REQUEST_TIMEOUT_MS || '300000'),
+    platformSupported: browserUploadPlatformPolicy().supported,
+  });
+  // Only the canonical disk-streaming upload may use its own admission policy. Neither a
+  // similarly named route nor an arbitrary multipart request gets an exemption.
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (isBrowserPluginUpload(req)) browserUploadAdmission.middleware(req, res, next);
+    else bufferedBodyBudget.middleware(req, res, next);
+  });
 
   // Cap request body size (DoS hardening). Media sends carry base64 in the JSON body,
   // so the default is generous; tune with BODY_SIZE_LIMIT.
@@ -102,9 +120,6 @@ export function configureApp(app: INestApplication, options: ConfigureAppOptions
     }),
   );
 
-  // Assign a request id to every inbound request (X-Request-ID), echo it on the response, and run
-  // the whole downstream chain inside its scope so every log line + audit row carries it.
-  app.use(requestContextMiddleware);
 
   // Give every response a CSP nonce. A bundled dashboard document receives its own value in a meta
   // element below; plugin config UIs copy it only onto inline scripts in their opaque sandboxed iframe.

@@ -97,6 +97,12 @@ export class InfraEngineStatusDto {
   @ApiProperty({ description: 'Extra Chromium arguments, as configured.', example: '' })
   browserArgs!: string;
 
+  @ApiPropertyOptional({ description: 'Currently running browser driver. Meaningful for whatsapp-web.js only.', example: 'brave' })
+  browserType?: string;
+
+  @ApiPropertyOptional({ description: 'Saved browser selection differs from the process boot snapshot.', example: false })
+  browserPendingRestart?: boolean;
+
   @ApiPropertyOptional({
     type: String,
     nullable: true,
@@ -134,7 +140,7 @@ export class InfraStatusResponseDto {
   @ApiProperty({
     type: [String],
     description:
-      'Which of the four settings the dashboard can edit are supplied by a layer ABOVE ' +
+      'Which Infrastructure selections the dashboard can edit are supplied by a layer ABOVE ' +
       '`data/.env.generated` — the container environment or a project `.env` — and so cannot be ' +
       'changed from the dashboard until that layer is. Reported, not inferred from a running-vs-saved ' +
       'mismatch: a save that has not been restarted yet looks identical and needs the opposite advice.',
@@ -290,6 +296,119 @@ export class InfraConfigEngineDto {
 
   @ApiProperty({ example: '' })
   browserArgs!: string;
+
+  @ApiProperty({ example: 'brave', description: 'Configured built-in or installed browser driver, applies after restart.' })
+  browserType!: string;
+
+  @ApiProperty({ example: '', description: 'Optional explicit browser binary; empty means auto-discovery.' })
+  browserExecutablePath!: string;
+
+  @ApiProperty({ example: './data/brave-profiles', description: 'Browser profile root. Profile migration is not performed by saving.' })
+  browserProfileBasePath!: string;
+}
+
+export class InfraBrowserConfigViewDto {
+  @ApiProperty({ example: 'chromium' })
+  type!: string;
+
+  @ApiProperty({ description: 'Empty means driver discovery.', example: '' })
+  executablePath!: string;
+
+  @ApiProperty({ example: './data/brave-profiles' })
+  profileBasePath!: string;
+}
+
+export class InfraBrowserSelectionDto {
+  @ApiProperty({ type: InfraBrowserConfigViewDto })
+  running!: InfraBrowserConfigViewDto;
+
+  @ApiProperty({ type: InfraBrowserConfigViewDto })
+  configured!: InfraBrowserConfigViewDto;
+
+  @ApiProperty({ example: false })
+  pendingRestart!: boolean;
+
+  @ApiProperty({ type: [String], description: 'Higher-precedence host/.env keys that cannot be overridden by dashboard saves.' })
+  envPinned!: string[];
+
+  @ApiProperty({ enum: ['restart-required'] })
+  activation!: 'restart-required';
+
+  @ApiProperty({ description: 'A persisted WhatsApp Web.js plugin setting would override Infrastructure browser selection.', example: false })
+  blockedByPluginOverride!: boolean;
+}
+
+export class InfraBrowserProbeResponseDto {
+  @ApiProperty({ example: 'chromium', description: 'Built-in or installed browser id' })
+  type!: string;
+
+  @ApiProperty({ example: true })
+  available!: boolean;
+
+  @ApiPropertyOptional({ example: '/usr/bin/chromium' })
+  executablePath?: string;
+
+  @ApiPropertyOptional({ description: 'Diagnostic when validation fails.' })
+  reason?: string;
+
+  @ApiProperty({ enum: ['filesystem-only'], description: 'No browser launch or compatibility test was performed.' })
+  check!: 'filesystem-only';
+}
+
+export class InfraBrowserDriverDto extends InfraBrowserProbeResponseDto {
+  @ApiProperty({ example: 'Chromium' })
+  displayName!: string;
+
+  @ApiProperty({ enum: ['built-in', 'installed'] })
+  source!: 'built-in' | 'installed';
+}
+
+export class InfraBrowserSwitchStatusDto {
+  @ApiProperty({ enum: ['idle', 'prepared', 'restarting', 'awaiting-verification', 'verified', 'rollback-prepared', 'rollback-restarting', 'rolled-back'] })
+  phase!: string;
+
+  @ApiPropertyOptional({ example: '36a31aaf-44d0-45e3-820e-bd70b60fa1cc' })
+  operationId?: string;
+
+  @ApiPropertyOptional({ enum: ['copy', 'fresh'] })
+  mode?: string;
+
+  @ApiPropertyOptional({ type: InfraBrowserConfigViewDto })
+  previous?: InfraBrowserConfigViewDto;
+
+  @ApiPropertyOptional({ type: InfraBrowserConfigViewDto })
+  target?: InfraBrowserConfigViewDto;
+
+  @ApiPropertyOptional({ type: [String], description: 'Previously READY sessions that must return to READY before verification.' })
+  previouslyReady?: string[];
+
+  @ApiPropertyOptional({ type: [String] })
+  readyNow?: string[];
+}
+
+export class InfraBrowserSwitchResultDto {
+  @ApiProperty({ example: true })
+  accepted!: boolean;
+
+  @ApiProperty({ example: true })
+  restarting!: boolean;
+
+  @ApiProperty({ example: '36a31aaf-44d0-45e3-820e-bd70b60fa1cc' })
+  operationId!: string;
+
+  @ApiPropertyOptional({ example: 2, description: 'Number of profile directories considered for copying (not a durability guarantee).' })
+  profilesCopied?: number;
+}
+
+export class InfraBrowsersResponseDto {
+  @ApiProperty({ type: [InfraBrowserDriverDto] })
+  drivers!: InfraBrowserDriverDto[];
+
+  @ApiProperty({ type: InfraBrowserSelectionDto })
+  selection!: InfraBrowserSelectionDto;
+
+  @ApiPropertyOptional({ type: InfraBrowserSwitchStatusDto })
+  switch?: InfraBrowserSwitchStatusDto;
 }
 
 export class InfraConfigLoggingDto {
@@ -299,8 +418,8 @@ export class InfraConfigLoggingDto {
   @ApiProperty({ example: 'info', enum: ['fatal', 'error', 'warn', 'info', 'debug', 'verbose', 'trace'] })
   consoleLevel!: string;
 
-  @ApiProperty({ example: 'trace', description: 'Fixed, always-on deepest archival capture level.' })
-  archiveLevel!: 'trace';
+  @ApiProperty({ example: 'trace', enum: ['info', 'debug', 'verbose', 'trace'], description: 'Effective environment-managed storage threshold (independent of console level).' })
+  archiveLevel!: string;
 }
 
 export class InfraConfigResponseDto {

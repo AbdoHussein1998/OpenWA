@@ -1,0 +1,71 @@
+/* Scoped to the existing Infrastructure theme. No global form or table overrides. */
+.infrastructure-page .infra-operational-logs { margin-block-start: var(--infra-gap, .75rem); }
+.infra-operational-logs { color: var(--text-primary); min-width: 0; }
+.infra-operational-logs *, .infra-operational-logs *::before, .infra-operational-logs *::after { box-sizing: border-box; }
+.infra-operational-logs .oplog-section-header, .infra-operational-logs .oplog-row, .infra-operational-logs .oplog-toolbar { display: flex; align-items: center; justify-content: space-between; gap: .65rem; flex-wrap: wrap; }
+.infra-operational-logs .oplog-heading { display: flex; align-items: center; gap: .65rem; flex: 1 1 15rem; min-width: 0; }
+.infra-operational-logs .oplog-heading .infra-header-icon { color: var(--primary-text); }
+.infra-operational-logs h2, .infra-operational-logs h3, .infra-operational-logs p { margin: 0; overflow-wrap: anywhere; }
+.infra-operational-logs h2 { font-size: .95rem; line-height: 1.3; }
+.infra-operational-logs h3 { font-size: .95rem; font-weight: 650; }
+.infra-operational-logs p, .infra-operational-logs small { font-size: .8rem; line-height: 1.5; }
+.infra-operational-logs .oplog-heading p, .infra-operational-logs .oplog-muted, .infra-operational-logs small { color: var(--text-secondary); }
+.infra-operational-logs .oplog-chevron-open { transform: rotate(180deg); }
+.infra-operational-logs .oplog-panel { border-block-start: 1px solid var(--border); margin-block-start: .8rem; padding-block-start: .8rem; display: grid; gap: .8rem; min-width: 0; }
+.infra-operational-logs .oplog-nav, .infra-operational-logs .oplog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; min-width: 0; }
+.infra-operational-logs .oplog-nav { flex: 1 1 30rem; }
+.infra-operational-logs .oplog-nav button, .infra-operational-logs .oplog-button { display: inline-flex; gap: .35rem; align-items: center; justify-content: center; min-height: 34px; padding: .35rem .65rem; font: inherit; font-size: .8rem; font-weight: 550; color: var(--text-primary); background: var(--bg-white); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; max-width: 100%; overflow-wrap: anywhere; }
+.infra-operational-logs .oplog-nav button { background: var(--bg-light); border-color: transparent; color: var(--text-secondary); }
+.infra-operational-logs .oplog-nav button[aria-pressed='true'] { border-color: var(--primary); color: var(--primary-text); background: var(--primary-soft); font-weight: 700; }
+.infra-operational-logs .oplog-button:hover:not(:disabled), .infra-operational-logs .oplog-nav button:hover { border-color: var(--primary); }
+.infra-operational-logs .oplog-primary { display: inline-flex; align-items: center; gap: .35rem; min-height: 34px; font-size: .8rem; padding: .35rem .7rem; }
+.infra-operational-logs button:disabled { opacity: .55; cursor: not-allowed; }
+.infra-operational-logs :is(button, input, select, summary, [tabindex]):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.infra-operational-logs .oplog-view { display: grid; gap: .75rem; min-width: 0; border-block-start: 1px solid var(--border); padding-block-start: .75rem; }
+.infra-operational-logs .oplog-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr)); gap: .5rem; }
+.infra-operational-logs .oplog-metric { background: var(--bg-light); border: 1px solid var(--border); padding: .65rem .7rem; border-radius: 7px; min-width: 0; }
+.infra-operational-logs .oplog-metric strong { display: block; margin-block-start: .2rem; font-size: 1.1rem; line-height: 1.35; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.infra-operational-logs .oplog-metric strong small { margin-inline-start: .4rem; font-weight: 500; }
+.infra-operational-logs .oplog-notice, .infra-operational-logs .oplog-error { display: flex; gap: .45rem; align-items: flex-start; padding: .55rem .65rem; border: 1px solid var(--border); background: var(--bg-light); border-radius: 6px; color: var(--text-secondary); font-size: .8rem; }
+.infra-operational-logs .oplog-notice svg, .infra-operational-logs .oplog-error svg { flex-shrink: 0; margin-block-start: .15rem; }
+.infra-operational-logs .oplog-notice small { display: block; overflow-wrap: anywhere; }
+.infra-operational-logs .oplog-error { color: var(--error-text); border-color: var(--error-text); }
+.infra-operational-logs .oplog-warning { color: var(--warning-text); }
+.infra-operational-logs .oplog-good { color: var(--success-text); }
+.infra-operational-logs .oplog-form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+.infra-operational-logs .oplog-form label { display: grid; gap: .25rem; color: var(--text-secondary); font-size: .78rem; font-weight: 600; min-width: 0; max-width: 100%; }
+.infra-operational-logs .oplog-grow { flex: 1 1 11rem; min-width: 0; }
+.infra-operational-logs .oplog-form input, .infra-operational-logs .oplog-form select { font: inherit; font-size: .85rem; min-height: 34px; width: 100%; max-width: 100%; min-width: 0; color: var(--text-primary); background: var(--bg-white); border: 1px solid var(--border); border-radius: 6px; padding: .35rem .5rem; }
+.infra-operational-logs .oplog-form select { max-width: 16rem; }
+.infra-operational-logs .oplog-form input[type='number'] { max-width: 6rem; }
+.infra-operational-logs .oplog-table-scroll { overflow: auto; min-width: 0; max-width: 100%; border: 1px solid var(--border); border-radius: 7px; max-height: 35rem; }
+.infra-operational-logs .oplog-table { width: 100%; min-width: 650px; border-collapse: collapse; font-size: .8rem; }
+.infra-operational-logs .oplog-table th, .infra-operational-logs .oplog-table td { text-align: start; vertical-align: top; padding: .55rem .65rem; border-block-end: 1px solid var(--border); overflow-wrap: anywhere; }
+.infra-operational-logs .oplog-table th { position: sticky; inset-block-start: 0; background: var(--bg-light); color: var(--text-secondary); font-weight: 650; }
+.infra-operational-logs .oplog-table td:nth-child(3) { max-width: 22rem; }
+.infra-operational-logs .oplog-table td:nth-child(4) { max-width: 12rem; }
+.infra-operational-logs .oplog-table small, .infra-operational-logs .oplog-list-item small { display: block; overflow-wrap: anywhere; }
+.infra-operational-logs .oplog-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.infra-operational-logs .oplog-preview { margin-block-start: .15rem; }
+.infra-operational-logs .oplog-level, .infra-operational-logs .oplog-state { font-size: .72rem; font-weight: 650; white-space: nowrap; border: 1px solid var(--border); background: var(--bg-light); border-radius: 5px; padding: .17rem .35rem; display: inline-block; }
+.infra-operational-logs .oplog-level-error { color: var(--error-text); }
+.infra-operational-logs .oplog-level-warn { color: var(--warning-text); }
+.infra-operational-logs .oplog-link { font: inherit; padding: 0; border: 0; background: transparent; cursor: pointer; color: var(--primary-text); text-decoration: underline; text-underline-offset: 2px; text-align: start; overflow-wrap: anywhere; }
+.infra-operational-logs .oplog-pagination { justify-content: flex-end; }
+.infra-operational-logs .oplog-empty { text-align: center; color: var(--text-secondary); padding: 1rem; border: 1px dashed var(--border); border-radius: 7px; }
+.infra-operational-logs .oplog-list { display: grid; gap: .4rem; }
+.infra-operational-logs .oplog-list-item { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; border: 1px solid var(--border); padding: .55rem .65rem; border-radius: 7px; min-width: 0; font-size: .85rem; overflow-wrap: anywhere; }
+.infra-operational-logs .oplog-detail, .infra-operational-logs .oplog-fold { display: grid; gap: .6rem; padding: .65rem; border: 1px solid var(--border); border-radius: 7px; min-width: 0; }
+.infra-operational-logs .oplog-fold summary { cursor: pointer; font-size: .85rem; font-weight: 600; }
+.infra-operational-logs .oplog-json { background: var(--bg-light); color: var(--text-primary); font-size: .76rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; max-height: 25rem; border: 1px solid var(--border); padding: .6rem; margin: .4rem 0 0; border-radius: 6px; text-align: left; }
+.infra-operational-logs .oplog-hourly { display: grid; gap: .35rem; margin-block-start: .65rem; font-size: .75rem; }
+.infra-operational-logs .oplog-hourly > div { display: grid; grid-template-columns: minmax(6rem, auto) minmax(2rem, 1fr) 4rem; gap: .5rem; align-items: center; }
+.infra-operational-logs .oplog-hourly time { overflow-wrap: anywhere; }
+.infra-operational-logs .oplog-bar { height: 8px; border-radius: 5px; background: var(--bg-light); overflow: hidden; }
+.infra-operational-logs .oplog-bar span { display: block; height: 100%; background: var(--primary); border-radius: 5px; }
+@container infrastructure (max-width: 550px) {
+  .infra-operational-logs .oplog-nav { flex-basis: 100%; }
+  .infra-operational-logs .oplog-form label { flex: 1 1 9rem; }
+  .infra-operational-logs .oplog-form select { max-width: 100%; }
+  .infra-operational-logs .oplog-table-scroll { max-height: 28rem; }
+}

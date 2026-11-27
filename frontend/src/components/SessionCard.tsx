@@ -1,3 +1,4 @@
+import { ProxyBadge } from './ProxyBadge';
 
 
 
@@ -170,6 +171,7 @@ export function SessionCard({
           {session.name}
         </h3>
 
+        <ProxyBadge proxy={session.proxy} />
         <span
           className={`status-pill ${session.status}`}
         >

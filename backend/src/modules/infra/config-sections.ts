@@ -1,6 +1,10 @@
+import { DEFAULT_BROWSER_ID } from '../../engine/browser/browser-defaults';
 import { BadRequestException } from '@nestjs/common';
 import type { EngineFactory } from '../../engine/engine.factory';
-import { DatabaseConfigDto, EngineConfigDto, RedisConfigDto, StorageConfigDto } from './dto/save-config.dto';
+import { getLegacyBrowserManager, type BrowserProviderRegistry } from '../../engine/browser/browser.manager';
+
+import { isEnvPinned } from '../../config/env-precedence';
+import type { DatabaseConfigDto, EngineConfigDto, RedisConfigDto, StorageConfigDto } from './dto/save-config.dto';
 
 // Mutable accumulator threaded through the pipeline stages and per-section appliers extracted
 // from saveConfig: `updates` collects the values this payload writes, `staleKeys` the keys a mode
@@ -198,8 +202,45 @@ export function applyEngineSection(
   existing: Record<string, string>,
   ctx: ConfigSectionContext,
   engineFactory: EngineFactory,
+  browserManager: BrowserProviderRegistry = getLegacyBrowserManager(),
 ): void {
-  const { updates } = ctx;
+  const { updates, staleKeys } = ctx;
+  // Browser driver is separate from WhatsApp engine selection. Partial saves do not
+  // touch BROWSER_* keys unless the operator explicitly submitted those fields.
+  if (engine.browserType !== undefined || engine.browserExecutablePath !== undefined) {
+    // Validate the effective next-boot vendor, not just the value in the file.
+    // A host/project .env can pin BROWSER_TYPE, or pin a binary path.
+    const pinnedType = isEnvPinned('BROWSER_TYPE') ? process.env.BROWSER_TYPE?.trim() : undefined;
+    const requestedType = pinnedType ?? engine.browserType ?? existing.BROWSER_TYPE ??
+      process.env.BROWSER_TYPE ?? DEFAULT_BROWSER_ID;
+    if (!browserManager.has(requestedType)) {
+      throw new BadRequestException(`Unknown browser driver: ${requestedType}`);
+    }
+    const pinnedPath = isEnvPinned('BROWSER_EXECUTABLE_PATH')
+      ? process.env.BROWSER_EXECUTABLE_PATH?.trim() : undefined;
+    const requestedExecutable = pinnedPath || (engine.browserExecutablePath !== undefined
+      ? engine.browserExecutablePath.trim() : existing.BROWSER_EXECUTABLE_PATH?.trim());
+    if (requestedExecutable && !browserManager.resolve(requestedType).matchesExecutable(requestedExecutable)) {
+      throw new BadRequestException(
+        `BROWSER_EXECUTABLE_PATH does not match the selected ${requestedType} driver`,
+      );
+    }
+  }
+  if (engine.browserType !== undefined) updates.BROWSER_TYPE = engine.browserType;
+  if (engine.browserExecutablePath !== undefined) {
+    if (engine.browserExecutablePath.trim()) {
+      updates.BROWSER_EXECUTABLE_PATH = engine.browserExecutablePath.trim();
+    } else {
+      staleKeys.add('BROWSER_EXECUTABLE_PATH');
+    }
+  }
+  if (engine.browserProfileBasePath !== undefined) {
+    if (engine.browserProfileBasePath.trim()) {
+      updates.BROWSER_PROFILE_BASE_PATH = engine.browserProfileBasePath.trim();
+    } else {
+      staleKeys.add('BROWSER_PROFILE_BASE_PATH');
+    }
+  }
   // Persist the selected engine so the Infrastructure tile can actually switch engines (the
   // active engine was previously only settable via the ENGINE_TYPE env, never from the UI).
   if (engine.type) {

@@ -16,6 +16,9 @@ import {
 } from '../../../common/utils/column-types';
 import type { AccountRestriction } from '../../../engine/interfaces/whatsapp-engine.interface';
 
+import type { SessionLifecycleIntent } from '../../proxy/domain/proxy-policy';
+import { proxyIdColumnType } from '../../proxy/entities/proxy-column-types';
+
 export enum SessionStatus {
   CREATED = 'created',
   INITIALIZING = 'initializing',
@@ -94,6 +97,28 @@ export class Session {
     default: '{}',
   })
   config!: Record<string, unknown>;
+
+  // Managed route is additive. Migration owns the restrictive FK; no eager relation.
+  @Index('IDX_sessions_assigned_proxy')
+  @Column({ type: proxyIdColumnType(), nullable: true })
+  assignedProxyId!: string | null;
+
+  @Column({ type: 'int', default: 0 })
+  proxyConfigVersion!: number;
+
+  @Column({ type: 'varchar', length: 16, default: 'UNSPECIFIED' })
+  lifecycleIntent!: SessionLifecycleIntent;
+
+  @Column({ type: 'int', default: 0 })
+  lifecycleGeneration!: number;
+
+  // Null means unknown historical state. False means no launch admitted in this
+  // database lineage (including an explicitly isolated fresh-pairing restore).
+  @Column({ type: 'boolean', nullable: true })
+  everStarted!: boolean | null;
+
+  @Column({ type: 'boolean', default: false })
+  legacyProxySecretRequired!: boolean;
 
   // Phase 3: Proxy per session
   @Column({

@@ -118,7 +118,7 @@ export class SessionTakeoverService implements OnApplicationBootstrap, OnModuleD
       // through. Everything already adopted is left to the normal teardown; nothing further starts.
       if (this.stopping) return;
       try {
-        await this.sessionService.start(session.id);
+        await this.sessionService.start(session.id, 'ADOPTION');
         this.logger.log(`Adopted session ${session.name} from lapsed node ${session.nodeId ?? '?'}`, {
           sessionId: session.id,
           fromNode: session.nodeId,
@@ -147,6 +147,6 @@ export class SessionTakeoverService implements OnApplicationBootstrap, OnModuleD
   private isEligible(session: Session): boolean {
     // Only authenticated sessions (phone set): an engine is worth relaunching exactly when the
     // saved credentials can restore the link without a human scanning anything.
-    return Boolean(session.phone) && TAKEOVER_STATUSES.has(session.status);
+    return session.lifecycleIntent !== 'STOP' && Boolean(session.phone) && TAKEOVER_STATUSES.has(session.status);
   }
 }

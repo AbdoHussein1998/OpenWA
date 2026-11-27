@@ -1,3 +1,10 @@
+import { isDeletionReservation } from './session-deletion-reservation';
+import { SessionCrashRecovery } from './session-crash-recovery';
+import { StrictSessionLease, type SessionLeaseToken } from './strict-session-lease';
+import { SessionRuntimeAttemptService, noOpenRuntimeAttempt } from '../proxy/session-runtime-attempt.service';
+import { withProxyMutationTransaction } from '../proxy/proxy-allocation-lock';
+import { lifecycleEvent } from '../../common/services/logging/log-lifecycle';
+import { LogLevel } from '../../common/services/logger.service';
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
@@ -14,6 +21,11 @@ import { DateTransformer } from '../../common/transformers/date.transformer';
  * SQLite keeps an ISO string — so an untransformed parameter compares against the wrong
  * representation and the clause silently never matches.
  */
+// Same predicate as the resolver. Pending retirement prevents ownership transfer/release.
+// The worker uses the already-held owner lease; it never calls normal claim to bypass this fence.
+const noProxyRetirement = `NOT EXISTS (SELECT 1 FROM "proxy_reconfiguration_jobs" j WHERE j."sessionId" = "sessions"."id" AND j."retirementVerifiedAt" IS NULL AND (j."retirementRequired" = :required OR j."action" = :stopOnly))`;
+const retirementParams = {required:true,stopOnly:'STOP_ONLY'};
+
 function leaseParam(at: Date): string | Date {
   // `to` is declared to accept a nullable Date and so returns a nullable union; a real Date always
   // comes back as one of the two stored forms.
@@ -57,7 +69,45 @@ export class SessionOwnershipService {
     private readonly sessions: Repository<Session>,
     @Optional()
     private readonly configService?: ConfigService,
-  ) {}
+    @Optional() private readonly runtimeAttempts?: SessionRuntimeAttemptService,
+  ) {
+    // Snapshot at provider construction; toggling enrollment in a running process is unsupported.
+    if (runtimeAttempts?.enabled) {
+      this.crashRecovery = new SessionCrashRecovery(sessions, `runtime:${runtimeAttempts.incarnation}`);
+      this.strictLease = new StrictSessionLease(sessions, runtimeAttempts, `runtime:${runtimeAttempts.incarnation}`,
+        this.leaseTtlMs, this.nodeUrl, this.retirementFence, retirementParams, ids => {
+          this.logger.warn('Tracked session ownership lost; runtime remains fenced', {sessionIds:ids});
+          void Promise.resolve().then(() => this.onLeaseLost?.(ids)).catch(() =>
+            this.logger.error('Tracked lease loss cleanup failed', undefined, {sessionIds:ids}));
+        });
+    }
+  }
+
+  private readonly strictLease?: StrictSessionLease;
+  private readonly crashRecovery?: SessionCrashRecovery;
+  /** Bounded DB-only recovery; never starts a session or treats lease expiry as proof. */
+  async recoverCrashPage(): Promise<void> {
+    if (!this.crashRecovery) return;
+    try {
+      const counts = await this.crashRecovery.scanPage();
+      if (counts.RECOVERED) this.logger.log('Recovered verified session claims', {count:counts.RECOVERED});
+    } catch { this.logger.warn('Tracked crash recovery scan failed; unresolved claims remain fenced'); }
+  }
+  get strictMode(): boolean { return !!this.strictLease; }
+  captureStrictLease(id: string): SessionLeaseToken | undefined { return this.strictLease?.capture(id); }
+  writeStrictStatus(token: SessionLeaseToken | undefined, patch: Parameters<Repository<Session>['update']>[1], disconnected: boolean): Promise<boolean> {
+    return this.strictLease?.writeStatus(token,patch,disconnected) ?? Promise.resolve(false);
+  }
+
+  private get retirementFence(): string {
+    return this.runtimeAttempts ? `(${noProxyRetirement}) AND (${noOpenRuntimeAttempt})` : noProxyRetirement;
+  }
+
+  private mutateOwnership<T>(work: (repo: Repository<Session>) => Promise<T>): Promise<T> {
+    return this.runtimeAttempts
+      ? withProxyMutationTransaction(this.sessions.manager.connection, manager => work(manager.getRepository(Session)))
+      : work(this.sessions);
+  }
 
   /**
    * This process's identity, stable across restarts.
@@ -67,7 +117,9 @@ export class SessionOwnershipService {
    * lifetime of a container or a host; where that is not the right boundary, `NODE_ID` overrides it.
    */
   get nodeId(): string {
-    return this.configService?.get<string>('session.nodeId') || process.env.NODE_ID || hostname();
+    const id = this.strictLease?.ownerId || this.configService?.get<string>('session.nodeId') || process.env.NODE_ID || hostname();
+    if (isDeletionReservation(id)) throw new Error('SESSION_NODE_ID_RESERVED');
+    return id;
   }
 
   /** Where this node answers HTTP for peers; empty when the operator has not configured routing. */
@@ -89,6 +141,7 @@ export class SessionOwnershipService {
    * reset, the auto-start scan and the claim itself — three places that must not disagree.
    */
   claimableWhere(now = new Date()): Array<Record<string, unknown>> {
+    if (this.strictMode) return [{nodeId:IsNull(),claimedAt:IsNull(),leaseExpiresAt:IsNull()}];
     return [{ nodeId: IsNull() }, { nodeId: this.nodeId }, { leaseExpiresAt: LessThan(now) }];
   }
 
@@ -111,8 +164,14 @@ export class SessionOwnershipService {
    * would let both pass.
    */
   async claim(sessionId: string): Promise<boolean> {
+    if (this.strictLease) {
+      // On-demand recovery complements the bounded startup/heartbeat scan. The actual
+      // claim is a separate atomic transaction and can lose to another process safely.
+      if (!this.strictLease.owns(sessionId)) await this.crashRecovery?.recover(sessionId);
+      return this.strictLease.claim(sessionId);
+    }
     const now = new Date();
-    const result = await this.sessions
+    const result = await this.mutateOwnership(repo => repo
       .createQueryBuilder()
       .update(Session)
       .set({
@@ -128,11 +187,18 @@ export class SessionOwnershipService {
         me: this.nodeId,
         now: leaseParam(now),
       })
-      .execute();
+      .andWhere(this.retirementFence,retirementParams)
+      .execute());
 
     const claimed = (result.affected ?? 0) > 0;
     if (claimed) this.owned.add(sessionId);
-    else this.logger.warn('Session is held by another node', { sessionId, nodeId: this.nodeId });
+    else this.logger.warn('Session ownership claim did not match a row', { sessionId, nodeId: this.nodeId });
+    lifecycleEvent(this.logger, claimed ? LogLevel.INFO : LogLevel.WARN,
+      claimed ? 'session.ownership.claimed' : 'session.ownership.claim_refused', 'claim', 'Session ownership claim evaluated', {
+        sessionId, status: claimed ? 'succeeded' : 'skipped', affectedRows: result.affected,
+        ...(!claimed ? { reasonCode: 'CLAIM_NO_MATCH' } : {}),
+      });
+
     return claimed;
   }
 
@@ -146,28 +212,32 @@ export class SessionOwnershipService {
    * left alone — releasing that would strand a peer's running engine.
    */
   async release(sessionId: string): Promise<void> {
+    if (this.strictLease) return this.strictLease.release(sessionId);
     const now = new Date();
-    this.owned.delete(sessionId);
-    await this.sessions
+    const result = await this.mutateOwnership(repo => repo
       .createQueryBuilder()
       .update(Session)
       .set({ nodeId: null, claimedAt: null, leaseExpiresAt: null, nodeUrl: null })
       .where('id = :id', { id: sessionId })
       .andWhere('("nodeId" = :me OR "leaseExpiresAt" < :now)', { me: this.nodeId, now: leaseParam(now) })
-      .execute();
+      .andWhere(this.retirementFence,retirementParams)
+      .execute());
+    if(result.affected) this.owned.delete(sessionId);
+    lifecycleEvent(this.logger, LogLevel.INFO, 'session.ownership.release_returned', 'release', 'Ownership release update returned', {
+      sessionId, affectedRows: result?.affected, status: result?.affected === 0 ? 'skipped' : 'succeeded',
+    });
   }
 
   /** Release everything this process holds, on the way down. */
   async releaseAll(): Promise<void> {
+    if (this.strictLease) return this.strictLease.releaseAll();
     const ids = [...this.owned];
     this.owned.clear();
     if (ids.length === 0) return;
-    await this.sessions
-      .createQueryBuilder()
-      .update(Session)
+    await this.mutateOwnership(repo => repo.createQueryBuilder().update(Session)
       .set({ nodeId: null, claimedAt: null, leaseExpiresAt: null, nodeUrl: null })
       .where({ id: In(ids), nodeId: this.nodeId })
-      .execute();
+      .andWhere(this.retirementFence,retirementParams).execute());
     this.logger.log(`Released ${ids.length} session claim(s) on shutdown`, { nodeId: this.nodeId });
   }
 
@@ -237,6 +307,12 @@ export class SessionOwnershipService {
    * moment to notice, because it is the only regular contact with the row.
    */
   async renew(): Promise<void> {
+    if (this.strictLease) {
+      try { await this.strictLease.renew(id => this.engineLiveness?.(id) ?? true); }
+      catch { this.logger.warn('Tracked lease renewal failed; local expiry remains enforced'); }
+      if (this.heartbeat) await this.recoverCrashPage();
+      return;
+    }
     const held = [...this.owned];
     if (held.length === 0) return;
 
@@ -257,6 +333,10 @@ export class SessionOwnershipService {
           .where({ id: In(live), nodeId: this.nodeId })
           .execute();
       }
+      const inactive=held.filter(id=>!live.includes(id));
+      if(inactive.length) await this.sessions.createQueryBuilder().update(Session)
+        .set({leaseExpiresAt:new Date(Date.now()+this.leaseTtlMs)})
+        .where({id:In(inactive),nodeId:this.nodeId}).andWhere(`NOT (${this.retirementFence})`,retirementParams).execute();
       const rows = await this.sessions.find({ where: { id: In(held), nodeId: this.nodeId }, select: { id: true } });
       kept = new Set(rows.map(row => row.id));
     } catch (error) {
@@ -300,6 +380,7 @@ export class SessionOwnershipService {
 
   /** For the boot reset, which must run before anything is claimed. */
   ownedByOtherLiveNode(session: Pick<Session, 'nodeId' | 'leaseExpiresAt'>, now = new Date()): boolean {
+    if (this.strictMode) return !!session.nodeId && session.nodeId !== this.nodeId;
     if (!session.nodeId || session.nodeId === this.nodeId) return false;
     return session.leaseExpiresAt != null && session.leaseExpiresAt > now;
   }
@@ -311,6 +392,7 @@ export class SessionOwnershipService {
    * deliberately released session (stop, graceful shutdown) has `nodeId` NULL and is not one.
    */
   async lapsedHeldByOthers(now = new Date()): Promise<Session[]> {
+    if (this.strictMode) return []; // Phase 14: verified recovery only.
     return this.sessions
       .createQueryBuilder('session')
       .where('"nodeId" IS NOT NULL AND "nodeId" <> :me', { me: this.nodeId })
@@ -333,6 +415,12 @@ export class SessionOwnershipService {
    * exactly what the claim rule allows.
    */
   async isHeldByOtherNode(sessionId: string, now = new Date()): Promise<boolean> {
+    if (this.strictMode) {
+      const row = await this.sessions.findOneBy({id:sessionId});
+      const token = this.captureStrictLease(sessionId);
+      return !!row && (row.nodeId !== null || row.claimedAt !== null || row.leaseExpiresAt !== null) &&
+        (!token || row.nodeId !== token.ownerId || row.claimedAt?.getTime() !== token.claimedAt.getTime() || !row.leaseExpiresAt || row.leaseExpiresAt <= now);
+    }
     const count = await this.sessions
       .createQueryBuilder('session')
       .where('id = :id', { id: sessionId })
@@ -343,6 +431,14 @@ export class SessionOwnershipService {
   }
 
   async heldByOtherNodes(now = new Date()): Promise<string[]> {
+    if (this.strictMode) {
+      const rows = await this.sessions.find({select:{id:true,nodeId:true,claimedAt:true,leaseExpiresAt:true}});
+      return rows.filter(row => {
+        const token = this.captureStrictLease(row.id);
+        return (row.nodeId !== null || row.claimedAt !== null || row.leaseExpiresAt !== null) &&
+          (!token || row.nodeId !== token.ownerId || row.claimedAt?.getTime() !== token.claimedAt.getTime() || !row.leaseExpiresAt || row.leaseExpiresAt <= now);
+      }).map(row => row.id);
+    }
     const rows = await this.sessions
       .createQueryBuilder('session')
       .select('session.id', 'id')
@@ -354,7 +450,7 @@ export class SessionOwnershipService {
 
   /** Test seam: what this process currently believes it holds. */
   ownedIds(): string[] {
-    return [...this.owned];
+    return this.strictLease?.ids() ?? [...this.owned];
   }
 
   /**
@@ -371,7 +467,7 @@ export class SessionOwnershipService {
    * the heartbeat schedules, the first is still true while the second is already false.
    */
   owns(sessionId: string): boolean {
-    return this.owned.has(sessionId);
+    return this.strictLease?.owns(sessionId) ?? this.owned.has(sessionId);
   }
 }
 

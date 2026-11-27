@@ -14,6 +14,7 @@ import { getMetadataArgsStorage } from 'typeorm';
  */
 const DATA_ENTITY_DIRECTORIES = [
   'modules/session',
+  'modules/proxy',
   'modules/webhook',
   'modules/message',
   'modules/template',
@@ -27,6 +28,11 @@ const DATA_ENTITY_DIRECTORIES = [
 // rather than allowing individual jobs to fail with EntityMetadataNotFoundError.
 const REQUIRED_ENTITY_NAMES = [
   'Session',
+  'Proxy',
+  'ProxyOperation',
+  'ProxyReconfigurationJob',
+  'SessionRuntimeAttempt',
+  'ProxyBackupHistory',
   'WebhookDeliveryFailure',
   'WebhookOutboxEvent',
   'StatusUpdate',

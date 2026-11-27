@@ -21,7 +21,14 @@ class FakeSock extends EventEmitter {
   public emitter = new EventEmitter();
   public user: { id: string; name?: string } | undefined;
   // Baileys' WebSocketClient; the lifecycle reads isOpen after an await to detect a drop in between.
-  public ws = { isOpen: true };
+  public ws = { isOpen: true, isClosed: false };
+  private endHandler?: () => void;
+  public registerSocketEndHandler(handler: () => void): void {
+    this.endHandler = handler;
+  }
+  public confirmEnd(): void {
+    this.endHandler?.();
+  }
   public requestPairingCode = jest.fn().mockResolvedValue('ABCD-EFGH');
   public end = jest.fn();
   public logout = jest.fn().mockResolvedValue(undefined);
@@ -211,6 +218,102 @@ describe('BaileysAdapter lifecycle & status', () => {
 
   it('starts DISCONNECTED', () => {
     expect(newAdapter().getStatus()).toBe(EngineStatus.DISCONNECTED);
+  });
+
+  it('retains the socket when end returns before the WebSocket closes', async () => {
+    const adapter = newAdapter();
+    const onStateChanged = jest.fn();
+    fakeSock.ws.isClosed = false;
+    await adapter.initialize(noopCallbacks({ onStateChanged }));
+
+    await expect(adapter.retireTransport()).rejects.toThrow('BAILEYS_TRANSPORT_UNVERIFIED');
+    expect(fakeSock.end).toHaveBeenCalledTimes(1);
+
+    fakeSock.confirmEnd();
+    fakeSock.ws.isClosed = true;
+    try {
+      await expect(adapter.retireTransport()).resolves.toBeUndefined();
+      expect(fakeSock.end).toHaveBeenCalledTimes(1);
+      expect(adapter.getStatus()).toBe(EngineStatus.DISCONNECTED);
+      expect(fakeSock.logout).not.toHaveBeenCalled();
+      expect(onStateChanged).not.toHaveBeenCalledWith(EngineStatus.DISCONNECTED);
+    } finally {
+      fakeSock.ws.isClosed = false;
+    }
+  });
+
+  it('waits for in-flight credential persistence before finishing retirement', async () => {
+    const adapter = newAdapter();
+    let finishWrite!: () => void;
+    saveCreds.mockImplementationOnce(() => new Promise<void>(resolve => { finishWrite = resolve; }));
+    await adapter.initialize(noopCallbacks());
+    fakeSock.fire('creds.update', {});
+    fakeSock.ws.isClosed = true;
+    fakeSock.end.mockImplementationOnce(() => fakeSock.confirmEnd());
+    const retired = jest.fn();
+    const retirement = adapter.retireTransport().then(retired);
+    try {
+      await new Promise<void>(resolve => setImmediate(resolve));
+      expect(retired).not.toHaveBeenCalled();
+    } finally {
+      finishWrite();
+      await retirement;
+      fakeSock.ws.isClosed = false;
+    }
+    expect(retired).toHaveBeenCalledTimes(1);
+  });
+
+  it('disposes the proxy agent after the pinned socket end hook and transport closure', async () => {
+    const adapter = new BaileysAdapter({
+      sessionId: 'proxied',
+      dbSessionId: 'proxied-id',
+      authDir: './data/baileys',
+      proxyUrl: 'http://proxy.example:8080',
+    });
+    const destroy = jest.spyOn(HttpsProxyAgent.prototype, 'destroy');
+    fakeSock.ws.isClosed = false;
+    try {
+      await adapter.initialize(noopCallbacks());
+      fakeSock.end.mockImplementationOnce(() => fakeSock.confirmEnd());
+      await expect(adapter.retireTransport()).rejects.toThrow('BAILEYS_TRANSPORT_UNVERIFIED');
+      expect(destroy).not.toHaveBeenCalled();
+
+      fakeSock.ws.isClosed = true;
+      await adapter.retireTransport();
+      expect(destroy).toHaveBeenCalledTimes(1);
+    } finally {
+      fakeSock.ws.isClosed = false;
+      destroy.mockRestore();
+    }
+  });
+
+  it('settles initialization without opening a new socket when retirement starts during admission', async () => {
+    let markAdmissionStarted!: () => void;
+    let releaseAdmission!: () => void;
+    const admissionStarted = new Promise<void>(resolve => { markAdmissionStarted = resolve; });
+    const admission = new Promise<void>(resolve => { releaseAdmission = resolve; });
+    const adapter = new BaileysAdapter({
+      sessionId: 'retiring',
+      dbSessionId: 'retiring-id',
+      authDir: './data/baileys',
+      assertRouteCurrent: () => {
+        markAdmissionStarted();
+        return admission;
+      },
+    });
+    const initialize = adapter.initialize(noopCallbacks());
+    await admissionStarted;
+    const retired = jest.fn();
+    const retirement = adapter.retireTransport().then(retired);
+    try {
+      await new Promise<void>(resolve => setImmediate(resolve));
+      expect(retired).not.toHaveBeenCalled();
+    } finally {
+      releaseAdmission();
+      await Promise.all([initialize, retirement]);
+    }
+    expect(fakeSock.end).not.toHaveBeenCalled();
+    expect(adapter.getStatus()).toBe(EngineStatus.DISCONNECTED);
   });
 
   it('renders the QR to a PNG data URL and moves to QR_READY on a connection.update with a qr', async () => {

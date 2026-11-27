@@ -1,6 +1,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
+export const MESSAGE_ID_NORMALIZATION_MISSING_MESSAGE =
+  'The installed whatsapp-web.js Message.js source lacks an identifiable message-ID normalization ' +
+  'fix (_normalizeId or $1 fallback). On WhatsApp Web builds that use id.$1 this can break message ' +
+  'IDs and outgoing sends. Version 1.34.8 includes the upstream normalization; verify the actual ' +
+  'installed package and reinstall from the reviewed lockfile (npm ci).';
+
 /**
  * Runtime inventory; source claims and npm/package.json alone cannot prove applied postinstall
  * patches. Unknown checks are represented explicitly, not mistaken for healthy or broken installs.

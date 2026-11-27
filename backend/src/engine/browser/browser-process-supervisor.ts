@@ -24,7 +24,6 @@ export class BrowserProcessSupervisor {
 
   /**
    * @param label Label for the human-readable exit reason only (not ownership).
-   * The legacy BraveProcessSupervisor retains its historic exit reason wording.
    */
   constructor(private readonly label = 'Browser') {}
 
@@ -33,6 +32,7 @@ export class BrowserProcessSupervisor {
     child: ObservedBrowserProcess | null | undefined,
     onUnexpectedExit: (reason: string, pid: number) => void,
     onProcessError?: (error: Error, pid: number) => void,
+    onExitObserved?: (code: number | null, signal: string | null, pid: number) => void,
   ): number | null {
     // An old generation must be detached even if the replacement child is invalid.
     this.detach();
@@ -40,6 +40,8 @@ export class BrowserProcessSupervisor {
     const pid = child.pid!;
     const exitListener = (code: number | null, signal: string | null): void => {
       if (this.active?.owner === owner && this.active.process === child) {
+        // Diagnostic observers must never prevent the existing death callback.
+        try { onExitObserved?.(code, signal, pid); } catch { /* observational only */ }
         onUnexpectedExit(`${this.label} PID ${pid} exited (code=${code}, signal=${signal})`, pid);
       }
     };

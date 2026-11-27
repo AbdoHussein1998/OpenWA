@@ -1,3 +1,5 @@
+import { normalizeLegacyNetwork, proxyServer, NetworkConfigurationError } from '../network/effective-network-config';
+
 /**
  * Whether a per-session proxy URL parses to a supported scheme — defense-in-depth for a stored proxy
  * that bypassed DTO validation (e.g. loaded from the DB on restart). The host is NOT SSRF-blocked: a
@@ -5,7 +7,7 @@
  */
 export function isSupportedProxyUrl(url: string): boolean {
   try {
-    return ['http:', 'https:', 'socks4:', 'socks5:'].includes(new URL(url).protocol);
+    return normalizeLegacyNetwork({ proxyUrl: url }).mode === 'proxy';
   } catch {
     return false;
   }
@@ -29,14 +31,12 @@ export interface ProxyLaunchConfig {
  * Call only with a URL that already passed {@link isSupportedProxyUrl}.
  */
 export function buildProxyLaunchConfig(url: string): ProxyLaunchConfig {
-  const parsed = new URL(url);
-  const serverArg = `${parsed.protocol}//${parsed.host}`;
-  const username = decodeURIComponent(parsed.username);
-  const password = decodeURIComponent(parsed.password);
-  const hasCredentials = username !== '' || password !== '';
-  const isSocks = parsed.protocol === 'socks4:' || parsed.protocol === 'socks5:';
-  if (hasCredentials && !isSocks) {
-    return { serverArg, proxyAuthentication: { username, password }, socksAuthUnsupported: false };
+  const network = normalizeLegacyNetwork({ proxyUrl: url });
+  if (network.mode !== 'proxy') throw new NetworkConfigurationError('PROXY_CONFIGURATION_INVALID');
+  const serverArg = proxyServer(network);
+  const isSocks = network.protocol === 'socks4' || network.protocol === 'socks5';
+  if (network.authentication && !isSocks) {
+    return { serverArg, proxyAuthentication: network.authentication, socksAuthUnsupported: false };
   }
-  return { serverArg, socksAuthUnsupported: hasCredentials && isSocks };
+  return { serverArg, socksAuthUnsupported: !!network.authentication && isSocks };
 }

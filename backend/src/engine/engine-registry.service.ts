@@ -20,6 +20,8 @@ import type { IWhatsAppEngine } from './interfaces/whatsapp-engine.interface';
 export class EngineRegistry {
   /** Live engines by session (DB) id. Presence here means "started"; identity means "not superseded". */
   private readonly engines = new Map<string, IWhatsAppEngine>();
+  // Keep a failed retirement handle available to the lifecycle, not to feature consumers.
+  private readonly quarantined = new WeakSet<IWhatsAppEngine>();
 
   /**
    * Sessions whose engine is being constructed but is not in `engines` yet. Held so concurrency
@@ -35,7 +37,15 @@ export class EngineRegistry {
   // ── Map-compatible surface (used by the lifecycle owner) ──────────────
 
   get(id: string): IWhatsAppEngine | undefined {
-    return this.engines.get(id);
+    const engine = this.engines.get(id);
+    return engine && !this.quarantined.has(engine) ? engine : undefined;
+  }
+
+  /** Lifecycle-only identity accessor, including quarantined retirement handles. */
+  getRetained(id: string): IWhatsAppEngine | undefined { return this.engines.get(id); }
+  isRetained(id: string, engine: IWhatsAppEngine): boolean { return this.engines.get(id) === engine; }
+  quarantine(id: string, engine: IWhatsAppEngine): void {
+    if (this.isRetained(id,engine)) this.quarantined.add(engine);
   }
 
   set(id: string, engine: IWhatsAppEngine): void {
@@ -82,7 +92,7 @@ export class EngineRegistry {
    * presence check does not cover.
    */
   isLive(id: string, engine: IWhatsAppEngine): boolean {
-    return this.engines.get(id) === engine;
+    return this.isRetained(id,engine) && !this.quarantined.has(engine);
   }
 
   /**
@@ -91,7 +101,7 @@ export class EngineRegistry {
    * lifecycle paths.
    */
   deleteIfLive(id: string, engine: IWhatsAppEngine): boolean {
-    if (!this.isLive(id, engine)) {
+    if (!this.isRetained(id, engine)) {
       return false;
     }
     return this.engines.delete(id);
@@ -108,7 +118,7 @@ export class EngineRegistry {
     id: string,
     onMissing: () => Error = () => new BadRequestException('Session is not started'),
   ): IWhatsAppEngine {
-    const engine = this.engines.get(id);
+    const engine = this.get(id);
     if (!engine) {
       throw onMissing();
     }

@@ -2,7 +2,7 @@ import { EventEmitter } from 'events';
 import type { Client } from 'whatsapp-web.js';
 import { EngineStatus, type EngineEventCallbacks } from '../interfaces/whatsapp-engine.interface';
 import { WwebjsStuckAuth, type WwebjsStuckAuthHost } from './wwebjs-stuck-auth';
-import type { BraveProfileManager } from '../brave/brave-profile.manager';
+import type { BrowserProfileManager } from '../browser/browser-profile.manager';
 
 describe('Stuck-auth profile deletion / session-name teardown fence', () => {
   it('registers the whole reset synchronously, before waiting for Chromium termination', async () => {
@@ -23,12 +23,12 @@ describe('Stuck-auth profile deletion / session-name teardown fence', () => {
     };
     const manager = {
       getProfilePath: () => '/profiles/demo',
-      killOrphanedBraveProcesses: jest.fn().mockResolvedValue(undefined),
+      assertNoConflictingBrowserProcesses: jest.fn().mockResolvedValue(undefined),
       deleteProfile: cleared,
-    } as unknown as BraveProfileManager;
+    } as unknown as BrowserProfileManager;
     const host = {
       logger: { warn: jest.fn(), error: jest.fn() },
-      config: { sessionId: 'demo', sessionDataPath: '/sessions', braveProfileManager: manager },
+      config: { sessionId: 'demo', sessionDataPath: '/sessions', browserProfileManager: manager },
       getClient: () => live,
       setClient: (value: Client | null) => { live = value; },
       setStatus: (value: EngineStatus) => { statuses.push(value); },

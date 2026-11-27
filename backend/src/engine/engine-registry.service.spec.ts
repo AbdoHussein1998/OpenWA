@@ -59,6 +59,18 @@ describe('EngineRegistry', () => {
   });
 
   describe('liveness by identity', () => {
+    it('quarantines a retiring handle without forgetting it or admitting feature calls', () => {
+      const engine = engineStub('retiring');
+      registry.set('s1',engine);
+      registry.quarantine('s1',engine);
+      expect(registry.get('s1')).toBeUndefined();
+      expect(() => registry.require('s1')).toThrow();
+      expect(registry.isLive('s1',engine)).toBe(false);
+      expect(registry.getRetained('s1')).toBe(engine);
+      expect(registry.activeIds()).toContain('s1');
+      expect(registry.deleteIfLive('s1',engine)).toBe(true);
+    });
+
     it('isLive() is true only for the currently registered instance', () => {
       const engine = engineStub('a');
       registry.set('s1', engine);

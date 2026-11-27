@@ -12,12 +12,6 @@ const {
   PATCH_ERROR_CODES,
   FLAG_INIT_FIND,
   FLAG_INIT_REPLACE,
-  ATTACH_MARK_FIND,
-  ATTACH_MARK_REPLACE,
-  HAS_SYNCED_FIND,
-  HAS_SYNCED_REPLACE,
-  MODERN_ATTACH_MARK_FIND,
-  MODERN_ATTACH_MARK_REPLACE,
   MODERN_SYNC_SIGNATURES,
 } = require('./patch-wwebjs-ready-sync');
 
@@ -34,75 +28,28 @@ function fakeWwjs(clientSource) {
   return { dir, clientFile: path.join(dir, 'src', 'Client.js') };
 }
 
-const withSnippets = (flagInit, attachMark, hasSynced) =>
-  `class Client {\n    constructor() {\n${flagInit}\n    }\n    async inject() {\n${attachMark}\n${hasSynced}\n    }\n}\n`;
+// Historical source shapes are regression fixtures, not supported patch targets.
+const LEGACY_ATTACH = `                    await this.attachEventListeners();
+                }`;
+const LEGACY_SYNC = `            window
+                .require('WAWebSocketModel')
+                .Socket.on('change:hasSynced', () => {
+                    window.onAppStateHasSyncedEvent();
+                });`;
+const LEGACY_PRISTINE = [FLAG_INIT_FIND, LEGACY_ATTACH, LEGACY_SYNC].join('\n');
+const LEGACY_PATCHED = LEGACY_PRISTINE
+  .replace(FLAG_INIT_FIND, FLAG_INIT_REPLACE)
+  .replace('await this.attachEventListeners();', 'this.eventsAttached = false;\nawait this.attachEventListeners();\nthis.eventsAttached = true;')
+  + "\nif (window.require('WAWebSocketModel').Socket.hasSynced) { window.onAppStateHasSyncedEvent(); }";
 
-const PRISTINE = withSnippets(FLAG_INIT_FIND, ATTACH_MARK_FIND, HAS_SYNCED_FIND);
-
-test('applies all three edits to a pristine upstream tree', () => {
-  const { dir, clientFile } = fakeWwjs(PRISTINE);
-
-  const result = applyReadySyncPatch(dir);
-
-  assert.equal(result.skipped, false);
-  const patched = fs.readFileSync(clientFile, 'utf8');
-  for (const replacement of [FLAG_INIT_REPLACE, ATTACH_MARK_REPLACE, HAS_SYNCED_REPLACE]) {
-    assert.ok(patched.includes(replacement));
-  }
-});
-
-test('is idempotent — a second run is a no-op, not a double patch', () => {
-  const { dir, clientFile } = fakeWwjs(PRISTINE);
-  applyReadySyncPatch(dir);
-  const once = fs.readFileSync(clientFile, 'utf8');
-
-  const result = applyReadySyncPatch(dir);
-
-  assert.equal(result.skipped, true);
-  assert.equal(fs.readFileSync(clientFile, 'utf8'), once);
-});
-
-test('refuses an upstream shape it does not recognise and leaves the file untouched', () => {
-  const { dir, clientFile } = fakeWwjs(
-    withSnippets(FLAG_INIT_FIND, '        somethingElse();', HAS_SYNCED_FIND),
-  );
-  const before = fs.readFileSync(clientFile, 'utf8');
-
-  assert.throws(
-    () => applyReadySyncPatch(dir),
-    error =>
-      error instanceof Error &&
-      error.code === PATCH_ERROR_CODES.UNSUPPORTED_SHAPE &&
-      /unsupported Client\.js shape/.test(error.message),
-  );
-  assert.equal(fs.readFileSync(clientFile, 'utf8'), before);
-});
-
-test('refuses a partially patched tree and leaves the file untouched', () => {
-  const { dir, clientFile } = fakeWwjs(
-    withSnippets(FLAG_INIT_REPLACE, ATTACH_MARK_FIND, HAS_SYNCED_FIND),
-  );
-  const before = fs.readFileSync(clientFile, 'utf8');
-
-  assert.throws(
-    () => applyReadySyncPatch(dir),
-    error => error instanceof Error && error.code === PATCH_ERROR_CODES.UNSUPPORTED_SHAPE,
-  );
-  assert.equal(fs.readFileSync(clientFile, 'utf8'), before);
-});
-
-test('refuses a tree containing both the unpatched and patched form', () => {
-  const { dir, clientFile } = fakeWwjs(
-    withSnippets(`${FLAG_INIT_FIND}\n${FLAG_INIT_REPLACE}`, ATTACH_MARK_FIND, HAS_SYNCED_FIND),
-  );
-  const before = fs.readFileSync(clientFile, 'utf8');
-
-  assert.throws(
-    () => applyReadySyncPatch(dir),
-    error => error instanceof Error && error.code === PATCH_ERROR_CODES.UNSUPPORTED_SHAPE,
-  );
-  assert.equal(fs.readFileSync(clientFile, 'utf8'), before);
-});
+for (const [name, source] of [['pristine', LEGACY_PRISTINE], ['patched', LEGACY_PATCHED]]) {
+  test(`rejects retired 1.34.7 ${name} source without writing`, () => {
+    const { dir, clientFile } = fakeWwjs(source);
+    assert.throws(() => applyReadySyncPatch(dir), error =>
+      error.code === PATCH_ERROR_CODES.UNSUPPORTED_SHAPE && /native 1\.34\.8/.test(error.message));
+    assert.equal(fs.readFileSync(clientFile, 'utf8'), source);
+  });
+}
 
 test('reports a completely absent whatsapp-web.js package distinctly', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wwjs-ready-package-missing-'));
@@ -183,32 +130,15 @@ test('CLI: a completely absent whatsapp-web.js package is fatal bare but skippab
   assert.match(bestEffort.stderr, /package not found/);
 });
 
-/**
- * Shape assertions on the replacement strings themselves. Runtime reconciliation relies on these
- * properties, so keep them explicit and cheap to diagnose when whatsapp-web.js changes upstream.
- */
-test('replacements carry the bridge/readiness contract the adapter relies on', () => {
-  assert.ok(FLAG_INIT_REPLACE.includes('this.eventsAttached = false;'), 'flag starts false');
-
-  const resetIndex = ATTACH_MARK_REPLACE.indexOf('this.eventsAttached = false;');
-  const attachIndex = ATTACH_MARK_REPLACE.indexOf('await this.attachEventListeners();');
-  const readyIndex = ATTACH_MARK_REPLACE.indexOf('this.eventsAttached = true;');
-
-  assert.ok(resetIndex >= 0, 'bridge flag resets before each attach attempt');
-  assert.ok(resetIndex < attachIndex, 'bridge flag resets before attach begins');
-  assert.ok(attachIndex < readyIndex, 'bridge flag flips true only after attach resolves');
-
-  assert.ok(
-    HAS_SYNCED_REPLACE.includes("if (window.require('WAWebSocketModel').Socket.hasSynced)"),
-    'hasSynced level guard is present',
-  );
-  assert.equal(
-    HAS_SYNCED_REPLACE.split('window.onAppStateHasSyncedEvent()').length - 1,
-    2,
-    'the level-check invokes the same handler as the edge listener',
-  );
-});
-
+const MODERN_ATTACH_MARK_FIND = `                        this.interface = new InterfaceController(this);
+                        await this.attachEventListeners();
+                    }`;
+const MODERN_ATTACH_MARK_REPLACE = `                        this.interface = new InterfaceController(this);
+                        // OpenWA: a bridge is usable only when all its listeners have attached.
+                        this.eventsAttached = false;
+                        await this.attachEventListeners();
+                        this.eventsAttached = true;
+                    }`;
 
 // Upstream 1.34.8 uses the listener registry and hasSynced level-check itself.
 const MODERN_PRISTINE = [
@@ -235,7 +165,12 @@ test('1.34.8: adds only bridge readiness markers, retaining native hasSynced gua
   for (const signature of MODERN_SYNC_SIGNATURES) {
     assert.equal(content.split(signature).length - 1, 1);
   }
-  assert.ok(!content.includes(HAS_SYNCED_REPLACE), 'the old handoff must not be injected twice');
+  assert.equal(content.split('window.onAppStateHasSyncedEvent();').length - 1, 1, 'no second readiness replay');
+  assert.doesNotMatch(content, /if \(window\.require\('WAWebSocketModel'\)\.Socket\.hasSynced\)/);
+  const reset = content.indexOf('this.eventsAttached = false;', content.indexOf('this.interface ='));
+  const attach = content.indexOf('await this.attachEventListeners();');
+  const ready = content.indexOf('this.eventsAttached = true;');
+  assert.ok(reset >= 0 && reset < attach && attach < ready);
 });
 
 test('1.34.8: second run is idempotent', () => {
@@ -352,4 +287,22 @@ test('CLI: 1.34.8 with modified formatting installs under --best-effort and is i
   assert.equal(second.status, 0, second.stderr);
   assert.match(second.stdout, /skipped/);
   assert.equal(fs.readFileSync(clientPath, 'utf8'), patched);
+});
+
+
+test('1.34.8: rejects duplicate constructor anchors and mixed pristine/patched markers', () => {
+  for (const replacement of [FLAG_INIT_FIND + '\n' + FLAG_INIT_FIND,
+    FLAG_INIT_REPLACE + '\n' + FLAG_INIT_FIND]) {
+    const variant = MODERN_PRISTINE.replace(FLAG_INIT_FIND, replacement);
+    const { dir, clientFile } = fakeWwjs(variant);
+    assert.throws(() => applyReadySyncPatch(dir), error => error.code === PATCH_ERROR_CODES.UNSUPPORTED_SHAPE);
+    assert.equal(fs.readFileSync(clientFile, 'utf8'), variant);
+  }
+});
+
+test('1.34.8: rejects duplicated native readiness signatures without rewriting', () => {
+  const variant = MODERN_PRISTINE + '\n' + MODERN_SYNC_SIGNATURES.at(-1);
+  const { dir, clientFile } = fakeWwjs(variant);
+  assert.throws(() => applyReadySyncPatch(dir), error => error.code === PATCH_ERROR_CODES.UNSUPPORTED_SHAPE);
+  assert.equal(fs.readFileSync(clientFile, 'utf8'), variant);
 });

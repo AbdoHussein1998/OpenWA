@@ -22,6 +22,7 @@ import { StorageService } from '../../common/storage/storage.service';
 import { createLogger } from '../../common/services/logger.service';
 import { readGeneratedEnv } from './generated-env';
 import { isEnvPinned } from '../../config/env-precedence';
+import { InfraBrowserService } from './infra-browser.service';
 
 interface InfraStatus {
   // `builtIn` reflects whether al-hakim's own bundled container is actually running and backing this
@@ -39,6 +40,8 @@ interface InfraStatus {
     headless: boolean;
     sessionDataPath: string;
     browserArgs: string;
+    browserType?: string;
+    browserPendingRestart?: boolean;
     // whatsapp-web.js only: the actual WhatsApp Web build in use (distinct from the library version),
     // and how it was chosen. Omitted for other engines (e.g. baileys). (#488)
     webVersion?: string | null;
@@ -55,7 +58,10 @@ interface InfraStatus {
  * The keys behind the Infrastructure page's four editable selections, in card order. Only these are
  * reported: the page has no control for anything else, so naming other variables would be noise.
  */
-const DASHBOARD_SELECTION_ENV_KEYS = ['DATABASE_TYPE', 'REDIS_ENABLED', 'STORAGE_TYPE', 'ENGINE_TYPE'];
+const DASHBOARD_SELECTION_ENV_KEYS = [
+  'DATABASE_TYPE', 'REDIS_ENABLED', 'STORAGE_TYPE', 'ENGINE_TYPE',
+  'BROWSER_TYPE', 'BROWSER_EXECUTABLE_PATH', 'BROWSER_PROFILE_BASE_PATH',
+];
 
 @ApiTags('infrastructure')
 @Controller('infra')
@@ -80,6 +86,8 @@ export class InfraStatusController {
     @Optional()
     @InjectQueue(QUEUE_NAMES.WEBHOOK)
     private readonly webhookQueue?: Queue,
+    @Optional()
+    private readonly infraBrowserService?: InfraBrowserService,
   ) {}
 
   /** Bound the DB liveness probe so a hung connection can't stall the status read. */
@@ -195,6 +203,7 @@ export class InfraStatusController {
       }
     }
 
+    const browserSelection = this.infraBrowserService?.getSelection();
     return {
       database: { connected: dbConnected, type: dbType, host: dbHost, builtIn: dbBuiltIn },
       redis: {
@@ -220,6 +229,10 @@ export class InfraStatusController {
         headless: engineHeadless,
         sessionDataPath,
         browserArgs,
+        ...(browserSelection ? {
+          browserType: browserSelection.running.type,
+          browserPendingRestart: browserSelection.pendingRestart,
+        } : {}),
         ...(engineType === 'whatsapp-web.js' ? { webVersion, webVersionSource } : {}),
       },
       envPinned: DASHBOARD_SELECTION_ENV_KEYS.filter(isEnvPinned),

@@ -18,7 +18,7 @@ describe('data entity registration', () => {
       entity => (entity as { name?: string }).name,
     );
     expect(names).toEqual(expect.arrayContaining([
-      'Session', 'WebhookDeliveryFailure', 'WebhookOutboxEvent', 'StatusUpdate', 'LidMapping',
+      'Session', 'Proxy', 'ProxyOperation', 'ProxyReconfigurationJob', 'SessionRuntimeAttempt', 'ProxyBackupHistory', 'WebhookDeliveryFailure', 'WebhookOutboxEvent', 'StatusUpdate', 'LidMapping',
     ]));
   });
 

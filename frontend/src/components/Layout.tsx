@@ -87,6 +87,7 @@ interface NavItem {
     | 'apiKeys'
     | 'messageTester'
     | 'infrastructure'
+    | 'proxies'
     | 'plugins'
     | 'logs';
   fallbackLabel: string;
@@ -208,6 +209,7 @@ const allNavItems: readonly NavItem[] = [
     fallbackLabel:
       'Message Tester',
   },
+  { to: '/admin/proxies', icon: Server, key: 'proxies', fallbackLabel: 'Proxies' },
   {
     to:
       '/infrastructure',

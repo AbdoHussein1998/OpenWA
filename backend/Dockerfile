@@ -37,7 +37,7 @@ RUN set -eux; \
 # Builder Section 2: Copy Package Files
 # =============================================================================
 
-COPY package*.json ./
+COPY package.json package-lock.json ./
 
 # postinstall.js must exist before npm ci.
 COPY scripts/postinstall.js scripts/check-native-deps.js ./scripts/
@@ -361,25 +361,22 @@ WORKDIR /app
 
 # Copy package files.
 
-COPY package*.json ./
+COPY package.json package-lock.json ./
 
 # Copy patching scripts.
 
 COPY \
     scripts/postinstall.js \
     scripts/check-native-deps.js \
-    scripts/patch-wwebjs-201832.js \
-    scripts/wwebjs-201832.patch \
     scripts/patch-wwebjs-newsletter-preview.js \
     scripts/patch-wwebjs-status.js \
     scripts/patch-wwebjs-ready-sync.js \
     scripts/patch-wwebjs-participant-arity.js \
-    scripts/patch-wwebjs-block.js \
     scripts/patch-baileys-appstate.js \
     scripts/patch-baileys-newsletter-create.js \
     ./scripts/
 
-# Install production dependencies only and apply backports.
+# Install production dependencies only and apply the remaining dependency patches.
 
 # `--ignore-scripts` skips better-sqlite3's native install hook; the old runtime image
 # therefore had no better_sqlite3.node even though npm ci exited successfully. Keep other
@@ -392,12 +389,10 @@ RUN set -eux; \
     npm ci --omit=dev --ignore-scripts; \
     npm rebuild better-sqlite3 --foreground-scripts --ignore-scripts=false; \
     node scripts/check-native-deps.js; \
-    node scripts/patch-wwebjs-201832.js \
-    && node scripts/patch-wwebjs-newsletter-preview.js \
+    node scripts/patch-wwebjs-newsletter-preview.js \
     && node scripts/patch-wwebjs-status.js \
     && node scripts/patch-wwebjs-ready-sync.js \
     && node scripts/patch-wwebjs-participant-arity.js \
-    && node scripts/patch-wwebjs-block.js \
     && node scripts/patch-baileys-appstate.js \
     && node scripts/patch-baileys-newsletter-create.js \
     && apt-get purge -y --auto-remove python3 make g++ \

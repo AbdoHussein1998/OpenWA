@@ -60,6 +60,7 @@ export const ROLE_CAPABILITIES: Readonly<
     canManagePlugins: true,
 
     canManageInfrastructure: true,
+    canManageProxies: true,
   },
 
   operator: {
@@ -94,6 +95,7 @@ export const ROLE_CAPABILITIES: Readonly<
      * This is the primary frontend distinction between ADMIN and OPERATOR.
      */
     canManageInfrastructure: false,
+    canManageProxies: false,
   },
 
   viewer: {
@@ -124,6 +126,7 @@ export const ROLE_CAPABILITIES: Readonly<
     canManagePlugins: false,
 
     canManageInfrastructure: false,
+    canManageProxies: false,
   },
 
   team_leader: {
@@ -166,6 +169,7 @@ export const ROLE_CAPABILITIES: Readonly<
     canManagePlugins: false,
 
     canManageInfrastructure: false,
+    canManageProxies: false,
   },
 
   agent: {
@@ -204,6 +208,7 @@ export const ROLE_CAPABILITIES: Readonly<
     canManagePlugins: false,
 
     canManageInfrastructure: false,
+    canManageProxies: false,
   },
 };
 
@@ -239,6 +244,7 @@ const NO_CAPABILITIES: Readonly<RoleCapabilities> = {
   canManagePlugins: false,
 
   canManageInfrastructure: false,
+  canManageProxies: false,
 };
 
 export function getRoleCapabilities(
@@ -441,6 +447,10 @@ export function canAccessRoute(
    */
   if (matchesRoute(pathname, '/plugins')) {
     return capabilities.canManagePlugins;
+  }
+
+  if (matchesRoute(pathname, '/admin/proxies')) {
+    return capabilities.canManageProxies;
   }
 
   if (matchesRoute(pathname, '/infrastructure')) {

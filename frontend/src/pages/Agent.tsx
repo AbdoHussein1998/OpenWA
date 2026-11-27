@@ -1,3 +1,4 @@
+import { ProxyBadge } from '../components/ProxyBadge';
 
 
 
@@ -481,7 +482,7 @@ export function Agent() {
    * returned by /agent/me.
    */
   const sessionsQuery =
-    useSessionsQuery();
+    useSessionsQuery(true);
 
   const agent =
     agentQuery.data;
@@ -3490,6 +3491,7 @@ export function Agent() {
             </div>
           </div>
 
+          <ProxyBadge proxy={assignedSession.proxy} />
           <span
             className={`agent-status agent-status--${assignedSession.status}`}
           >

@@ -1,4 +1,6 @@
+import { DEFAULT_BROWSER_ID } from './browser-defaults';
 import { isBrowserType, type BrowserType } from './browser.types';
+import type { BrowserProviderRegistry } from './browser.manager';
 
 /**
  * A small, engine-owned configuration boundary shared by plugin, fallback,
@@ -34,8 +36,9 @@ export interface ResolvedBrowserSettings {
 export function resolveBrowserSettings(
   config: BrowserConfigInput,
   defaults: { readonly profileBasePath: string; readonly executablePath?: string },
+  registry?: Pick<BrowserProviderRegistry, 'has'>,
 ): ResolvedBrowserSettings {
-  const requestedType = config.browser?.type === undefined ? 'brave' : config.browser.type;
+  const requestedType = config.browser?.type === undefined ? DEFAULT_BROWSER_ID : config.browser.type;
   // Defensive validation for plugin-owned persisted config, which bypasses
   // the boot-time environment validator.
   if (config.browser?.executablePath !== undefined &&
@@ -45,7 +48,7 @@ export function resolveBrowserSettings(
   }
   const strictExecutablePath = config.browser?.strictExecutablePath ??
     (config.browser?.executablePath !== undefined);
-  if (!isBrowserType(requestedType)) {
+  if (!(registry ? typeof requestedType === 'string' && registry.has(requestedType) : isBrowserType(requestedType))) {
     throw new Error(`Unsupported browser type: ${String(requestedType)} (no registered driver)`);
   }
 
@@ -53,13 +56,20 @@ export function resolveBrowserSettings(
   // legacy Brave binary/default to a FUTURE non-Brave implementation.
   const executablePath = config.browser?.executablePath ??
     (requestedType === 'brave' ? config.brave?.executablePath : undefined) ??
-    config.puppeteer?.executablePath ??
+    // Generic legacy Puppeteer executable settings are Brave-era fallbacks.
+    // Non-Brave drivers independently inspect that fallback and accept it ONLY
+    // when its executable identity matches their own distribution.
+    (requestedType === 'brave' ? config.puppeteer?.executablePath : undefined) ??
     (requestedType === 'brave' ? defaults.executablePath : undefined);
-  const profileBasePath = config.browser?.profileBasePath ??
-    config.brave?.profileBasePath ??
-    defaults.profileBasePath;
+  const profileBasePath = resolveBrowserProfileBasePath(config, defaults.profileBasePath);
+  return { type: requestedType as BrowserType, executablePath, profileBasePath, strictExecutablePath };
+}
+
+/** Credential cleanup needs the configured root even if the active browser is unavailable. */
+export function resolveBrowserProfileBasePath(config: BrowserConfigInput, defaultRoot: string): string {
+  const profileBasePath = config.browser?.profileBasePath ?? config.brave?.profileBasePath ?? defaultRoot;
   if (typeof profileBasePath !== 'string' || !profileBasePath.trim()) {
     throw new Error('Browser profile base path must be a non-empty string');
   }
-  return { type: requestedType, executablePath, profileBasePath, strictExecutablePath };
+  return profileBasePath;
 }

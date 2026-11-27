@@ -1,3 +1,7 @@
+import { LogLevel } from '../../../common/services/logger.service';
+import { lifecycleEvent } from '../../../common/services/logging/log-lifecycle';
+import { observeJobAttempt, observeWebhookExchange } from '../../../common/services/logging/log-observability';
+import { runWithJobLogContext } from '../../../common/services/logging/log-context';
 import { Processor, WorkerHost, OnWorkerEvent } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -62,7 +66,18 @@ export class WebhookProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<WebhookJobData>): Promise<WebhookJobResult> {
+  process(job: Job<WebhookJobData>): Promise<WebhookJobResult> {
+    return runWithJobLogContext(QUEUE_NAMES.WEBHOOK, job.id, job.data.payload.sessionId, job.data.logContext,
+      () => observeJobAttempt(this.logger, QUEUE_NAMES.WEBHOOK, job, () => this.processScoped(job)));
+  }
+
+  @OnWorkerEvent('stalled')
+  onWorkerStalled(jobId: string): void {
+    runWithJobLogContext(QUEUE_NAMES.WEBHOOK, jobId, undefined, undefined, () =>
+      lifecycleEvent(this.logger, LogLevel.WARN, 'job.stalled', 'processJob', 'Worker reported a stalled job', { queue: QUEUE_NAMES.WEBHOOK, reasonCode: 'JOB_STALLED' }));
+  }
+
+  private async processScoped(job: Job<WebhookJobData>): Promise<WebhookJobResult> {
     const { webhookId, url, event, payload, headers, maxRetries } = job.data;
     const startTime = Date.now();
     const sessionId = payload.sessionId;
@@ -84,8 +99,10 @@ export class WebhookProcessor extends WorkerHost {
 
     const ctx: WebhookDeliveryContext = { job, webhookId, url, event, payload, maxRetries, sessionId, startTime };
 
+    let receiverAccepted=false;
     try {
       const { status, responseTime } = await this.postToReceiver(ctx, requestHeaders);
+      receiverAccepted=true;
       await this.recordSuccessfulDelivery(ctx, status, responseTime);
       return {
         statusCode: status,
@@ -93,7 +110,7 @@ export class WebhookProcessor extends WorkerHost {
         responseTime,
       };
     } catch (error) {
-      await this.recordDeliveryFailure(ctx, error);
+      await this.recordDeliveryFailure(ctx, error, receiverAccepted);
       // Re-throw to trigger BullMQ retry
       throw error;
     }
@@ -108,13 +125,13 @@ export class WebhookProcessor extends WorkerHost {
     requestHeaders: Record<string, string>,
   ): Promise<{ status: number; responseTime: number }> {
     const { url, payload, startTime } = ctx;
-    const { status } = await postWebhookPayload(
+    const { status } = await observeWebhookExchange(this.logger, { webhookId: ctx.webhookId, deliveryId: payload.deliveryId, sessionId: ctx.sessionId, attempt: ctx.job.attemptsMade + 1, deliveryMode: 'queued' }, () => postWebhookPayload(
       url,
       JSON.stringify(payload),
       requestHeaders,
       // Honor WEBHOOK_TIMEOUT on the primary (queued) path too — not just the deprecated direct one.
       this.configService.get<number>('webhook.timeout', 10000),
-    );
+    ));
 
     const responseTime = Date.now() - startTime;
     return { status, responseTime };
@@ -177,7 +194,7 @@ export class WebhookProcessor extends WorkerHost {
    * Failure-path bookkeeping: log the delivery failure and, on the final attempt, fire the
    * webhook:error hook, persist the durable dead-letter row, and bump the failures metric.
    */
-  private async recordDeliveryFailure(ctx: WebhookDeliveryContext, error: unknown): Promise<void> {
+  private async recordDeliveryFailure(ctx: WebhookDeliveryContext, error: unknown, receiverAccepted=false): Promise<void> {
     const { job, webhookId, url, event, payload, maxRetries, sessionId, startTime } = ctx;
     const responseTime = Date.now() - startTime;
     const errorMessage = error instanceof Error ? error.message : String(error);
@@ -198,6 +215,7 @@ export class WebhookProcessor extends WorkerHost {
     // On final failure (all retries exhausted): fire the error hook AND persist a durable record so
     // the lost event is visible after the BullMQ failed-set / logs roll off.
     if (isFinalAttempt) {
+      if(!receiverAccepted) lifecycleEvent(this.logger, LogLevel.ERROR, 'webhook.delivery.exhausted', 'deliverWebhook', 'Configured delivery attempt budget exhausted', { webhookId, deliveryId: payload.deliveryId, sessionId, status: 'failed', reasonCode: 'DELIVERY_ATTEMPTS_EXHAUSTED' });
       // The hook payload and the durable row are surfaced to operators/plugins — redact SSRF detail
       // (resolved internal IP) from the client-facing message. The full `errorMessage` is already
       // logged server-side above; statusCodeFromError never matches an SSRF block (matches ^HTTP \d{3}).
@@ -243,10 +261,14 @@ export class WebhookProcessor extends WorkerHost {
    */
   @OnWorkerEvent('failed')
   async onWorkerFailed(job: Job<WebhookJobData> | undefined, error: Error): Promise<void> {
-    if (!job || error.message !== STALL_EXHAUSTION_MESSAGE) {
-      return;
-    }
+    if (!job || error.message !== STALL_EXHAUSTION_MESSAGE) return;
+    return runWithJobLogContext(QUEUE_NAMES.WEBHOOK, job.id, job.data.payload.sessionId, job.data.logContext,
+      () => this.recordStallFailure(job, error));
+  }
 
+  private async recordStallFailure(job: Job<WebhookJobData>, error: Error): Promise<void> {
+
+    lifecycleEvent(this.logger, LogLevel.ERROR, 'job.stall.exhausted', 'processJob', 'Worker reported stall exhaustion', { queue: QUEUE_NAMES.WEBHOOK, reasonCode: 'STALL_EXHAUSTED', attempt: job.attemptsMade });
     const { webhookId, url, event, payload } = job.data;
     const sessionId = payload.sessionId;
 

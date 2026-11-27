@@ -1,6 +1,16 @@
-import { BadGatewayException, BadRequestException, HttpStatus, NotFoundException } from '@nestjs/common';
+import type { DurableSessionDeletion } from './durable-session-deletion';
+import { isDeletionReservation } from './session-deletion-reservation';
+import type { ProxyRestartAdmission } from '../proxy/proxy-restart-admission';
+import type { SessionStartOrigin } from './session-start-origin';
+import { RouteAttemptRetiredError } from '../proxy/proxy-resolver.service';
+import { BadGatewayException, BadRequestException, HttpStatus, NotFoundException, ConflictException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Repository, DataSource, In } from 'typeorm';
+import { Repository, DataSource, In, IsNull, type EntityManager } from 'typeorm';
+import { resolveFeatureFlags } from '../../config/feature-flags';
+import { withProxyMutationTransaction } from '../proxy/proxy-allocation-lock';
+import { ProxyReconfigurationJob } from '../proxy/entities/proxy-reconfiguration-job.entity';
+import { hasUnfinishedProxyDeletion } from '../proxy/proxy-operation.service';
+import { SessionRuntimeAttempt } from '../proxy/entities/session-runtime-attempt.entity';
 import { Session, SessionStatus } from './entities/session.entity';
 import { SessionTombstone } from './entities/session-tombstone.entity';
 import { MessageBatch, BatchStatus } from '../message/entities/message-batch.entity';
@@ -8,6 +18,7 @@ import { Webhook } from '../webhook/entities/webhook.entity';
 import { Template } from '../template/entities/template.entity';
 import { BaileysStoredMessage } from '../../engine';
 import { EngineFactory } from '../../engine/engine.factory';
+import type { IWhatsAppEngine } from '../../engine/interfaces/whatsapp-engine.interface';
 import { EngineRegistry } from '../../engine/engine-registry.service';
 import { SessionErrorStore } from './session-error-store.service';
 import { SessionRestrictionStore } from './session-restriction-store.service';
@@ -55,7 +66,7 @@ export interface SessionEngineControlsHost {
   fences: SessionLifecycleFences;
   broadcaster: SessionStatusBroadcaster;
   cancelReconnect(id: string): void;
-  initializeEngine(id: string, session: Session): Promise<void>;
+  initializeEngine(id: string, session: Session, restart?: ProxyRestartAdmission): Promise<void>;
   isSessionRetired(id: string): Promise<boolean>;
   purgeAuthDirsIfDeleted(id: string, name: string): Promise<void>;
   updateStatus(id: string, status: SessionStatus): Promise<void>;
@@ -65,6 +76,9 @@ export interface SessionEngineControlsHost {
   reconnectStates: Map<string, ReconnectState>;
   stuckAuthRecoveryUsed: Set<string>;
   initializingSessions: Set<string>;
+  isTrackedEngine?(engine: IWhatsAppEngine): boolean;
+  retireTracked?(id: string, engine: IWhatsAppEngine): Promise<boolean>;
+  hasRuntimeLedger?(): boolean;
 }
 
 /**
@@ -124,7 +138,8 @@ export class SessionEngineControls {
     return this.sessionRestrictions.attachTo(this.sessionErrors.attachTo(session));
   }
 
-  async start(id: string): Promise<Session> {
+  async start(id: string, origin: SessionStartOrigin = 'INTERNAL', restart?: ProxyRestartAdmission): Promise<Session> {
+    if (restart && origin !== 'RECONCILE') throw new RouteAttemptRetiredError();
     this.logger.event(LogLevel.INFO, 'session.command.start_requested', 'start', 'Session start requested', { sessionId: id });
     // Reserve the slot SYNCHRONOUSLY at entry — before even the requireSession await. Two
     // near-simultaneous start() calls must not both pass the check and orphan an engine (the has()
@@ -140,6 +155,10 @@ export class SessionEngineControls {
 
     try {
       const session = await this.requireSession(id);
+      // STOP is never cleared by a local start mark. Phase 9 supplies verified retirement and
+      // an authorized STOP -> RUN transition. Until then even explicit starts fail closed.
+      if (session.lifecycleIntent === 'STOP') throw new ConflictException({ code: 'PROXY_STOP_INTENT', origin });
+      if (origin === 'RECONCILE' && !restart) throw new RouteAttemptRetiredError();
 
       if (this.engines.has(id)) {
         throw new BadRequestException('Session is already started');
@@ -203,7 +222,8 @@ export class SessionEngineControls {
       this.stuckAuthRecoveryUsed.delete(id);
 
       try {
-        await this.host.initializeEngine(id, session);
+        if (restart) await this.host.initializeEngine(id, session, restart);
+        else await this.host.initializeEngine(id, session);
       } catch (err) {
         // engine.initialize() failed AFTER the engine was registered (initializeEngine sets it before
         // initializing). Evict + tear it down so the session doesn't wedge at "already started" with a
@@ -216,16 +236,21 @@ export class SessionEngineControls {
         // teardownEngineSafely's race, after which the orphaned Chromium process is never actually
         // killed. forceDestroy() SIGKILLs the OS process directly, the same recovery force-kill uses
         // for a wedged engine, which is exactly the state this catch block is handling.
-        const orphan = this.engines.get(id);
+        const orphan = this.engines.getRetained(id);
         if (orphan) {
-          this.engines.delete(id);
           this.sessionErrors.set(id, err instanceof Error ? err.message : String(err));
-          await this.fences.teardownEngineSafely(id, orphan, e => e.forceDestroy(), 'force-destroy');
+          if (this.host.isTrackedEngine?.(orphan)) {
+            // Failed or still-running initialization must retain its exact handle and obligation.
+            await this.host.retireTracked!(id,orphan).catch(() => undefined);
+          } else {
+            this.engines.delete(id);
+            await this.fences.teardownEngineSafely(id, orphan, e => e.forceDestroy(), 'force-destroy');
+          }
           // Fenced on ownership like the engine callbacks: initializeEngine can await a slow
           // Chromium launch for minutes, and this node's lease can lapse and be taken over inside
           // that window. FAILED is excluded from the boot reset AND from the takeover sweep, so
           // writing it onto a row a peer now owns strands the session on every node.
-          if (this.host.ownsSession(id)) {
+          if (!(err instanceof RouteAttemptRetiredError) && this.host.ownsSession(id)) {
             await this.host.updateStatus(id, SessionStatus.FAILED).catch(() => undefined);
           }
         }
@@ -242,10 +267,12 @@ export class SessionEngineControls {
       // delete() clears its teardown mark before this slow init resolves, so re-check the session row
       // exists, not just the mark; the requireSession below then surfaces a deleted session as NotFound.
       if (await this.host.isSessionRetired(id)) {
-        const resurrected = this.engines.get(id);
+        const resurrected = this.engines.getRetained(id);
         if (resurrected) {
-          await this.fences.teardownEngineSafely(id, resurrected, e => e.destroy(), 'destroy');
-          this.engines.deleteIfLive(id, resurrected);
+          if (!(this.host.isTrackedEngine?.(resurrected) && await this.host.retireTracked!(id,resurrected))) {
+            await this.fences.teardownEngineSafely(id, resurrected, e => e.destroy(), 'destroy');
+            this.engines.deleteIfLive(id, resurrected);
+          }
         }
         // A delete() that raced this start purged the on-disk auth dirs BEFORE this init re-created
         // them — purge again so the window leaves no credential residue behind (no-op for a stop()).
@@ -269,7 +296,7 @@ export class SessionEngineControls {
     // Disconnect the engine — time-bounded + isolated so a stuck socket can't wedge the stop; the
     // Map is reconciled regardless. (The stop mark is intentionally left set, matching the prior
     // behaviour: a later start() clears it; it guards against a late reconnect resurrecting the id.)
-    const engine = this.engines.get(id);
+    const engine = this.engines.getRetained(id);
     if (engine) {
       // Await THIS engine's in-flight INITIALIZING write before teardown / the final DISCONNECTED
       // write so a delayed pre-initialize status update can never settle after the retirement and
@@ -354,7 +381,7 @@ export class SessionEngineControls {
   async logout(id: string): Promise<Session> {
     this.logger.event(LogLevel.INFO, 'session.command.logout_requested', 'logout', 'Session logout requested', { sessionId: id });
     const session = await this.requireSession(id);
-    const engine = this.engines.get(id);
+    const engine = this.engines.getRetained(id);
 
     if (!engine) {
       throw new BadRequestException('Session is not started. Call POST /sessions/:sessionId/start first.');
@@ -419,7 +446,7 @@ export class SessionEngineControls {
   async forceKill(id: string): Promise<Session> {
     this.logger.event(LogLevel.WARN, 'session.command.force_kill_requested', 'forceKill', 'Session forced teardown requested', { sessionId: id });
     const session = await this.requireSession(id);
-    const engine = this.engines.get(id);
+    const engine = this.engines.getRetained(id);
 
     // No live engine means there is nothing to SIGKILL. Resolving would let the controller write a
     // SESSION_FORCE_KILLED audit row for a kill that never happened — mirror logout()'s not-started
@@ -460,9 +487,15 @@ export class SessionEngineControls {
     return this.requireSession(id);
   }
 
-  async delete(id: string): Promise<void> {
+  async delete(id: string, durable?: DurableSessionDeletion): Promise<void> {
     this.logger.event(LogLevel.INFO, 'session.command.delete_requested', 'delete', 'Session deletion requested', { sessionId: id });
-    const session = await this.requireSession(id);
+    let session = await this.requireSession(id);
+    if (!durable && isDeletionReservation(session.nodeId)) throw new ConflictException({code:'SESSION_DELETION_FENCED'});
+    if (!durable && session.assignedProxyId != null) {
+      // Managed rows cannot be safely retired by the old permanent-delete flow.
+      // Phase 9/10 must replace this transitional fence with verified retirement.
+      throw new ConflictException({ code: 'PROXY_RETIREMENT_NOT_READY' });
+    }
 
     // FENCE #1 — fail-fast on an ALREADY-PENDING credential teardown for this session NAME, BEFORE
     // any lifecycle mutation. A logout teardown that lost its deadline race is still running and ends
@@ -488,7 +521,8 @@ export class SessionEngineControls {
       // the Map is reconciled and the DB removal proceeds regardless of the outcome. Use forceDestroy()
       // (SIGKILL) rather than a graceful destroy(): the session is being removed permanently, so there is
       // no session state worth saving, and a wedged Chromium must be reaped, not left to time out.
-      const engine = this.engines.get(id);
+      const engine = this.engines.getRetained(id);
+      if (durable && (engine || this.initializingSessions.has(id))) throw new ConflictException({code:'LIFECYCLE_BUSY'});
       if (engine) {
         // Await THIS engine's in-flight INITIALIZING write before teardown and the parent-row
         // deletion below, so a delayed pre-initialize status update can never settle after the row
@@ -523,6 +557,32 @@ export class SessionEngineControls {
       // Drain ALL queued status writes before removing the row. A detached QR/READY/FAILED write
       // must not race the transaction or re-emit a deleted session's status afterwards.
       await this.broadcaster.awaitIdle(id);
+
+      const flags = resolveFeatureFlags(this.configService);
+      const source = this.host.dataSource();
+      const requireLedger = this.host.hasRuntimeLedger?.() === true;
+      const locked = !!durable || requireLedger || flags.proxyRegistry || flags.proxyAllocation || flags.proxyMutations;
+      // The committed reservation spans filesystem I/O without holding a SQL transaction.
+      // A crash leaves the name and binding reserved indefinitely, not eligible for Start.
+      if (durable) session = await durable.reserve(id,session.name);
+      const assertRemovalCurrent = async (manager: EntityManager) => {
+        if (durable) return durable.assertCurrent(manager,session);
+        const current = await manager.getRepository(Session).findOneBy({id});
+        if (!current || current.assignedProxyId != null || current.name !== session.name ||
+            current.lifecycleGeneration !== session.lifecycleGeneration || current.proxyConfigVersion !== session.proxyConfigVersion)
+          throw new ConflictException({code:'LIFECYCLE_BUSY'});
+        const pending = await manager.getRepository(ProxyReconfigurationJob).existsBy([
+          {sessionId:id,retirementRequired:true,retirementVerifiedAt:IsNull()},
+          {sessionId:id,action:'STOP_ONLY',retirementVerifiedAt:IsNull()},
+        ]);
+        if (pending || await hasUnfinishedProxyDeletion(manager,id)) throw new ConflictException({code:'PROXY_RETIREMENT_PENDING'});
+        if (requireLedger && await manager.getRepository(SessionRuntimeAttempt).existsBy({sessionId:id,retiredAt:IsNull()}))
+          throw new ConflictException({code:'RUNTIME_ATTEMPT_UNVERIFIED'});
+      };
+      // Do not first discover a conflicting binding or obligation after destructive purge.
+      if (locked) await withProxyMutationTransaction(source,assertRemovalCurrent);
+      if (durable && (this.engines.getRetained(id) || this.initializingSessions.has(id)))
+        throw new ConflictException({code:'LIFECYCLE_BUSY'});
 
       // DB removal is NOT best-effort: a genuine failure must surface (500) rather than be swallowed.
       // Filesystem purge already completed; a DB failure leaves the row reserved but may require
@@ -572,7 +632,7 @@ export class SessionEngineControls {
         },
       );
 
-      await this.host.dataSource().transaction(async manager => {
+      const removeSessionRows = async (manager: EntityManager) => {
         /*
          * Snapshot the durable identity BEFORE removing the live Session row. `save` intentionally
          * behaves as an upsert on the sessionId primary key: if an old tombstone exists after a
@@ -627,7 +687,16 @@ export class SessionEngineControls {
         await manager.delete(Template, { sessionId: id });
         await manager.delete(BaileysStoredMessage, { sessionId: id });
         await manager.remove(session);
-      });
+      };
+      if (locked) {
+        await withProxyMutationTransaction(source, async manager => {
+          const current = await assertRemovalCurrent(manager);
+          if (current) session = current;
+          await removeSessionRows(manager);
+        });
+      } else {
+        await source.transaction(removeSessionRows);
+      }
       parentDeleted = true;
       this.logger.log(`Session deleted: ${session.name}`, {
         sessionId: id,
@@ -681,6 +750,11 @@ export class SessionEngineControls {
 
     await Promise.allSettled(
       [...this.engines].map(async ([sessionId, engine]) => {
+        if (this.host.isTrackedEngine?.(engine)) {
+          this.stoppingSessions.add(sessionId);
+          await this.host.retireTracked!(sessionId,engine);
+          return;
+        }
         let completed = await this.fences.destroyEngineSafely(sessionId, engine);
         if (!completed) {
           // A CDP destroy may settle but leave its OS process alive, or the profile
@@ -700,7 +774,10 @@ export class SessionEngineControls {
         }
       }),
     );
-    this.engines.clear();
+    // Never evict unresolved tracked handles, including on shutdown failure.
+    for (const [id,engine] of this.engines) {
+      if (!this.host.isTrackedEngine?.(engine)) this.engines.deleteIfLive(id,engine);
+    }
   }
 
   /**
@@ -735,11 +812,16 @@ export class SessionEngineControls {
         this.stoppingSessions.add(id);
         this.host.cancelReconnect(id);
 
-        const engine = this.engines.get(id);
+        const engine = this.engines.getRetained(id);
         if (!engine) {
           // Either never started, or still inside initializeEngine (no Map entry yet). The stop mark
           // above is what aborts the initializing case via start()'s existing guard.
           notRunning.push(id);
+          return;
+        }
+        if (this.host.isTrackedEngine?.(engine)) {
+          try { await this.host.retireTracked!(id,engine); stopped.push(id); }
+          catch { failed.push(id); }
           return;
         }
         try {

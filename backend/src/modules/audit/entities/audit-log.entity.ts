@@ -256,6 +256,10 @@ export enum AuditAction {
    * - full DB export/import
    * - storage export/import
    */
+  LOG_DIAGNOSTIC_REQUESTED = 'log_diagnostic_requested',
+
+  LOG_SUPPORT_EXPORT_REQUESTED = 'log_support_export_requested',
+
   INFRA_CONFIG_SAVED = 'infra_config_saved',
 
   INFRA_RESTART_REQUESTED = 'infra_restart_requested',
@@ -267,6 +271,34 @@ export enum AuditAction {
   INFRA_STORAGE_EXPORTED = 'infra_storage_exported',
 
   INFRA_STORAGE_IMPORTED = 'infra_storage_imported',
+
+  PROXY_CREATED = 'proxy_created',
+  PROXY_UPDATED = 'proxy_updated',
+  PROXY_TESTED = 'proxy_tested',
+  PROXY_DEPLOYED = 'proxy_deployed',
+  PROXY_OPERATION_ACCEPTED = 'proxy_operation_accepted',
+  PROXY_OPERATION_COMPLETED = 'proxy_operation_completed',
+  PROXY_OPERATION_FAILED = 'proxy_operation_failed',
+  PROXY_OPERATION_RETRIED = 'proxy_operation_retried',
+
+  BROWSER_PLUGIN_INSTALL_REQUESTED = 'browser_plugin_install_requested',
+
+  BROWSER_PLUGIN_INSTALL_CANCELLED = 'browser_plugin_install_cancelled',
+
+  BROWSER_PLUGIN_INSTALL_COMPLETED = 'browser_plugin_install_completed',
+
+  BROWSER_PLUGIN_INSTALL_FAILED = 'browser_plugin_install_failed',
+
+  BROWSER_PLUGIN_DEPENDENCY_PREPARED = 'browser_plugin_dependency_prepared',
+
+  BROWSER_PLUGIN_PUBLISHER_ENROLLED = 'browser_plugin_publisher_enrolled',
+  BROWSER_PLUGIN_SETTINGS_UPDATED = 'browser_plugin_settings_updated',
+  BROWSER_PLUGIN_PUBLISHER_KEY_UPDATED = 'browser_plugin_publisher_key_updated',
+  BROWSER_PLUGIN_DISABLED = 'browser_plugin_disabled',
+  BROWSER_PLUGIN_ENABLED = 'browser_plugin_enabled',
+  BROWSER_PLUGIN_REMOVAL_REQUESTED = 'browser_plugin_removal_requested',
+  BROWSER_PLUGIN_STAGING_CLEANED = 'browser_plugin_staging_cleaned',
+  BROWSER_PLUGIN_PUBLISHER_REVOKED = 'browser_plugin_publisher_revoked',
 }
 
 export enum AuditSeverity {

@@ -1,19 +1,19 @@
 import { EventEmitter } from 'events';
 import type { Client } from 'whatsapp-web.js';
 import { EngineStatus } from '../interfaces/whatsapp-engine.interface';
-import type { BraveProfileLeaseRelease } from '../brave/brave-profile.manager';
-import { BraveTeardownTimeoutError, boundedBrowserOperation } from '../brave/brave-browser-teardown';
+import type { BrowserProfileLeaseRelease } from '../browser/browser-profile.manager';
+import { BrowserTeardownTimeoutError, boundedBrowserOperation } from '../browser/browser-teardown';
 import { WwebjsLifecycle, type WwebjsLifecycleHost } from './wwebjs-lifecycle';
-import type { BraveProfileManager } from '../brave/brave-profile.manager';
+import type { BrowserProfileManager } from '../browser/browser-profile.manager';
+import { randomUUID } from 'node:crypto';
 
 function createFixture(options: { destroy?: () => Promise<void>; pid?: number | null; release?: () => Promise<void> } = {}) {
   const ordered: string[] = [];
   const terminateOwnedBrowserTree = jest.fn(async () => { ordered.push('terminate'); });
   const manager = {
     terminateOwnedBrowserTree,
-    killOrphanedBraveProcesses: jest.fn(async () => undefined),
     assertNoConflictingBrowserProcesses: jest.fn(async () => undefined),
-  } as unknown as BraveProfileManager;
+  } as unknown as BrowserProfileManager;
   const release = jest.fn(async () => { ordered.push('release'); await options.release?.(); });
   const host = {
     logger: { event: jest.fn(), warn: jest.fn(), log: jest.fn() },
@@ -30,12 +30,40 @@ function createFixture(options: { destroy?: () => Promise<void>; pid?: number | 
     pupBrowser: { process: () => options.pid === null ? null : { pid: options.pid ?? 1234 } },
   }) as unknown as Client;
   lifecycle.client = client;
-  const owner = Object.assign(release, { ownerToken: 'owner-a' }) as BraveProfileLeaseRelease;
-  (lifecycle as unknown as { profileLeaseRelease: BraveProfileLeaseRelease }).profileLeaseRelease = owner;
+  const owner = Object.assign(release, { ownerToken: 'owner-a' }) as BrowserProfileLeaseRelease;
+  (lifecycle as unknown as { profileLeaseRelease: BrowserProfileLeaseRelease }).profileLeaseRelease = owner;
+  lifecycle['clientLogScopes'].set(client, { browserInstanceId: randomUUID() });
   return { lifecycle, manager, host, client, destroy, release, ordered, terminateOwnedBrowserTree };
 }
 
 describe('Phase 3: Brave teardown and profile ownership', () => {
+  it('uses the exact direct-browser identity and verified profile release for proxy STOP', async () => {
+    let live = true;
+    const { lifecycle, client, destroy, release } = createFixture({
+      release: async () => { if (live) throw new Error('browser still live'); },
+    });
+    const retirement = lifecycle.captureBrowserProxyRetirement()!;
+    expect(retirement.attemptId).toMatch(/^chromium-direct:/);
+    await expect(retirement.retire()).rejects.toThrow('BROWSER_TEARDOWN_INCOMPLETE');
+    expect(lifecycle.client).toBe(client);
+    expect(lifecycle.captureBrowserProxyRetirement()?.attemptId).toBe(retirement.attemptId);
+
+    live = false;
+    await retirement.retire();
+    await lifecycle.captureBrowserProxyRetirement()!.retire();
+    expect(lifecycle.client).toBeNull();
+    expect(destroy).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses proxy STOP when the direct profile lease is unavailable', async () => {
+    const { lifecycle, destroy } = createFixture();
+    const retirement = lifecycle.captureBrowserProxyRetirement()!;
+    lifecycle['profileLeaseRelease'] = undefined;
+    expect(lifecycle.captureBrowserProxyRetirement()).toBeUndefined();
+    await expect(retirement.retire()).rejects.toThrow('BROWSER_PROXY_STOP_UNVERIFIED');
+    expect(destroy).not.toHaveBeenCalled();
+  });
   it('Phase 5: emits structured teardown duration and success outcome', async () => {
     const { lifecycle, host } = createFixture();
     await lifecycle.disconnect();
@@ -135,7 +163,7 @@ describe('Phase 3: Brave teardown and profile ownership', () => {
     jest.useFakeTimers();
     try {
       const pending = boundedBrowserOperation(() => new Promise<void>(() => undefined), 50, 'hanging CDP');
-      const result = expect(pending).rejects.toBeInstanceOf(BraveTeardownTimeoutError);
+      const result = expect(pending).rejects.toBeInstanceOf(BrowserTeardownTimeoutError);
       await jest.advanceTimersByTimeAsync(50);
       await result;
     } finally {

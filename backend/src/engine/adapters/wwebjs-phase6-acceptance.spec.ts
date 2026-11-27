@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { EventEmitter } from 'node:events';
 import type { Client } from 'whatsapp-web.js';
-import { BraveProfileManager, type BraveProfileLeaseRelease } from '../brave/brave-profile.manager';
+import { BrowserProfileManager, type BrowserProfileLeaseRelease } from '../browser/browser-profile.manager';
 import { WwebjsLifecycle, type WwebjsLifecycleHost } from './wwebjs-lifecycle';
 
 /**
@@ -12,7 +12,7 @@ import { WwebjsLifecycle, type WwebjsLifecycleHost } from './wwebjs-lifecycle';
  */
 describe('Phase 6 — lifecycle / filesystem lock integration', () => {
   let root: string;
-  let manager: BraveProfileManager;
+  let manager: BrowserProfileManager;
   let browserAlive = false;
   let targetSession = '';
   let terminate: jest.Mock;
@@ -21,7 +21,7 @@ describe('Phase 6 — lifecycle / filesystem lock integration', () => {
 
   function makeLifecycle(
     session: string,
-    release: BraveProfileLeaseRelease,
+    release: BrowserProfileLeaseRelease,
     destroy: () => Promise<void> = async () => undefined,
     pid = 900001,
   ) {
@@ -38,17 +38,17 @@ describe('Phase 6 — lifecycle / filesystem lock integration', () => {
       pupBrowser: { process: () => ({ pid }) },
     }) as unknown as Client;
     lifecycle.client = client;
-    (lifecycle as unknown as { profileLeaseRelease: BraveProfileLeaseRelease }).profileLeaseRelease = release;
+    (lifecycle as unknown as { profileLeaseRelease: BrowserProfileLeaseRelease }).profileLeaseRelease = release;
     return { lifecycle, client, logger };
   }
 
   beforeEach(async () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), 'alhakim-phase6-teardown-'));
-    manager = new BraveProfileManager(root);
+    manager = new BrowserProfileManager(root);
     browserAlive = false;
     targetSession = '';
-    (manager as unknown as { findSessionBravePids: (session: string) => Promise<number[]> })
-      .findSessionBravePids = jest.fn(async (session: string) =>
+    (manager as unknown as { findSessionBrowserPids: (session: string) => Promise<number[]> })
+      .findSessionBrowserPids = jest.fn(async (session: string) =>
         browserAlive && session === targetSession ? [900001] : []);
     terminate = jest.fn(async () => { browserAlive = false; });
     (manager as unknown as { terminateOwnedBrowserTree: typeof terminate })

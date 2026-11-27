@@ -72,6 +72,8 @@ import type {
   SessionConnectionStageEvent,
 } from '../hooks/useWebSocket';
 import { useSessionCreateForm } from '../hooks/useSessionCreateForm';
+import { ProxyBadge } from '../components/ProxyBadge';
+import { legacyProxyInputEnabled } from '../utils/proxyUi';
 import { PageHeader } from '../components/PageHeader';
 import { CustomSelect } from '../components/CustomSelect';
 import { Modal } from '../components/Modal';
@@ -187,6 +189,7 @@ export function Sessions() {
   const [loading, setLoading] =
     useState(true);
   const initialLoadDone = useRef(false);
+  const sessionFetchGeneration = useRef(0);
   const [error, setError] =
     useState<string | null>(null);
   const [searchQuery, setSearchQuery] =
@@ -220,12 +223,14 @@ export function Sessions() {
 
   const fetchSessions = useCallback(
     async (): Promise<Session[]> => {
+      const generation = ++sessionFetchGeneration.current;
       try {
         if (!initialLoadDone.current) {
           setLoading(true);
         }
 
         const data = await sessionApi.list();
+        if (generation !== sessionFetchGeneration.current) return data;
         setSessions(data);
         setError(null);
 
@@ -236,6 +241,7 @@ export function Sessions() {
 
         return data;
       } catch (err) {
+        if (generation !== sessionFetchGeneration.current) return [];
         setError(
           err instanceof Error
             ? err.message
@@ -244,8 +250,10 @@ export function Sessions() {
 
         return [];
       } finally {
-        initialLoadDone.current = true;
-        setLoading(false);
+        if (generation === sessionFetchGeneration.current) {
+          initialLoadDone.current = true;
+          setLoading(false);
+        }
       }
     },
     [queryClient, t],
@@ -340,7 +348,7 @@ export function Sessions() {
     [dismissQrForSession, queryClient],
   );
 
-  useSessionFeed({
+  const { isConnected: sessionFeedConnected } = useSessionFeed({
     sessions,
     sessionsRef,
     onQRCode: applyQrPush,
@@ -468,6 +476,22 @@ export function Sessions() {
     void fetchSessions();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Assignment-only operations may not change WhatsApp status. Refresh the existing
+  // scoped list while visible, on visibility return and on websocket reconnect.
+  useEffect(() => {
+    let active = false;
+    const refresh = async () => {
+      if (document.visibilityState !== 'visible' || active) return;
+      active = true;
+      try { await fetchSessions(); } finally { active = false; }
+    };
+    const timer = window.setInterval(() => { void refresh(); }, 15_000);
+    const visible = () => { void refresh(); };
+    document.addEventListener('visibilitychange', visible);
+    if (sessionFeedConnected) void refresh();
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', visible); };
+  }, [fetchSessions, sessionFeedConnected]);
 
   const handleDelete = async (
     id: string,
@@ -1193,7 +1217,7 @@ export function Sessions() {
       targetPhone.trim(),
     );
   const proxyUrlValid =
-    isValidProxyUrl(proxyUrl);
+    !legacyProxyInputEnabled || isValidProxyUrl(proxyUrl);
   const maxReconnectAttemptsValid =
     maxReconnectAttempts === '' ||
     (Number.isInteger(
@@ -1829,6 +1853,7 @@ export function Sessions() {
                 )}
               </div>
 
+              {legacyProxyInputEnabled ? <>
               <div>
                 <label htmlFor="sess-proxy-url">
                   {t(
@@ -1904,6 +1929,7 @@ export function Sessions() {
                   </option>
                 </select>
               </div>
+              </> : <p>{t('proxies.centralCreation')}</p>}
             </div>
           </Modal>
         )}
@@ -2840,6 +2866,7 @@ export function Sessions() {
                   {session.name}
                 </h3>
                 <div className="session-card-badges">
+                  <ProxyBadge proxy={session.proxy} />
                   <span
                     className={`status-pill ${session.status}`}
                   >

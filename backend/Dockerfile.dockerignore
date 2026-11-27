@@ -72,3 +72,9 @@ charts/
 
 # Backend-only image: React/Vite is built by frontend/Dockerfile, never here.
 frontend/
+
+# Retired local development artifacts (not application build inputs)
+package-lock.backup.json
+openwa-option-a.patch
+Deadcode_Phase_*_Remove_Obsolete_Files.ps1
+DELETED_FILES.txt

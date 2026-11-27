@@ -66,11 +66,25 @@ describe('Phase 7 — validated browser-neutral environment', () => {
     expect(configuration().engine.puppeteer.executablePath).toBe('/legacy/puppeteer');
   });
 
+  it('accepts Chromium without borrowing the legacy Brave or Puppeteer executable', () => {
+    process.env.BROWSER_TYPE = 'chromium';
+    process.env.BRAVE_EXECUTABLE = '/usr/bin/brave';
+    process.env.PUPPETEER_EXECUTABLE_PATH = '/usr/bin/google-chrome';
+    expect(resolved()).toMatchObject({
+      type: 'chromium', executablePath: undefined, strictExecutablePath: false,
+    });
+    process.env.BROWSER_EXECUTABLE_PATH = '/usr/bin/chromium';
+    expect(resolved()).toMatchObject({
+      type: 'chromium', executablePath: '/usr/bin/chromium', strictExecutablePath: true,
+    });
+  });
+
   it('rejects unregistered browsers before a WhatsApp session is created', () => {
-    for (const browser of ['chrome', 'chromium', 'firefox', 'Brave', 'unknown']) {
+    for (const browser of ['chrome', 'firefox', 'Brave', 'unknown']) {
       expect(() => validateEnv({ BROWSER_TYPE: browser })).toThrow(/BROWSER_TYPE/);
     }
     expect(() => validateEnv({ BROWSER_TYPE: 'brave' })).not.toThrow();
+    expect(() => validateEnv({ BROWSER_TYPE: 'chromium' })).not.toThrow();
     expect(() => validateEnv({ BROWSER_TYPE: 123 })).toThrow(/BROWSER_TYPE/);
   });
 

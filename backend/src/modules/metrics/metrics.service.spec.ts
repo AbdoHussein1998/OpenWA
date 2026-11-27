@@ -49,6 +49,29 @@ describe('MetricsService', () => {
   });
 
   describe('render', () => {
+    it('omits unavailable proxy DB gauges without losing process metrics or leaking driver errors', async () => {
+      const config = { get: () => undefined } as unknown as ConfigService;
+      const stats = { getOverview: jest.fn().mockResolvedValue(overview) } as unknown as StatsService;
+      const source = { options: { type: 'better-sqlite3' }, query: jest.fn().mockRejectedValue(new Error('private-driver-error')) };
+      const svc = new MetricsService(config, stats, source as unknown as import('typeorm').DataSource);
+      const text = await svc.render();
+      expect(text).toContain('al_hakim_proxy_stats_available 0');
+      expect(text).not.toContain('al_hakim_proxy_capacity ');
+      expect(text).not.toContain('private-driver-error');
+      expect(text).toContain('al_hakim_up 1');
+      expect(text).toContain('al_hakim_proxy_events_total{event="allocation_failed"}');
+    });
+
+    it('reports real zero capacity and caches the proxy snapshot', async () => {
+      const config = { get: () => undefined } as unknown as ConfigService;
+      const stats = { getOverview: jest.fn().mockResolvedValue(overview) } as unknown as StatsService;
+      const source = { options: { type: 'postgres' }, query: jest.fn().mockResolvedValue([{ deployed:'0', deleting:'0', capacity:'0', assigned:'0', free:'0', overcapacity:'0', pending:'0', running:'0', failed:'0', unverified:'0', openattempts:'0', oldest:'0' }]) };
+      const svc = new MetricsService(config, stats, source as unknown as import('typeorm').DataSource);
+      expect(await svc.render()).toContain('al_hakim_proxy_stats_available 1');
+      expect(await svc.render()).toContain('al_hakim_proxy_capacity 0');
+      expect(source.query).toHaveBeenCalledTimes(1);
+    });
+
     it('emits Prometheus exposition with session + message gauges', async () => {
       const svc = makeService('s3cret');
       const out = await svc.render();

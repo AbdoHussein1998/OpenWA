@@ -1,3 +1,4 @@
+import type { EffectiveNetworkConfig, RouteAdmissionCheck } from '../network/effective-network-config';
 
 
 
@@ -59,10 +60,13 @@ import { registerWwebjsGroupEvents } from './wwebjs-group-events';
 import { WwebjsOnboardingWatcher } from './wwebjs-onboarding';
 import { WwebjsLifecycle } from './wwebjs-lifecycle';
 import { WwebjsReadyReconcile } from './wwebjs-reconcile';
-import { BrowserProfileManager } from '../browser/browser-profile.manager';
-import { BrowserManager } from '../browser/browser.manager';
-import { resolveBrowserSettings } from '../browser/browser-config';
+import type { BrowserProfileManager } from '../browser/browser-profile.manager';
+import type { BrowserProviderRegistry } from '../browser/browser.manager';
+import type { SelectedBrowser } from '../browser/browser-selection.service';
+import { resolveWwebjsBrowserConfig, type ResolvedWhatsAppWebJsConfig } from '../browser/runtime/wwebjs-browser-preparation';
 import type { BrowserInterface } from '../browser/interfaces/browser.interface';
+import type { BrowserRuntimeProvider } from '../browser/contracts';
+import type { BrowserManagedWhatsAppBinding } from '../browser/runtime/browser-managed-whatsapp-binding';
 import type { BrowserType } from '../browser/browser.types';
 import { WwebjsStuckAuth } from './wwebjs-stuck-auth';
 import { WwebjsCalls } from './wwebjs-calls';
@@ -98,7 +102,7 @@ export interface WhatsAppWebJsConfig {
     executablePath?: string;
     profileBasePath?: string;
   };
-  /** Selected browser configuration. Brave remains the only registered driver. */
+  /** Selected browser configuration, resolved through the trusted registry. */
   browser?: {
     type?: BrowserType;
     executablePath?: string;
@@ -106,14 +110,25 @@ export interface WhatsAppWebJsConfig {
     /** Explicit BROWSER_EXECUTABLE_PATH must never fall through to another binary. */
     strictExecutablePath?: boolean;
   };
+  /** Shared authoritative registry in factory/plugin paths. */
+  browserRegistry?: BrowserProviderRegistry;
+  /** Internal pinned registry generation from the shared preparation boundary. */
+  browserSelection?: SelectedBrowser;
   /** Provided by BrowserManager in the factory/plugin paths. */
   browserDriver?: BrowserInterface;
+  /** Optional trusted provider pinned to the engine's registry snapshot. */
+  browserRuntimeProvider?: BrowserRuntimeProvider;
+  /**
+   * I5e internal-only exact-version session binding. Never sourced from an
+   * HTTP body or environment fallback. I5f must provide a verified switch pin.
+   */
+  managedCdp?: BrowserManagedWhatsAppBinding;
   /** Persistent profile management shared by all browser drivers. */
   browserProfileManager?: BrowserProfileManager;
-  /** Deprecated Brave alias accepted from older direct adapter callers. */
-  braveProfileManager?: BrowserProfileManager;
 
-  // Phase 3: Proxy per session
+  network?: EffectiveNetworkConfig;
+  assertRouteCurrent?: RouteAdmissionCheck;
+  // Legacy standalone proxy input
   proxy?: {
     url: string;
     type: 'http' | 'https' | 'socks4' | 'socks5';
@@ -122,14 +137,6 @@ export interface WhatsAppWebJsConfig {
   // learns while resolving sends, letting the message read-path bridge `@c.us`/`@lid` rows (#583 R3).
   lidMappingStore?: LidMappingStore;
 }
-
-type ResolvedWhatsAppWebJsConfig = WhatsAppWebJsConfig & {
-  browserDriver: BrowserInterface;
-  browserProfileManager: BrowserProfileManager;
-  /** Deprecated alias retained for existing callers/tests. */
-  braveProfileManager: BrowserProfileManager;
-};
-
 
 // WhatsApp Web version resolution (the #488 auto-resolve) lives in a dependency-free module so infra
 // status can import it without loading whatsapp-web.js (engine lazy-loading). The lifecycle delegate
@@ -242,31 +249,7 @@ export class WhatsAppWebJsAdapter extends EventEmitter implements IWhatsAppEngin
 
   constructor(config: WhatsAppWebJsConfig) {
     super();
-
-    const selection = resolveBrowserSettings(config, {
-      profileBasePath: process.env.BRAVE_PROFILE_PATH ?? './data/brave-profiles',
-    });
-    const browserDriver = config.browserDriver ?? new BrowserManager().getBrowser(selection.type);
-    if (browserDriver.type !== selection.type) {
-      throw new Error(`Browser driver mismatch: requested ${selection.type}, received ${browserDriver.type}`);
-    }
-    // Stuck-auth uses browserProfileManager. Keep one shared instance under the
-    // legacy name for existing direct callers and test fixtures.
-    const profileManager = config.browserProfileManager ?? config.braveProfileManager ??
-      new BrowserProfileManager(selection.profileBasePath, [browserDriver]);
-    if (config.browserProfileManager && config.braveProfileManager &&
-        config.browserProfileManager !== config.braveProfileManager) {
-      throw new Error('Conflicting browser profile manager instances');
-    }
-
-    this.config = {
-      ...config,
-      browser: { ...config.browser, type: selection.type,
-        executablePath: selection.executablePath, profileBasePath: selection.profileBasePath },
-      browserDriver,
-      browserProfileManager: profileManager,
-      braveProfileManager: profileManager,
-    };
+    this.config = resolveWwebjsBrowserConfig(config);
 
     // API-surface clusters live in ./wwebjs-* delegates; the public methods below forward to them.
     // The host is one object literal shared by every delegate, and closures (not a `this` reference)
@@ -363,6 +346,7 @@ export class WhatsAppWebJsAdapter extends EventEmitter implements IWhatsAppEngin
       },
       this.config.browserProfileManager,
       this.config.browserDriver,
+      this.config.browserRuntimeProvider,
     );
   }
 
@@ -518,6 +502,10 @@ export class WhatsAppWebJsAdapter extends EventEmitter implements IWhatsAppEngin
   async forceDestroy(): Promise<void> {
     this.inboundLimiter.close();
     return this.lifecycle.forceDestroy();
+  }
+
+  captureBrowserProxyRetirement() {
+    return this.lifecycle.captureBrowserProxyRetirement();
   }
 
   getStatus(): EngineStatus {

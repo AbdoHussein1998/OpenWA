@@ -1,3 +1,4 @@
+import { ProxyBadge } from '../components/ProxyBadge';
 
 
 
@@ -190,7 +191,7 @@ export function TeamLeader() {
     useTeamLeaderAgentsQuery();
 
   const sessionsQuery =
-    useSessionsQuery();
+    useSessionsQuery(true);
 
   const createAgentMutation =
     useCreateTeamLeaderAgentMutation();
@@ -1313,6 +1314,7 @@ export function TeamLeader() {
                         </td>
 
                         <td>
+                          {session && <ProxyBadge proxy={session.proxy} />}
                           {session ? (
                             <span
                               className={`team-leader-status-pill team-leader-status-pill--${session.status}`}

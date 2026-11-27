@@ -243,5 +243,10 @@ export const EXPORT_TABLES: AnyExportTable[] = [
  * entity metadata does not report it.
  */
 export const EXPORT_TABLE_EXCLUSIONS: Readonly<Record<string, string>> = {
-  // (empty today: every data-connection entity table is exported)
+  proxies: 'Online backup gated; portable offline v2 backup includes redacted proxy inventory.',
+  proxy_operations: 'Online backup gated; offline v2 archives completed operation history.',
+  session_runtime_attempts: 'Online backup gated; offline v2 archives retired attempts without executable proof.',
+  proxy_reconfiguration_jobs: 'Online backup gated; offline v2 archives completed job history.',
+  proxy_backup_history: 'Offline v2 archive-only history; not live retirement evidence. Online backup remains gated.',
+  // proxy_allocation_lock is migration-owned infrastructure (not entity metadata); never export its singleton row.
 };

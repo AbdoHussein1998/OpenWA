@@ -1,3 +1,4 @@
+import { dependencyObserver, networkFailureCode } from '../../common/services/logging/log-observability';
 import { INestApplicationContext } from '@nestjs/common';
 import { IoAdapter } from '@nestjs/platform-socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
@@ -72,7 +73,10 @@ export class RedisIoAdapter extends IoAdapter {
         ['pub', pubClient],
         ['sub', subClient],
       ] as const) {
-        client.on('error', err => logger.warn(`Redis ${name} client error: ${err.message}`));
+        const report = dependencyObserver(logger, `redis-websocket-${name}`);
+        client.on('error', err => report('error_observed', networkFailureCode(err)));
+        client.on('ready', () => report('up'));
+        client.on('close', () => report('down', 'CONNECTION_CLOSED'));
       }
       this.pubClient = pubClient;
       this.subClient = subClient;

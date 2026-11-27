@@ -43,6 +43,10 @@ import {
 
 export const queryKeys = {
   sessions: ['sessions'] as const,
+  proxyCapabilities: ['admin', 'proxies', 'capabilities'] as const,
+  proxies: ['admin', 'proxies', 'inventory'] as const,
+  proxyAssignments: ['admin', 'proxies', 'assignments'] as const,
+  proxyOperation: (id: string) => ['admin', 'proxy-operations', id] as const,
   sessionStats: ['sessions', 'stats'] as const,
   adminTeamLeaders: ['admin', 'team-leaders'] as const,
   adminTeamLeaderResourceSummary: ['admin', 'team-leaders', 'resource-summary'] as const,
@@ -59,6 +63,18 @@ export const queryKeys = {
   apiKeys: ['apiKeys'] as const,
   logs: (params: { severity?: string; page: number; limit: number }) => ['logs', params] as const,
   infraStatus: ['infra', 'status'] as const,
+  infraBrowsers: ['infra', 'browsers'] as const,
+  browserRegistry: ['infra', 'browsers', 'catalog'] as const,
+  browserActivation: ['infra', 'browsers', 'activation'] as const,
+  browserPlugins: ['infra', 'browser-plugins'] as const,
+  browserPluginsSwitchStatus: ['infra', 'browser-plugins', 'switch-status'] as const,
+  browserPluginsCatalog: ['infra', 'browser-plugins', 'catalog'] as const,
+  browserPluginPublishers: ['infra', 'browser-plugin-publishers'] as const,
+  browserPluginsCapabilities: ['infra', 'browser-plugins', 'capabilities'] as const,
+  browserPluginsJob: (id: string) => ['infra', 'browser-plugins', 'jobs', id] as const,
+  browserPluginsPreflight: (id: string, version: string) => ['infra', 'browser-plugins', 'preflight', id, version] as const,
+  browserPluginsCompatibility: (id: string, version: string) => ['infra', 'browser-plugins', 'compatibility', id, version] as const,
+  browserPluginsActivationPreview: (id: string, version: string) => ['infra', 'browser-plugins', 'activation-preview', id, version] as const,
   plugins: ['plugins'] as const,
   pluginInstances: (pluginId: string) => ['plugins', pluginId, 'instances'] as const,
   engines: ['engines'] as const,
@@ -69,11 +85,12 @@ export const queryKeys = {
 
 // ── Session Queries ───────────────────────────────────────────────────
 
-export function useSessionsQuery() {
+export function useSessionsQuery(refreshAssignments = false) {
   return useQuery({
     queryKey: queryKeys.sessions,
     queryFn: sessionApi.list,
     staleTime: 30_000,
+    refetchInterval: refreshAssignments ? 15_000 : false,
   });
 }
 
@@ -754,6 +771,15 @@ export function useInfraStatusQuery() {
     queryKey: queryKeys.infraStatus,
     queryFn: infraApi.getStatus,
     staleTime: 30_000,
+  });
+}
+
+export function useInfraBrowsersQuery() {
+  return useQuery({
+    queryKey: queryKeys.infraBrowsers,
+    queryFn: infraApi.getBrowsers,
+    staleTime: 30_000,
+    retry: false, // Older backends don't expose Phase 3; keep unrelated Infrastructure settings usable.
   });
 }
 

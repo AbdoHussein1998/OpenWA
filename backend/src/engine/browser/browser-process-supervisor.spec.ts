@@ -1,6 +1,5 @@
 import { EventEmitter } from 'events';
 import { BrowserProcessSupervisor } from './browser-process-supervisor';
-import { BraveProcessSupervisor } from '../brave/brave-process-supervisor';
 
 function child(pid: number, exitCode: number | null = null) {
   return Object.assign(new EventEmitter(), { pid, exitCode, signalCode: null as string | null });
@@ -61,8 +60,8 @@ describe('Phase 3: browser-neutral process supervisor', () => {
     expect(onExit).not.toHaveBeenCalled();
   });
 
-  it('preserves legacy Brave process-exit text and public methods', () => {
-    const supervisor = new BraveProcessSupervisor();
+  it('supports a vendor-specific diagnostic label without a separate supervisor', () => {
+    const supervisor = new BrowserProcessSupervisor('Brave browser');
     const onExit = jest.fn();
     const p = child(600);
     expect(supervisor).toBeInstanceOf(BrowserProcessSupervisor);

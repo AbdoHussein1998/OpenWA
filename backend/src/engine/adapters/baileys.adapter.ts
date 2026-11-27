@@ -11,6 +11,7 @@ import { BaileysGroups } from './baileys-groups';
 import { BaileysHistory, toUnixSeconds } from './baileys-history';
 import { type BaileysEngineHost } from './baileys-host';
 import { BaileysLifecycle } from './baileys-lifecycle';
+import { allowsStandaloneBaileysMediaDownload } from '../network/effective-network-config';
 import { BaileysMessaging } from './baileys-messaging';
 import { BaileysStatus } from './baileys-status';
 import {
@@ -129,6 +130,7 @@ export class BaileysAdapter implements IWhatsAppEngine {
       },
       getSocket: () => this.sock!,
       getSocketOrNull: () => this.sock,
+      allowsStandaloneMediaDownload: () => allowsStandaloneBaileysMediaDownload(this.config),
       logger: this.logger,
       toNeutralJid: jid => this.sessionStore.toNeutralJid(jid),
       normalizedSelfJid: () => this.normalizedSelfJid(),
@@ -224,6 +226,10 @@ export class BaileysAdapter implements IWhatsAppEngine {
 
   destroy(): Promise<void> {
     return this.lifecycle.destroy();
+  }
+
+  retireTransport(): Promise<void> {
+    return this.lifecycle.retireTransport();
   }
 
   // Baileys has no separate Chromium process to SIGKILL (destroy() already ends the socket

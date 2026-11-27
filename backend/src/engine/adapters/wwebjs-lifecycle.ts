@@ -1,3 +1,8 @@
+import { resolveEngineNetwork } from '../network/effective-network-config';
+import { DEFAULT_BROWSER_ID } from '../browser/browser-defaults';
+import { lifecycleEvent, reportedProxyFailure } from '../../common/services/logging/log-lifecycle';
+import { randomUUID } from 'node:crypto';
+import { bindOperationalCallback, runWithLogOperation, runWithLogRoot, getOperationalLogContext } from '../../common/services/logging/log-context';
 import { LogLevel } from '../../common/services/logger.service';
 
 
@@ -21,12 +26,10 @@ import {
 } from '../interfaces/whatsapp-engine.interface';
 import { EngineNotReadyError } from '../../common/errors/engine-not-ready.error';
 import { type createLogger } from '../../common/services/logger.service';
-import { MAX_TIMER_MS } from '../../config/configuration';
-import { resolveWebVersionPin } from '../wa-web-version';
+import { resolveSessionWebVersionPin, type WebVersionPin } from '../wa-web-version';
 import { resolveAuthTimeoutMs, resolveEngineInitTimeoutMs } from '../engine-init-timeout';
-import { isSupportedProxyUrl, buildProxyLaunchConfig } from './wwebjs-proxy';
-import { BACKPORT_MISSING_MESSAGE, isBackportMissing } from './wwebjs-backport-check';
-import { inspectWwebjsRuntime } from './wwebjs-runtime-compat';
+import { assertChromiumNetwork, NetworkConfigurationError, type EffectiveNetworkConfig } from '../network/effective-network-config';
+import { inspectWwebjsRuntime, MESSAGE_ID_NORMALIZATION_MISSING_MESSAGE } from './wwebjs-runtime-compat';
 import { type WhatsAppWebJsConfig } from './whatsapp-web-js.adapter';
 import { WwebjsBridgeMonitor, type WwebjsBridgeStatus } from './wwebjs-bridge-monitor';
 
@@ -34,9 +37,12 @@ import { BrowserProfileManager, type BrowserProfileLeaseRelease } from '../brows
 import { BrowserProcessSupervisor, type ObservedBrowserProcess } from '../browser/browser-process-supervisor';
 import { boundedBrowserOperation, BROWSER_TEARDOWN_BUDGETS } from '../browser/browser-teardown';
 import { BrowserFailureCode, browserFailureReason, elapsedBrowserMs } from '../browser/browser-lifecycle-diagnostics';
-import { BrowserManager } from '../browser/browser.manager';
+import { getLegacyBrowserManager } from '../browser/browser.manager';
 import type { BrowserInterface } from '../browser/interfaces/browser.interface';
-import { createBrowserLaunchArgs } from '../browser/browser-launch-args';
+import { BrowserRuntimeCoordinator } from '../browser/browser-runtime-coordinator';
+import { ChromiumRuntimeProvider } from '../browser/providers/chromium-direct/chromium-runtime.provider';
+import type { BrowserRuntimeProvider } from '../browser/contracts';
+import type { OwnedManagedWhatsAppSession } from '../browser/runtime/browser-owned-managed-whatsapp-session';
 
 
 /**
@@ -207,14 +213,108 @@ export class WwebjsLifecycle {
   private qrPresentedThisAttempt = false;
   private readonly bridgeMonitor = new WwebjsBridgeMonitor();
   private readonly browserProcessSupervisor: BrowserProcessSupervisor;
+  private readonly browserRuntimeCoordinator: BrowserRuntimeCoordinator;
   /** Holds the profile lock across the complete Client lifetime, including the one init retry. */
   private profileLeaseRelease?: BrowserProfileLeaseRelease;
   /** Coalesce attempts when the process scan outlasts the caller's lease-release deadline. */
   private pendingProfileLeaseRelease?: Promise<void>;
   /** A timed-out CDP destroy may continue in the background. Never start it twice on the same Client. */
+  private readonly clientLogScopes = new WeakMap<Client, NonNullable<ReturnType<typeof getOperationalLogContext>>>();
   private pendingClientDestroy?: { client: Client; promise: Promise<void> };
   /** Stuck-auth deletion owns the lease until profile deletion finishes, not just browser exit. */
   private profileResetActive = false;
+  /**
+   * Exactly one managed browser per lifecycle generation. The opening promise
+   * is retained so disconnect() can fence a native launch still in progress.
+   * No V2 ownership is delegated to the legacy BrowserProfileManager.
+   */
+  private managedSession?: OwnedManagedWhatsAppSession<Client>;
+  private pendingManagedOpen?: Promise<OwnedManagedWhatsAppSession<Client>>;
+  private pendingManagedClose?: Promise<void>;
+  /** Keep exact stop evidence available if the job's durable completion must be retried. */
+  private browserProxyRetirement?: { readonly attemptId: string; retire(): Promise<void> };
+
+  captureBrowserProxyRetirement() {
+    if (this.profileResetActive || this.pendingManagedOpen) return;
+    if (this.browserProxyRetirement) return this.browserProxyRetirement;
+    const client = this.client;
+    if (!client || this.tearingDown) return;
+    const instance = this.clientLogScopes.get(client)?.browserInstanceId;
+    if (!instance) return;
+    const owned = this.managedSession;
+    const lease = this.profileLeaseRelease;
+    if (this.host.config.managedCdp ? owned?.client !== client : !lease) return;
+
+    let verified = false;
+    const retirement = {
+      attemptId: `${owned ? 'managed-cdp' : 'chromium-direct'}:${instance}`,
+      retire: async () => {
+        if (this.profileResetActive || this.pendingManagedOpen ||
+            (this.browserProxyRetirement && this.browserProxyRetirement !== retirement)) {
+          throw new Error('BROWSER_PROXY_STOP_UNVERIFIED');
+        }
+        if (verified && !this.client && !this.managedSession && !this.profileLeaseRelease) return;
+        if (this.client !== client || this.managedSession !== owned || this.profileLeaseRelease !== lease) {
+          throw new Error('BROWSER_PROXY_STOP_UNVERIFIED');
+        }
+        this.browserProxyRetirement = retirement;
+        this.beginClientTeardown();
+        if (owned) await this.closeManagedSession();
+        else await this.teardownBrowser(client, false, 'proxy-retirement');
+        if (this.client || this.managedSession || this.profileLeaseRelease) {
+          throw new Error('BROWSER_PROXY_STOP_UNVERIFIED');
+        }
+        verified = true;
+      },
+    };
+    return retirement;
+  }
+
+  private async closeManagedSession(): Promise<void> {
+    if (this.pendingManagedClose) return this.pendingManagedClose;
+    const pending = (async () => {
+      // Open may have spawned a native process while the session is stopping.
+      // Wait for it to settle, then close via the owned verified-stop guard.
+      const opening = this.pendingManagedOpen;
+      if (opening) await opening;
+      const owned = this.managedSession;
+      if (!owned) return;
+      const scope = this.clientLogScopes.get(owned.client);
+      const started = Date.now();
+      let closeScope: ReturnType<typeof getOperationalLogContext>;
+      const close = () => {
+        closeScope = getOperationalLogContext();
+        lifecycleEvent(this.host.logger, LogLevel.INFO, 'engine.browser.teardown_started', 'closeManagedSession', 'Managed browser teardown started', {
+          browserPid: owned.browserPid, status: 'started', launchStrategy: 'managed-cdp',
+        });
+        return owned.close();
+      };
+      const report = (ok: boolean) => {
+        const emit = () => lifecycleEvent(this.host.logger, ok ? LogLevel.INFO : LogLevel.ERROR,
+          ok ? 'engine.browser.teardown_succeeded' : 'engine.browser.teardown_failed', 'closeManagedSession',
+          ok ? 'Managed browser stop and lease release verified' : 'Managed browser teardown failed or was not verified', {
+            browserPid: owned.browserPid, status: ok ? 'succeeded' : 'failed', elapsedMs: elapsedBrowserMs(started),
+            ...(!ok ? { reasonCode: 'MANAGED_CDP_STOP_UNVERIFIED' } : {}),
+          });
+        if (closeScope) runWithLogRoot(closeScope, emit); else emit();
+      };
+      try {
+        const result = await (scope ? runWithLogOperation({ sessionId: scope.sessionId, engineGenerationId: scope.engineGenerationId,
+          connectionAttemptId: scope.connectionAttemptId, browserInstanceId: scope.browserInstanceId,
+          browserProviderId: scope.browserProviderId }, close) : close());
+        if (!result.verifiedStopped || !result.leaseReleased) throw new Error('MANAGED_CDP_STOP_UNVERIFIED');
+        report(true);
+      } catch (error) {
+        report(false);
+        throw error;
+      }
+      if (this.managedSession === owned) this.managedSession = undefined;
+      this.finishClientTeardown(owned.client);
+    })();
+    this.pendingManagedClose = pending;
+    try { await pending; }
+    finally { if (this.pendingManagedClose === pending) this.pendingManagedClose = undefined; }
+  }
 
   private async releaseProfileLease(): Promise<void> {
     const lease = this.profileLeaseRelease;
@@ -259,13 +359,22 @@ export class WwebjsLifecycle {
 
   /**
    * The adapter/plugin normally supplies the shared profile manager and selected driver.
-   * Keep a default Brave driver for direct legacy WwebjsLifecycle construction.
+   * Keep the centralized default driver for direct legacy WwebjsLifecycle construction.
    */
   constructor(
     private readonly host: WwebjsLifecycleHost,
     private readonly profileManager: BrowserProfileManager,
-    private readonly browser: BrowserInterface = new BrowserManager().getBrowser('brave'),
+    private readonly browser: BrowserInterface = getLegacyBrowserManager().getBrowser(DEFAULT_BROWSER_ID),
+    runtimeProvider?: BrowserRuntimeProvider,
   ) {
+    const registry = runtimeProvider ? undefined : getLegacyBrowserManager().snapshot();
+    const selectedProvider = runtimeProvider ?? (registry?.has(browser.type) && registry.resolve(browser.type) === browser
+      ? registry.resolveProvider(browser.type)
+      : new ChromiumRuntimeProvider(browser, { displayName: String(browser.type), source: 'built-in' }));
+    this.browserRuntimeCoordinator = new BrowserRuntimeCoordinator(selectedProvider);
+    if (runtimeProvider && runtimeProvider.descriptor.reference.providerId !== this.browser.type) {
+      throw new Error('Browser runtime provider does not match selected browser driver');
+    }
     const label = `${this.browser.type.charAt(0).toUpperCase()}${this.browser.type.slice(1)} browser`;
     this.browserProcessSupervisor = new BrowserProcessSupervisor(label);
   }
@@ -295,8 +404,8 @@ export class WwebjsLifecycle {
         action: 'wwebjs_version_not_verified',
       });
     }
-    if (isBackportMissing()) {
-      this.host.logger.error(BACKPORT_MISSING_MESSAGE);
+    if (compatibility.messageIdNormalization === 'missing') {
+      this.host.logger.error(MESSAGE_ID_NORMALIZATION_MISSING_MESSAGE);
     }
 
     try {
@@ -313,35 +422,28 @@ export class WwebjsLifecycle {
             '--disable-gpu',
           ];
 
-      // Add proxy configuration if provided — but only when the URL parses to a supported scheme, so
-      // a malformed/stored proxy value can't break the Chromium launch or smuggle a non-proxy scheme.
-      let proxyAuthentication: { username: string; password: string } | undefined;
-      if (this.host.config.proxy) {
-        if (isSupportedProxyUrl(this.host.config.proxy.url)) {
-          // Chromium ignores credentials in --proxy-server; pass a credential-less server and hand the
-          // username/password to wwjs's proxyAuthentication (page.authenticate) for HTTP/HTTPS proxies (#628).
-          const proxyLaunch = buildProxyLaunchConfig(this.host.config.proxy.url);
-          puppeteerArgs.push(`--proxy-server=${proxyLaunch.serverArg}`);
-          proxyAuthentication = proxyLaunch.proxyAuthentication;
-          if (proxyLaunch.socksAuthUnsupported) {
-            this.host.logger.warn(
-              `Proxy for session ${this.host.config.sessionId} has credentials on a SOCKS proxy, but Chromium ` +
-                `cannot authenticate SOCKS proxies. Use an IP-authorized proxy or an HTTP/HTTPS proxy instead.`,
-            );
-          }
-          this.host.logger.log(`Using proxy: ${proxyLaunch.serverArg}`);
-        } else {
-          this.host.logger.warn(`Ignoring invalid proxy URL for session ${this.host.config.sessionId}`);
-        }
-      }
+      // Normalize once for this initialization generation. The URL scheme is
+      // authoritative for historical rows; malformed routes fail closed.
+      const network = resolveEngineNetwork({ network: this.host.config.network, proxyUrl: this.host.config.proxy?.url,
+        proxyType: this.host.config.proxy?.type });
+      if (this.host.config.proxy && network.mode === 'direct') throw new NetworkConfigurationError('PROXY_CONFIGURATION_INVALID');
+      if (!this.host.config.managedCdp) assertChromiumNetwork(network);
+      const proxyAuthentication = network.mode === 'proxy' ? network.authentication : undefined;
+      if (network.mode === 'proxy') lifecycleEvent(this.host.logger, LogLevel.INFO,
+        'engine.proxy.configuration_prepared', 'initialize', 'Browser proxy intent prepared; connectivity not verified', {
+          sessionId: this.host.config.sessionId, engineType: 'wwebjs', proxyScheme: network.protocol,
+          proxyEnabled: true, authenticationConfigured: !!proxyAuthentication, status: 'succeeded',
+        });
+      else lifecycleEvent(this.host.logger, LogLevel.INFO, 'engine.proxy.not_configured', 'initialize',
+        'No session-specific browser proxy configured', { sessionId: this.host.config.sessionId, engineType: 'wwebjs', proxyEnabled: false });
 
       // Session/lease identity flags are added centrally in runInitAttempt(), never by drivers.
 
-      // Pin the WA-Web version (fixes the 1.34.x "stuck at authenticating" hang on some setups,
-      // #251/#488). DEFAULT: auto-resolve a settled build from the wa-version registry and pin its
-      // remote HTML (no integrity check — resolveWebVersionPin logs a loud warning); only
-      // WWEBJS_WEB_VERSION=off leaves whatsapp-web.js to use the first-party build from WhatsApp.
-      const versionPin = await resolveWebVersionPin();
+      // For direct sessions, pin a settled WA-Web build to address the 1.34.x authentication hang.
+      // Proxy routes must not initiate the backend registry or remote HTML cache fetch, so
+      // keep native browser version selection for those routes until transport is certified.
+      const versionPin = await resolveSessionWebVersionPin(network);
+      if (network.mode === 'proxy') this.host.logger.log('Remote WhatsApp Web version pin disabled for proxy route; using native selection');
       if (this.tearingDown) {
         this.setStatus(EngineStatus.DISCONNECTED);
         return;
@@ -364,7 +466,7 @@ export class WwebjsLifecycle {
       // spent (a retry the race SIGKILLs mid-launch would surface as a bare 504 with no reason), and
       // abandoned when attempt 1's browser cannot be destroyed (see resetForInitRetry).
       try {
-        await this.runInitAttempt(puppeteerArgs, authTimeoutMs, proxyAuthentication, versionPin);
+        await this.runInitAttempt(puppeteerArgs, authTimeoutMs, proxyAuthentication, versionPin, network);
       } catch (attemptError) {
         const attemptReason = attemptError instanceof Error ? attemptError.message : String(attemptError);
         const budgetLeftMs = resolveEngineInitTimeoutMs() - (Date.now() - initStartedAt);
@@ -393,11 +495,14 @@ export class WwebjsLifecycle {
           );
           throw attemptError;
         }
-        await this.runInitAttempt(puppeteerArgs, authTimeoutMs, proxyAuthentication, versionPin);
+        await this.runInitAttempt(puppeteerArgs, authTimeoutMs, proxyAuthentication, versionPin, network);
       }
     } catch (error) {
       this.host.clearAuthReconcile();
       this.host.clearReadyReconcile();
+      // An in-flight managed launch can resolve after disconnect() starts.
+      // Never resurrect a terminal session or rewrite DISCONNECTED as FAILED.
+      if (this.host.config.managedCdp && this.tearingDown && !this.managedSession) return;
       this.setStatus(EngineStatus.FAILED);
       const reason = error instanceof Error ? error.message : String(error);
       // What the dashboard renders as `lastError` is exactly this string and nothing else — the log
@@ -415,9 +520,9 @@ export class WwebjsLifecycle {
         this.host.logger.warn(
           `"${reason}" during initialize. If this followed an al-hakim upgrade that changed the ` +
             `Chromium/Chrome binary (v0.8.12 amd64 switched Debian Chromium → Chrome for Testing), the ` +
-          `session's browser profile may be stale — delete the profile dir ` +
+          `session's browser profile may be incompatible — back it up before investigating ` +
           `"${this.profileManager.getProfilePath(this.host.config.sessionId)}" ` +
-            `and start again to re-scan. If no upgrade happened, Puppeteer also raises this on a page ` +
+            `rather than deleting it. If no upgrade happened, Puppeteer also raises this on a page ` +
             `navigation or renderer crash (check for memory pressure or a WhatsApp Web reload). ` +
             `See docs/12-troubleshooting-faq.md.`,
         );
@@ -447,139 +552,258 @@ export class WwebjsLifecycle {
    * without the pre-launch sweeps it would trip over attempt 1's stale Singleton files. A LIVE
    * attempt-1 browser never reaches attempt 2: resetForInitRetry() abandons the retry instead.
    */
-  private async runInitAttempt(
+  private runInitAttempt(
     puppeteerArgs: string[],
     authTimeoutMs: number | undefined,
     proxyAuthentication: { username: string; password: string } | undefined,
-    versionPin: Awaited<ReturnType<typeof resolveWebVersionPin>>,
+    versionPin: WebVersionPin | undefined,
+    network?: EffectiveNetworkConfig,
   ): Promise<void> {
-    const launchStartedAt = Date.now();
-    this.host.logger.event(LogLevel.INFO, 'engine.browser.launch_started', 'runInitAttempt',
-      'Browser initialization attempt started', {
-        sessionId: this.host.config.sessionId, browserType: this.browser.type, status: 'started',
+    return runWithLogOperation({ sessionId: getOperationalLogContext()?.sessionId ?? this.host.config.sessionId,
+      browserInstanceId: randomUUID(), browserProviderId: this.host.config.managedCdp?.reference.providerId ?? this.browser.type }, () => this.runInitAttemptScoped(puppeteerArgs, authTimeoutMs, proxyAuthentication, versionPin, network));
+  }
+
+  private async runInitAttemptScoped(
+    puppeteerArgs: string[],
+    authTimeoutMs: number | undefined,
+    proxyAuthentication: { username: string; password: string } | undefined,
+    versionPin: WebVersionPin | undefined,
+    network?: EffectiveNetworkConfig,
+  ): Promise<void> {
+    try {
+      if (this.host.config.assertRouteCurrent) await this.host.config.assertRouteCurrent();
+      if (this.host.config.managedCdp) {
+        return await this.runManagedInitAttempt(authTimeoutMs, proxyAuthentication, versionPin, network);
+      }
+      const launchStartedAt = Date.now();
+      this.host.logger.event(LogLevel.INFO, 'engine.browser.launch_started', 'runInitAttempt',
+        'Browser initialization attempt started', {
+          sessionId: this.host.config.sessionId, browserType: this.browser.type, status: 'started',
+          headless: this.host.config.puppeteer?.headless ?? true,
+        });
+      lifecycleEvent(this.host.logger, LogLevel.INFO, 'engine.browser.provider_selected', 'runInitAttempt',
+        'Direct browser provider selected', { sessionId: this.host.config.sessionId, browserProviderId: this.browser.type, launchStrategy: 'chromium-direct', engineType: 'wwebjs' });
+      // Unsupported runtime families fail BEFORE profile allocation or lease acquisition.
+      this.browserRuntimeCoordinator.assertDirectRuntimeSupported();
+
+      // Persistent identity and ownership are browser-independent. Keep the exact
+      // profile base path supplied by the adapter: no data migration in Phase 5.
+      const browserProfilePath = this.profileManager.getProfilePath(this.host.config.sessionId);
+      await this.profileManager.ensureProfile(this.host.config.sessionId);
+      // Hold one exclusive lease through navigation retries and teardown.
+      if (!this.profileLeaseRelease) {
+        this.profileLeaseRelease = await this.profileManager.acquireProfileLease(
+          this.host.config.sessionId, this.host.logger,
+        );
+      }
+      this.host.logger.log(`Using ${this.browser.type} profile: ${browserProfilePath}`);
+
+      // The runtime coordinator prepares the exact direct Puppeteer options; it
+      // does NOT launch another browser. Session profile ownership stays here.
+      const leaseToken = this.profileLeaseRelease?.ownerToken;
+      if (!leaseToken) throw new Error('Browser profile lease missing before browser launch');
+      const preparationStarted = Date.now();
+      const launchPlan = await this.browserRuntimeCoordinator.prepareDirectLaunch({
+        sessionId: this.host.config.sessionId,
+        profilePath: browserProfilePath,
+        leaseToken,
         headless: this.host.config.puppeteer?.headless ?? true,
+        configuredArgs: puppeteerArgs,
+        network,
+        protocolTimeoutMs: this.host.config.puppeteer?.protocolTimeoutMs,
+        executable: {
+          executablePath: this.host.config.browser?.executablePath ?? this.host.config.brave?.executablePath,
+          puppeteerExecutablePath: this.host.config.puppeteer?.executablePath,
+          strictExecutablePath: this.host.config.browser?.strictExecutablePath ?? false,
+        },
       });
-    // Range-checked at the sink, not only in configuration.ts: a plugin config written through
-    // `PUT /api/plugins/whatsapp-web.js/config` is validated as an object and merged over the env
-    // blob at every boot, so it can carry a value the config layer never saw. Both bounds are
-    // load-bearing. `common/CallbackRegistry.js` arms the timer under `if (timeout)`, so 0 arms
-    // none and a wedged renderer holds the command, and the request behind it, indefinitely; above
-    // MAX_TIMER_MS Node's timer overflows and fires after 1 ms, so the browser never launches.
-    const configuredProtocolTimeout = this.host.config.puppeteer?.protocolTimeoutMs;
-    const protocolTimeout =
-      typeof configuredProtocolTimeout === 'number' &&
-      configuredProtocolTimeout > 0 &&
-      configuredProtocolTimeout <= MAX_TIMER_MS
-        ? configuredProtocolTimeout
-        : undefined;
+      lifecycleEvent(this.host.logger, LogLevel.INFO, 'engine.browser.launch_plan_prepared', 'prepareDirectLaunch',
+        'Browser executable resolved and launch options prepared', {
+          sessionId: this.host.config.sessionId, browserProviderId: this.browser.type, launchStrategy: 'chromium-direct', platform: process.platform,
+          status: 'succeeded', elapsedMs: elapsedBrowserMs(preparationStarted),
+          action: this.browser.type === 'brave' ? 'brave_executable_resolved' : 'browser_executable_resolved',
+        });
 
-    // Persistent identity and ownership are browser-independent. Keep the exact
-    // profile base path supplied by the adapter: no data migration in Phase 4.
-    const browserProfilePath = this.profileManager.getProfilePath(this.host.config.sessionId);
-    await this.profileManager.ensureProfile(this.host.config.sessionId);
-    // Hold one exclusive lease through navigation retries and teardown.
-    if (!this.profileLeaseRelease) {
-      this.profileLeaseRelease = await this.profileManager.acquireProfileLease(
-        this.host.config.sessionId, this.host.logger,
-      );
-    }
-    this.host.logger.log(`Using ${this.browser.type} profile: ${browserProfilePath}`);
-
-    // The selected driver resolves only its executable. Puppeteer and the
-    // whatsapp-web.js Client remain owned by this lifecycle.
-    const browserExecutable = await this.browser.resolveExecutablePath({
-      executablePath: this.host.config.browser?.executablePath ?? this.host.config.brave?.executablePath,
-      puppeteerExecutablePath: this.host.config.puppeteer?.executablePath,
-      strictExecutablePath: this.host.config.browser?.strictExecutablePath ?? false,
-    });
-    this.host.logger.log(`Using ${this.browser.type} browser executable: ${browserExecutable}`, {
-      platform: process.platform,
-      executablePath: browserExecutable,
-      action: this.browser.type === 'brave' ? 'brave_executable_resolved' : 'browser_executable_resolved',
-    });
-
-    // A browser process may only be recovered when it is tied to the exact
-    // existing filesystem lease. Driver-provided arguments cannot forge these
-    // markers, or override the user-data directory.
-    const leaseToken = this.profileLeaseRelease?.ownerToken;
-    if (!leaseToken) throw new Error('Browser profile lease missing before browser launch');
-    const launchArgs = createBrowserLaunchArgs(
-      this.host.config.sessionId,
-      leaseToken,
-      puppeteerArgs,
-      this.browser.getBrowserSpecificArgs(),
-    );
-
-    const client = new Client({
-      authStrategy: new NoAuth(),
-      puppeteer: {
-        headless: this.host.config.puppeteer?.headless ?? true,
-        args: launchArgs,
-        // Do NOT let Puppeteer install its own process signal handlers. By default it handles
-        // SIGINT (→ synchronous process.exit(130), which would skip the graceful drain entirely)
-        // and SIGTERM/SIGHUP (→ kills Chromium at signal time, defeating the drain window). We own
-        // signal handling in main.ts. Puppeteer's unconditional `exit` hook still SIGKILLs this
-        // browser when the process actually exits, so nothing is orphaned.
-        handleSIGINT: false,
-        handleSIGTERM: false,
-        handleSIGHUP: false,
-        // Persistent profile and executable are resolved independently.
-        userDataDir: browserProfilePath,
-        executablePath: browserExecutable,
-        // Per-CDP-command budget, spread only when the host configured a usable one (see above).
-        // Absent, puppeteer-core nullish-coalesces to its own 180 000 ms (`cdp/Connection.js`).
-        ...(protocolTimeout !== undefined ? { protocolTimeout } : {}),
-      },
-      ...(authTimeoutMs !== undefined ? { authTimeoutMs } : {}),
-      ...(proxyAuthentication ? { proxyAuthentication } : {}),
-      ...(versionPin ?? {}),
-    });
-    this.client = client;
-    // Instrument the real 1.34.8 attachEventListeners() before initialize() can invoke it.
-    // An unpatched eventsAttached=undefined is NOT evidence of a working message bridge.
-    if (!this.bridgeMonitor.instrument(client)) {
-      this.host.logger.error(
-        'Cannot verify whatsapp-web.js event bridge: attachEventListeners is unavailable or cannot be observed. ' +
-          'This engine will not report READY until compatibility is restored.',
-        undefined,
-        { sessionId: this.host.config.sessionId, action: 'wwebjs_bridge_instrumentation_unavailable' },
-      );
-    }
-
-    this.setupEventHandlers();
-    if (this.tearingDown) {
-      this.client = null;
-      this.setStatus(EngineStatus.DISCONNECTED);
-      await this.releaseProfileLease();
-      return;
-    }
-
-    // Lease recovery has already verified abandoned owners. Refuse launch if
-    // any marked/unknown browser process still uses this session's profile.
-    // This is a *check*, not an invitation to kill marker-matched processes.
-    await this.profileManager.assertNoConflictingBrowserProcesses(
-      this.host.config.sessionId,
-      this.host.logger,
-    );
-    await this.profileManager.removeStaleSingletonFiles(
-      this.host.config.sessionId,
-      this.host.logger,
-    );
-
-    await client.initialize();
-    // whatsapp-web.js 1.34.x never observes the Chromium process/page it drives, so a crashed
-    // browser leaves the client looking READY forever ("silent death"). Attach death listeners
-    // to the puppeteer handles so a dead browser surfaces as a normal disconnect → reconnect.
-    this.attachPuppeteerLifecycleListeners();
-    this.host.logger.event(LogLevel.INFO, 'engine.browser.launch_succeeded', 'runInitAttempt',
-      'Browser initialized and process supervision installed', {
-        sessionId: this.host.config.sessionId, browserType: this.browser.type, status: 'succeeded',
-        elapsedMs: elapsedBrowserMs(launchStartedAt),
-        browserPid: this.browserProcessSupervisor.getPid(client),
-        headless: this.host.config.puppeteer?.headless ?? true,
+      lifecycleEvent(this.host.logger, LogLevel.INFO, 'engine.proxy.launch_options_prepared', 'runInitAttempt',
+        'Browser launch options contain session proxy settings if configured; connectivity not verified', {
+          sessionId: this.host.config.sessionId, proxyEnabled: launchPlan.puppeteer.args.some(arg => arg.startsWith('--proxy-server=')),
+          authenticationConfigured: !!proxyAuthentication, engineType: 'wwebjs',
+        });
+      const client = new Client({
+        authStrategy: new NoAuth(),
+        puppeteer: launchPlan.puppeteer,
+        ...(authTimeoutMs !== undefined ? { authTimeoutMs } : {}),
+        ...(proxyAuthentication ? { proxyAuthentication } : {}),
+        ...(versionPin ?? {}),
       });
+      this.client = client;
+      const clientScope = getOperationalLogContext();
+      if (clientScope) this.clientLogScopes.set(client, clientScope);
+      // Instrument the real 1.34.8 attachEventListeners() before initialize() can invoke it.
+      // An unpatched eventsAttached=undefined is NOT evidence of a working message bridge.
+      if (!this.bridgeMonitor.instrument(client)) {
+        this.host.logger.error(
+          'Cannot verify whatsapp-web.js event bridge: attachEventListeners is unavailable or cannot be observed. ' +
+            'This engine will not report READY until compatibility is restored.',
+          undefined,
+          { sessionId: this.host.config.sessionId, action: 'wwebjs_bridge_instrumentation_unavailable' },
+        );
+      }
+
+      this.setupEventHandlers();
+      if (this.tearingDown) {
+        this.client = null;
+        this.setStatus(EngineStatus.DISCONNECTED);
+        await this.releaseProfileLease();
+        return;
+      }
+
+      // Lease recovery has already verified abandoned owners. Refuse launch if
+      // any marked/unknown browser process still uses this session's profile.
+      // This is a *check*, not an invitation to kill marker-matched processes.
+      await this.profileManager.assertNoConflictingBrowserProcesses(
+        this.host.config.sessionId,
+        this.host.logger,
+      );
+      await this.profileManager.removeStaleSingletonFiles(
+        this.host.config.sessionId,
+        this.host.logger,
+      );
+
+      if (this.host.config.assertRouteCurrent) {
+        await this.host.config.assertRouteCurrent();
+        if (this.tearingDown) throw new Error('PROXY_ROUTE_ATTEMPT_RETIRED');
+      }
+      await client.initialize();
+      // whatsapp-web.js 1.34.x never observes the Chromium process/page it drives, so a crashed
+      // browser leaves the client looking READY forever ("silent death"). Attach death listeners
+      // to the puppeteer handles so a dead browser surfaces as a normal disconnect → reconnect.
+      this.attachPuppeteerLifecycleListeners();
+      this.host.logger.event(LogLevel.INFO, 'engine.browser.launch_succeeded', 'runInitAttempt',
+        'Browser initialized and process supervision installed', {
+          sessionId: this.host.config.sessionId, browserType: this.browser.type, status: 'succeeded',
+          elapsedMs: elapsedBrowserMs(launchStartedAt),
+          browserPid: this.browserProcessSupervisor.getPid(client),
+          headless: this.host.config.puppeteer?.headless ?? true,
+        });
+    } catch (error) {
+      const reportedCode = reportedProxyFailure(error);
+      if (reportedCode) lifecycleEvent(this.host.logger, LogLevel.WARN, 'engine.proxy.failure_reported', 'runInitAttempt',
+        'Browser reported a proxy-specific error; underlying cause is not established', {
+          sessionId: this.host.config.sessionId, engineType: 'wwebjs', status: 'failed', reasonCode: reportedCode,
+        });
+      this.host.logger.event(LogLevel.ERROR, 'engine.browser.launch_failed', 'runInitAttempt',
+        'Browser initialization attempt failed', { status: 'failed',
+          reasonCode: browserFailureReason(error, BrowserFailureCode.BROWSER_LAUNCH_FAILED) });
+      throw error;
+    }
   }
   
+  /**
+   * I5e: the real whatsapp-web.js Client uses its existing event bridge and
+   * WhatsApp lifecycle, but connects through a backend-owned CDP process.
+   * No legacy Chromium profile, launch args, proxy flags or PID heuristics enter
+   * this branch. The future I5f switch service must supply the trusted binding.
+   */
+  private async runManagedInitAttempt(
+    authTimeoutMs: number | undefined,
+    proxyAuthentication: { username: string; password: string } | undefined,
+    versionPin: WebVersionPin | undefined,
+    network?: EffectiveNetworkConfig,
+  ): Promise<void> {
+    const binding = this.host.config.managedCdp;
+    if (!binding) throw new Error('MANAGED_CDP_BINDING_REQUIRED');
+    if (this.tearingDown) return;
+    // I3's fixed native bootstrap has no proxy routing. Ignoring a configured
+    // proxy could expose the account's network traffic over the host IP.
+    if (this.host.config.proxy || proxyAuthentication || network?.mode === 'proxy') {
+      lifecycleEvent(this.host.logger, LogLevel.WARN, 'engine.proxy.configuration_refused', 'runManagedInitAttempt',
+        'Managed CDP does not support session proxy routing', { engineType: 'wwebjs', status: 'failed', reasonCode: 'MANAGED_CDP_PROXY_ROUTING_UNSUPPORTED' });
+      throw new NetworkConfigurationError('MANAGED_CDP_PROXY_ROUTING_UNSUPPORTED');
+    }
+    if (this.managedSession || this.pendingManagedOpen)
+      throw new Error('MANAGED_CDP_CLIENT_GENERATION_ALREADY_ACTIVE');
+    const start = Date.now();
+    lifecycleEvent(this.host.logger, LogLevel.INFO, 'engine.browser.provider_selected', 'runManagedInitAttempt',
+      'Managed CDP provider selected', { sessionId: this.host.config.sessionId, browserProviderId: binding.reference.providerId, browserVersion: binding.reference.version,
+        launchStrategy: 'managed-cdp', engineType: 'wwebjs' });
+    this.host.logger.event(LogLevel.INFO, 'engine.browser.launch_started', 'runManagedInitAttempt',
+      'Owned managed CDP initialization started', {
+        sessionId: this.host.config.sessionId,
+        browserType: binding.reference.providerId,
+        browserVersion: binding.reference.version, status: 'started',
+      });
+    const opening = binding.factory.open<Client>({
+      sessionId: this.host.config.sessionId,
+      descriptor: binding.descriptor,
+      reference: binding.reference,
+      ...(network ? { network } : {}),
+      protocolTimeoutMs: this.host.config.puppeteer?.protocolTimeoutMs,
+      createClient: connection => new Client({
+        authStrategy: new NoAuth(),
+        puppeteer: { ...connection },
+        ...(authTimeoutMs !== undefined ? { authTimeoutMs } : {}),
+        ...(versionPin ?? {}),
+      }),
+    }).then(owned => {
+      const clientScope = getOperationalLogContext();
+      if (clientScope) this.clientLogScopes.set(owned.client, clientScope);
+      this.managedSession = owned; // publish before teardown's waiter resumes
+      return owned;
+    });
+    this.pendingManagedOpen = opening;
+    let owned: OwnedManagedWhatsAppSession<Client>;
+    try { owned = await opening; }
+    finally { if (this.pendingManagedOpen === opening) this.pendingManagedOpen = undefined; }
+    if (this.tearingDown) {
+      await this.closeManagedSession();
+      return;
+    }
+    this.client = owned.client;
+    lifecycleEvent(this.host.logger, LogLevel.INFO, 'engine.browser.managed_open_returned', 'runManagedInitAttempt',
+      'Managed runtime factory returned owned session', { browserPid: owned.browserPid, status: 'succeeded', elapsedMs: elapsedBrowserMs(start) });
+    try {
+      for (const warning of owned.warnings) {
+        this.host.logger.warn('Managed browser optional capability warning', {
+          sessionId: this.host.config.sessionId,
+          providerId: binding.reference.providerId,
+          code: warning.code, checkId: warning.checkId, consequence: warning.consequence,
+        });
+      }
+      if (!this.bridgeMonitor.instrument(owned.client)) {
+        this.host.logger.error('Cannot verify managed-CDP WhatsApp event bridge instrumentation',
+          undefined, { sessionId: this.host.config.sessionId, action: 'wwebjs_bridge_instrumentation_unavailable' });
+      }
+      this.setupEventHandlers();
+      if (this.tearingDown) {
+        await this.closeManagedSession();
+        return;
+      }
+      if (this.host.config.assertRouteCurrent) {
+        await this.host.config.assertRouteCurrent();
+        if (this.tearingDown) throw new Error('PROXY_ROUTE_ATTEMPT_RETIRED');
+      }
+      await owned.initialize();
+      if (this.tearingDown || this.client !== owned.client) {
+        await this.closeManagedSession();
+        return;
+      }
+      this.attachPuppeteerLifecycleListeners();
+      this.host.logger.event(LogLevel.INFO, 'engine.browser.launch_succeeded', 'runManagedInitAttempt',
+        'Owned managed CDP browser initialized', {
+          sessionId: this.host.config.sessionId, browserType: binding.reference.providerId,
+          browserVersion: binding.reference.version, browserPid: owned.browserPid,
+          status: 'succeeded', elapsedMs: elapsedBrowserMs(start),
+        });
+    } catch (error) {
+      try { await this.closeManagedSession(); }
+      catch (stopError) {
+        throw new AggregateError([error, stopError], 'MANAGED_CDP_INIT_AND_STOP_FAILED');
+      }
+      throw error;
+    }
+  }
+
   /**
    * Reset between a failed first init attempt and its single retry (#1081). Deliberately NOT
    * beginClientTeardown(): that would latch tearingDown (the adapter is single-use after teardown)
@@ -602,6 +826,18 @@ export class WwebjsLifecycle {
     this.host.clearReadyReconcile();
     this.qrCode = null;
     this.setStatus(EngineStatus.INITIALIZING);
+    if (this.host.config.managedCdp) {
+      // A second native process MUST NOT start until stopAndVerify has confirmed
+      // the old process tree exited and released its durable V2 lease.
+      failed?.removeAllListeners();
+      try { await this.closeManagedSession(); return true; }
+      catch (error) {
+        this.host.logger.warn('Managed CDP init retry refused: browser exit unverified', {
+          sessionId: this.host.config.sessionId, error: String(error),
+        });
+        return false;
+      }
+    }
     if (!failed) return true;
     // The old client may still emit late events from persisted page bindings; 'authenticated' and
     // 'ready' have no source-client identity fence, so silence it before the new attempt starts.
@@ -640,7 +876,7 @@ export class WwebjsLifecycle {
     const sourceClient = this.client;
 
     // eslint-disable-next-line @typescript-eslint/no-misused-promises
-    sourceClient.on('qr', async (qr: string) => {
+    sourceClient.on('qr', bindOperationalCallback(async (qr: string) => {
       // A 'qr' buffered by a wedged page can flush during the awaited client.destroy(), after
       // recoverFromStuckAuth() nulls this.client, or from a client that whatsapp-web.js re-injected
       // after a LOGOUT (#982) — in the last case the browser is still alive and will keep serving QRs
@@ -705,9 +941,9 @@ export class WwebjsLifecycle {
       } catch (error) {
         this.host.logger.error('Error generating QR code', String(error));
       }
-    });
+    }));
 
-    sourceClient.on('authenticated', () => {
+    sourceClient.on('authenticated', bindOperationalCallback(() => {
       // Only the first authentication starts the reconcile window. Ignore a re-fired 'authenticated'
       // while already AUTHENTICATING (so it can't restart the 90s deadline), once READY/FAILED, or any
       // time after the adapter is finished — teardown, or a reported disconnect the lifecycle has not
@@ -733,9 +969,9 @@ export class WwebjsLifecycle {
       this.emitConnectionStage('authenticating');
       this.qrCode = null;
       this.host.scheduleReadyReconcile();
-    });
+    }));
 
-    sourceClient.on('ready', () => {
+    sourceClient.on('ready', bindOperationalCallback(() => {
       // A late ready from a retired client must not touch a null/replaced client or resurrect a
       // terminal lifecycle state.
       if (
@@ -772,13 +1008,13 @@ export class WwebjsLifecycle {
       // READY, which is the normal state for a post-READY page reload.
       this.clearNavigationReinjectWindow();
       this.markReadyFromClientInfo();
-    });
+    }));
 
     // Message/group/call domain events: registered through the adapter's attachDomainEvents seam,
     // which wires ./wwebjs-message-events, ./wwebjs-group-events and the call-cache delegate.
     this.host.attachDomainEvents(sourceClient);
 
-    sourceClient.on('disconnected', reason => {
+    sourceClient.on('disconnected', bindOperationalCallback(reason => {
       // whatsapp-web.js treats this event as terminal for this Client generation. Do not try to
       // preserve a pre-auth generation here: upstream may already be destroying its browser. The
       // generation fence prevents a later authenticated/ready from resurrecting that dead client.
@@ -806,7 +1042,7 @@ export class WwebjsLifecycle {
         // performed the unlink; we preserve the browser profile itself (preferences/cache) and let
         // the next generation discover that it needs a fresh pairing.
         this.host.logger.warn(
-          'WhatsApp unlinked this device (LOGOUT). The Brave profile container is preserved; ' +
+          'WhatsApp unlinked this device (LOGOUT). The browser profile container is preserved; ' +
             'the next start should return to pairing if the stored WA link is no longer valid.',
           { sessionId: this.host.config.sessionId, action: 'wwebjs_logout_disconnect' },
         );
@@ -819,10 +1055,11 @@ export class WwebjsLifecycle {
         this.host.getCallbacks().onAccountRestriction?.({ kind: restriction, code: reasonCode });
       }
       this.host.getCallbacks().onDisconnected?.(reasonCode);
-    });
+    }));
 
-    sourceClient.on('auth_failure', (message?: string) => {
+    sourceClient.on('auth_failure', bindOperationalCallback((message?: string) => {
       if (this.client !== sourceClient || this.tearingDown || this.disconnectReported) return;
+      lifecycleEvent(this.host.logger, LogLevel.ERROR, 'engine.authentication.failed', 'authenticate', 'Authentication failure reported by active browser client', { sessionId: this.host.config.sessionId, reasonCode: 'AUTHENTICATION_REJECTED', status: 'failed' });
       this.host.clearAuthReconcile();
       this.host.clearReadyReconcile();
       this.setStatus(EngineStatus.FAILED);
@@ -830,7 +1067,7 @@ export class WwebjsLifecycle {
       // persistent Brave profile here: destructive cleanup is reserved for the one-shot stuck-auth
       // recovery path, which is session-budgeted and process-safe. Route this through onError.
       this.host.getCallbacks().onError?.(message ? `Authentication failed: ${message}` : 'Authentication failed');
-    });
+    }));
   }
 
   /**
@@ -860,21 +1097,27 @@ export class WwebjsLifecycle {
         action: 'brave_process_handle_inspection_failed', error: String(error),
       });
     }
-    const browserPid = this.browserProcessSupervisor.observe(
-      sourceClient, capturedProcess,
-      reason => this.handlePuppeteerDeath(reason, sourceClient),
-      (_error, pid) => this.host.logger.event(LogLevel.WARN, 'engine.browser.process_error',
-        'observeBrowser', 'Browser process emitted an error', {
-          sessionId: this.host.config.sessionId, browserPid: pid,
-          action: 'brave_process_error', status: 'failed',
-          reasonCode: BrowserFailureCode.BROWSER_PROCESS_ERROR,
-        }),
-    );
+    const browserPid = this.host.config.managedCdp
+      ? this.managedSession?.browserPid ?? null
+      : this.browserProcessSupervisor.observe(
+        sourceClient, capturedProcess,
+        bindOperationalCallback(reason => this.handlePuppeteerDeath(reason, sourceClient)),
+        bindOperationalCallback((_error, pid) => this.host.logger.event(LogLevel.WARN, 'engine.browser.process_error',
+          'observeBrowser', 'Browser process emitted an error', {
+            sessionId: this.host.config.sessionId, browserPid: pid,
+            action: 'brave_process_error', status: 'failed',
+            reasonCode: BrowserFailureCode.BROWSER_PROCESS_ERROR,
+          })),
+        bindOperationalCallback((code: number | null, signal: string | null, pid: number) => lifecycleEvent(this.host.logger, LogLevel.WARN, 'engine.browser.process_exited',
+          'observeBrowser', 'Observed browser process exit', { browserPid: pid, exitCode: code, signal,
+            sessionId: this.host.config.sessionId, actorType: 'unknown' })),
+      );
     if (browserPid !== null) {
       this.host.logger.event(LogLevel.INFO, 'engine.browser.process_supervised',
         'observeBrowser', 'Browser process now supervised', {
           sessionId: this.host.config.sessionId, browserPid,
-          action: 'brave_process_supervised', status: 'succeeded',
+          action: this.host.config.managedCdp ? 'managed_cdp_process_supervised' : 'brave_process_supervised',
+          status: 'succeeded',
           headless: this.host.config.puppeteer?.headless ?? true,
         });
     } else {
@@ -887,21 +1130,21 @@ export class WwebjsLifecycle {
     // client which installed them, otherwise a delayed old-browser crash can kill a replacement.
     const isCurrent = (): boolean =>
       this.client === sourceClient && !this.tearingDown && !this.disconnectReported;
-    pupBrowser?.on('disconnected', () => {
+    pupBrowser?.on('disconnected', bindOperationalCallback(() => {
       if (isCurrent()) this.handlePuppeteerDeath('Browser process closed or crashed', sourceClient);
-    });
-    pupPage?.on('error', () => {
+    }));
+    pupPage?.on('error', bindOperationalCallback(() => {
       if (isCurrent()) this.handlePuppeteerDeath('Page crashed', sourceClient);
-    });
-    pupPage?.on('close', () => {
+    }));
+    pupPage?.on('close', bindOperationalCallback(() => {
       if (isCurrent()) this.handlePuppeteerDeath('Page closed', sourceClient);
-    });
+    }));
     // A page NAVIGATION fires none of the above: the page is healing, not dead — whatsapp-web.js
     // re-injects on its own framenavigated handler and re-emits 'ready' when done. Stamp the window
     // so probeLiveness and ensureReady treat it as alive-but-recovering (#1081). Never stamp the
     // LOGOUT navigation shapes (post_logout URL, or upstream's latched lastLoggedOut): there the
     // credential teardown driven by the DISCONNECTED('LOGOUT') event is the path that must win.
-    pupPage?.on('framenavigated', frame => {
+    pupPage?.on('framenavigated', bindOperationalCallback(frame => {
       if (!isCurrent()) return;
       try {
         // mainFrame is feature-detected: the spec harnesses' EventEmitter pages have no frames.
@@ -924,7 +1167,7 @@ export class WwebjsLifecycle {
         action: 'page_navigation_reinject_window',
         graced: this.isInNavigationReinjectWindow(),
       });
-    });
+    }));
   }
 
   /**
@@ -936,10 +1179,10 @@ export class WwebjsLifecycle {
    */
   private handlePuppeteerDeath(reason: string, sourceClient: Client | null = this.client): void {
     if (!sourceClient || this.client !== sourceClient || this.tearingDown || this.disconnectReported) return;
-    this.host.logger.event(LogLevel.WARN, 'engine.browser.death_observed', 'handlePuppeteerDeath', 'Browser process or page death observed', { sessionId: this.host.config.sessionId, observedReason: reason, actorType: 'unknown' });
     if (this.tearingDown || this.status === EngineStatus.DISCONNECTED || this.status === EngineStatus.FAILED) {
       return;
     }
+    this.host.logger.event(LogLevel.WARN, 'engine.browser.death_observed', 'handlePuppeteerDeath', 'Browser process or page death observed', { sessionId: this.host.config.sessionId, observedReason: reason, actorType: 'unknown' });
     this.host.clearAuthReconcile();
     this.host.clearReadyReconcile();
     this.setStatus(EngineStatus.DISCONNECTED);
@@ -1320,7 +1563,10 @@ export class WwebjsLifecycle {
     if (status !== EngineStatus.QR_READY) {
       this.qrCode = null;
     }
+    const previousStatus = this.status;
     this.status = status;
+    if (previousStatus !== status) lifecycleEvent(this.host.logger, LogLevel.INFO, 'engine.wwebjs.status.changed', 'setStatus',
+      'WhatsApp Web engine state observed', { sessionId: this.host.config.sessionId, engineType: 'wwebjs', previousStatus, nextStatus: status });
     if (status === EngineStatus.DISCONNECTED || status === EngineStatus.FAILED) {
       this.host.closeInboundMedia();
     }
@@ -1339,6 +1585,11 @@ export class WwebjsLifecycle {
     this.host.clearAuthReconcile();
     this.host.clearReadyReconcile();
     const client = this.client;
+    // Managed launch can still be inside factory.open() without a Client.
+    // Fence QR/status immediately; finishTeardownWithClient awaits the open.
+    if (!client && this.host.config.managedCdp) {
+      this.setStatus(EngineStatus.DISCONNECTED);
+    }
     if (!client) return null;
 
     this.host.clearOnboardingWatcher();
@@ -1385,8 +1636,16 @@ export class WwebjsLifecycle {
    * A failed lease release is not swallowed. The client remains attached on failure so
    * SessionEngineControls.stop() can retry using forceDestroy() without losing its PID.
    */
-  private async teardownBrowser(
-    client: Client, forceFirst: boolean, action: string, releaseLease = true,
+  private teardownBrowser(client: Client, forceFirst: boolean, action: string, releaseLease = true): Promise<void> {
+    const scope = this.clientLogScopes.get(client);
+    if (!scope) return this.teardownBrowserScoped(client, forceFirst, action, releaseLease);
+    return runWithLogOperation({ sessionId: scope.sessionId, engineGenerationId: scope.engineGenerationId,
+      connectionAttemptId: scope.connectionAttemptId, browserInstanceId: scope.browserInstanceId,
+      browserProviderId: scope.browserProviderId }, () => this.teardownBrowserScoped(client, forceFirst, action, releaseLease));
+  }
+
+  private async teardownBrowserScoped(
+    client: Client, forceFirst: boolean, action: string, releaseLease: boolean,
   ): Promise<void> {
     const teardownStartedAt = Date.now();
     this.host.logger.event(LogLevel.INFO, 'engine.browser.teardown_started', action,
@@ -1507,16 +1766,24 @@ export class WwebjsLifecycle {
         });
       throw new Error(`BROWSER_TEARDOWN_INCOMPLETE: ${action}: browser exit not verified`);
     }
+    const completedPid = this.browserProcessSupervisor.getPid(client);
     this.finishClientTeardown(client);
     this.host.logger.event(LogLevel.INFO, 'engine.browser.teardown_succeeded', action,
       'Browser teardown completed', {
         sessionId: this.host.config.sessionId, action: 'brave_teardown_complete',
         status: 'succeeded', elapsedMs: elapsedBrowserMs(teardownStartedAt),
-        forced, browserPid: this.browserProcessSupervisor.getPid(client),
+        forced, browserPid: completedPid,
       });
   }
 
   private async finishTeardownWithClient(client: Client | null, force: boolean, action: string): Promise<void> {
+    if (this.host.config.managedCdp) {
+      if (this.profileResetActive) throw new Error('BROWSER_PROFILE_RESET_IN_PROGRESS');
+      // The owned guard handles both graceful and forced teardown: bounded CDP
+      // destroy, native process stop, independently verified exit, lease release.
+      await this.closeManagedSession();
+      return;
+    }
     if (!client) {
       // The stuck-auth path temporarily detaches its Client before deleting the profile.
       // A concurrent forceDestroy()/destroy() must not unlock it in the middle of deletion.
@@ -1537,6 +1804,10 @@ export class WwebjsLifecycle {
   /** Stuck-auth reset holds this lease while its dedicated profile is deleted. */
   async stopClientForProfileReset(client: Client | null): Promise<void> {
     this.profileResetActive = true;
+    if (this.host.config.managedCdp) {
+      await this.closeManagedSession();
+      return;
+    }
     if (!client) {
       await boundedBrowserOperation(
         () => this.profileManager.assertNoConflictingBrowserProcesses(
@@ -1552,6 +1823,12 @@ export class WwebjsLifecycle {
 
   /** Invoked only after successful profile deletion, never before. */
   async completeProfileReset(): Promise<void> {
+    if (this.host.config.managedCdp) {
+      if (this.managedSession || this.pendingManagedOpen)
+        throw new Error('MANAGED_CDP_STOP_UNVERIFIED');
+      this.profileResetActive = false;
+      return;
+    }
     await this.releaseProfileLease();
     this.profileResetActive = false;
   }
@@ -1566,6 +1843,23 @@ export class WwebjsLifecycle {
     this.host.logger.event(LogLevel.INFO, 'engine.wwebjs.logout_requested', 'logout', 'Browser engine logout requested', { sessionId: this.host.config.sessionId });
     this.logoutInitiated = true;
     const client = this.beginClientTeardown();
+    if (this.host.config.managedCdp) {
+      let unlinkError: unknown;
+      if (!client) unlinkError = new Error('No live WhatsApp Web client — the unlink was not sent');
+      else {
+        try {
+          await boundedBrowserOperation(() => client.logout(),
+            BROWSER_TEARDOWN_BUDGETS.graceMs, 'managed client.logout()');
+        } catch (error) { unlinkError = error; }
+      }
+      try { await this.closeManagedSession(); }
+      catch (stopError) {
+        if (unlinkError) throw new AggregateError([unlinkError, stopError], 'MANAGED_CDP_LOGOUT_AND_STOP_FAILED');
+        throw stopError;
+      }
+      if (unlinkError) throw unlinkError;
+      return;
+    }
     if (!client) {
       await this.releaseProfileLease();
       throw new Error('No live WhatsApp Web client — the unlink was not sent');

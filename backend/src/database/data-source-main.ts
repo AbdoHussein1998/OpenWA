@@ -1,12 +1,8 @@
 import { DataSource } from 'typeorm';
-import * as path from 'path';
+import { loadMigrationFiles } from './migration-files';
 import { loadCliEnv } from './load-cli-env';
 import { sqliteDataMainPathCollision } from '../config/env.validation';
-import { ApiKey } from '../modules/auth/entities/api-key.entity';
-import { AuditLog } from '../modules/audit/entities/audit-log.entity';
-import { TeamLeader } from '../modules/teamleader/entities/team-leader.entity';
-import { Agent } from '../modules/teamleader/entities/agent.entity';
-import { AgentTemplateSendUsage } from '../modules/teamleader/entities/agent-template-send-usage.entity';
+import { MAIN_ENTITIES } from './main-entities';
 
 // Load environment variables with the app's precedence (mirrors data-source.ts / main.ts).
 loadCliEnv();
@@ -31,14 +27,8 @@ const mainDataSource = new DataSource({
   type: 'better-sqlite3',
   // MAIN_DATABASE_NAME must match the runtime main database path.
   database: process.env.MAIN_DATABASE_NAME || './data/main.sqlite',
-  entities: [
-    ApiKey,
-    AuditLog,
-    TeamLeader,
-    Agent,
-    AgentTemplateSendUsage,
-  ],
-  migrations: [path.join(__dirname, 'migrations-main', '*{.ts,.js}').replace(/\\/g, '/')],
+  entities: MAIN_ENTITIES,
+  migrations: loadMigrationFiles('main'),
   synchronize: false,
   logging: process.env.DATABASE_LOGGING === 'true',
 });

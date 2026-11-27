@@ -34,7 +34,12 @@ export interface StorageConfig {
   s3Endpoint: string;
 }
 
+export type BrowserConfigField = 'browserType' | 'browserExecutablePath' | 'browserProfileBasePath';
+
 export interface EngineConfig {
+  browserType: string;
+  browserExecutablePath: string;
+  browserProfileBasePath: string;
   type: string;
   headless: boolean;
   sessionDataPath: string;
@@ -46,6 +51,9 @@ export interface InfraConfigForm {
   redisConfig: RedisConfig;
   storageConfig: StorageConfig;
   engineConfig: EngineConfig;
+  /** Only explicit browser-field edits become browser settings in the PUT body. */
+  browserChangesPending: boolean;
+  browserEditedKeys: BrowserConfigField[];
   redisEnabled: boolean;
   queueEnabled: boolean;
   setRedisEnabled: (enabled: boolean) => void;
@@ -108,6 +116,9 @@ export function useInfraConfigForm(
   });
 
   const [engineConfig, setEngineConfig] = useState<EngineConfig>({
+    browserType: 'brave',
+    browserExecutablePath: '',
+    browserProfileBasePath: './data/brave-profiles',
     type: 'whatsapp-web.js',
     headless: true,
     sessionDataPath: './data/sessions',
@@ -128,6 +139,10 @@ export function useInfraConfigForm(
   // their selection (#735).
   const engineHydrated = useRef(false);
   const engineTouched = useRef(false);
+  const browserEdited = useRef(new Set<BrowserConfigField>());
+  const [browserEditRevision, setBrowserEditRevision] = useState(0);
+  // The revision is state so a browser edit updates the page's save guard immediately.
+  void browserEditRevision;
 
   /** Whether engineConfig.type reflects a real value (seeded from the saved config or user-picked)
    * rather than the useState default — the save payload omits `type` when it doesn't. */
@@ -198,6 +213,12 @@ export function useInfraConfigForm(
       headless: savedConfig.engine.headless,
       sessionDataPath: savedConfig.engine.sessionDataPath || prev.sessionDataPath,
       browserArgs: savedConfig.engine.browserArgs || prev.browserArgs,
+      browserType: browserEdited.current.has('browserType')
+        ? prev.browserType : savedConfig.engine.browserType || prev.browserType,
+      browserExecutablePath: browserEdited.current.has('browserExecutablePath')
+        ? prev.browserExecutablePath : savedConfig.engine.browserExecutablePath ?? prev.browserExecutablePath,
+      browserProfileBasePath: browserEdited.current.has('browserProfileBasePath')
+        ? prev.browserProfileBasePath : savedConfig.engine.browserProfileBasePath ?? prev.browserProfileBasePath,
     }));
   }, [savedConfig]);
 
@@ -231,7 +252,20 @@ export function useInfraConfigForm(
     setStorageConfig(prev => ({ ...prev, [key]: value }));
   const updateEngineConfig = (key: keyof EngineConfig, value: string | boolean) => {
     if (key === 'type') engineTouched.current = true;
-    setEngineConfig(prev => ({ ...prev, [key]: value }));
+    if (key === 'browserType' || key === 'browserExecutablePath' || key === 'browserProfileBasePath') {
+      browserEdited.current.add(key);
+      // Switching vendors invalidates the previous vendor's explicit binary. Make that reset
+      // visible to the operator and persist the empty override on the next explicit save.
+      if (key === 'browserType' && value !== engineConfig.browserType && engineConfig.browserExecutablePath) {
+        browserEdited.current.add('browserExecutablePath');
+        setEngineConfig(prev => ({ ...prev, browserType: String(value), browserExecutablePath: '' }));
+      } else {
+        setEngineConfig(prev => ({ ...prev, [key]: value }));
+      }
+      setBrowserEditRevision(revision => revision + 1);
+    } else {
+      setEngineConfig(prev => ({ ...prev, [key]: value }));
+    }
   };
 
   // Disabling Redis also disables the queue, since queue processing depends on it.
@@ -266,11 +300,20 @@ export function useInfraConfigForm(
     // unsetting the variable was supposed to reveal (#1082). Pin-ness is read HERE, at save time,
     // not at seed time: the two queries settle independently and the save click always sees the
     // latest /status. An operator click (engineTouched) is a deliberate choice and always sends.
-    engine:
-      engineTypeKnown() &&
-      !(engineHydrated.current && !engineTouched.current && infraStatus?.envPinned?.includes('ENGINE_TYPE'))
-        ? { ...engineConfig }
-        : { ...engineConfig, type: undefined },
+    engine: {
+      type: engineTypeKnown() &&
+        !(engineHydrated.current && !engineTouched.current && infraStatus?.envPinned?.includes('ENGINE_TYPE'))
+        ? engineConfig.type : undefined,
+      headless: engineConfig.headless,
+      sessionDataPath: engineConfig.sessionDataPath,
+      browserArgs: engineConfig.browserArgs,
+      // Browser keys are deliberately omitted from unrelated Infrastructure saves.
+      browserType: browserEdited.current.has('browserType') ? engineConfig.browserType : undefined,
+      browserExecutablePath: browserEdited.current.has('browserExecutablePath')
+        ? engineConfig.browserExecutablePath : undefined,
+      browserProfileBasePath: browserEdited.current.has('browserProfileBasePath')
+        ? engineConfig.browserProfileBasePath : undefined,
+    },
   });
 
   return {
@@ -278,6 +321,8 @@ export function useInfraConfigForm(
     redisConfig,
     storageConfig,
     engineConfig,
+    browserChangesPending: browserEdited.current.size > 0,
+    browserEditedKeys: Array.from(browserEdited.current),
     redisEnabled,
     queueEnabled,
     setRedisEnabled,

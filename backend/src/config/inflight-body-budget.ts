@@ -9,9 +9,10 @@
  * push a 2 GiB container out of memory.
  *
  * This middleware closes the gap. It tracks the aggregate body bytes currently in flight across
- * ALL connections — the declared Content-Length where present, one budget slot otherwise — and
+ * all ordinary buffered-request connections — the declared Content-Length where present, one budget slot otherwise — and
  * refuses NEW requests with 503 + Retry-After once the budget is exhausted, without reading a
- * single byte of the rejected body.
+ * single byte of the rejected body. Dedicated disk-streamed browser uploads have their own
+ * admission policy in configure-app.ts.
  *
  * The bound is on WIRE bytes, and it holds as heap only while a body is stored as it arrives.
  * A compressed body would break that — admitted at its compressed length, then inflated by the

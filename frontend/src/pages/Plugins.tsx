@@ -834,6 +834,11 @@ export default function Plugins() {
         }
       />
 
+      <p className="plugin-browser-driver-note">
+        {t('plugins.browserDriverNotice')}{' '}
+        <a href="/infrastructure">{t('plugins.browserDriverLink')}</a>
+      </p>
+
       {error && (
         <div className="error-banner">
           <AlertCircle size={20} />

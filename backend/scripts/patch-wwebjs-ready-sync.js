@@ -1,27 +1,10 @@
 /**
- * Make whatsapp-web.js readiness observable and race-free on warm session restores.
- *
- * Supports the original whatsapp-web.js 1.34.7 handoff and the revised 1.34.8
- * listener registration. The 1.34.8 release already includes the atomic `Socket.hasSynced`
- * level-check, so it must NOT be injected again. Two failure modes matter to OpenWA:
- *
- * 1. A warm/persistent profile can already have `Socket.hasSynced === true` before the listener is
- *    attached. The edge is then missed and the post-auth pipeline never starts.
- * 2. `attachEventListeners()` can fail or hang after the page is already CONNECTED. Sends may still
- *    work, but inbound events are unavailable, so OpenWA must not publish READY.
- *
- * For the legacy 1.34.7 shape, three transforms are applied as one atomic group. For the
- * 1.34.8 shape, two transforms are applied and the native atomic hasSynced check is retained:
- *  - initialise `eventsAttached = false` on the Client;
- *  - set `eventsAttached = false` immediately before each bridge attach attempt and `true` only
- *    after `attachEventListeners()` resolves;
- *  - legacy only: replay the handler when Socket.hasSynced is already true.
- *
- * Safety contract:
- *  - under `--best-effort`, a completely absent whatsapp-web.js package may be skipped;
- *  - if whatsapp-web.js exists but Client.js is missing, unsupported, or partially patched, the
- *    patch is fatal even under `--best-effort`;
- *  - Client.js is written only after all expected source shapes have been validated in memory.
+ * Preserve the OpenWA event-bridge readiness marker on whatsapp-web.js 1.34.8.
+ * Upstream owns the atomic Socket.hasSynced check. Do not replay the handler locally.
+ * A CONNECTED page is not necessarily READY: attachEventListeners must resolve first.
+ * Initialise/reset eventsAttached to false and set it true only after attachment completes.
+ * Unsupported and partially patched installed sources fail closed, even under --best-effort.
+ * Only an absent package may be skipped; all edits are validated before writing.
  */
 'use strict';
 
@@ -51,69 +34,13 @@ const FLAG_INIT_REPLACE = `        this.currentIndexHtml = null;
         // False means the current page->Node event bridge has not been proven attached yet.
         this.eventsAttached = false;`;
 
-const ATTACH_MARK_FIND = `                    await this.attachEventListeners();
-                }`;
-
-const ATTACH_MARK_REPLACE = `                    // A re-inject after page navigation must invalidate the previous bridge state
-                    // before attempting to attach the listeners for the new document.
-                    this.eventsAttached = false;
-                    await this.attachEventListeners();
-                    this.eventsAttached = true;
-                }`;
-
-const HAS_SYNCED_FIND = `            window
-                .require('WAWebSocketModel')
-                .Socket.on('change:hasSynced', () => {
-                    window.onAppStateHasSyncedEvent();
-                });`;
-
-const HAS_SYNCED_REPLACE = `            window
-                .require('WAWebSocketModel')
-                .Socket.on('change:hasSynced', () => {
-                    window.onAppStateHasSyncedEvent();
-                });
-            // A warm profile can restore to hasSynced=true before this listener exists; the edge
-            // then never fires again. Fire once from the already-reached level as well.
-            if (window.require('WAWebSocketModel').Socket.hasSynced) {
-                window.onAppStateHasSyncedEvent();
-            }`;
-
-const EDITS = [
-  { find: FLAG_INIT_FIND, replace: FLAG_INIT_REPLACE },
-  { find: ATTACH_MARK_FIND, replace: ATTACH_MARK_REPLACE },
-  { find: HAS_SYNCED_FIND, replace: HAS_SYNCED_REPLACE },
-];
-
-/**
- * whatsapp-web.js 1.34.8 changed Client.js indentation and replaced the old direct
- * change:hasSynced subscription with a listener registry and an atomic level-check.
- * Keep the native level-check intact; only insert the adapter's bridge marker.
- *
- * Runtime matching anchors to the unique InterfaceController assignment and awaited listener
- * attachment, tolerating indentation, CRLF and comment-only gaps (but no executable drift).
- */
-const MODERN_ATTACH_MARK_FIND = `                        this.interface = new InterfaceController(this);
-                        await this.attachEventListeners();
-                    }`;
-
-const MODERN_ATTACH_MARK_REPLACE = `                        this.interface = new InterfaceController(this);
-                        // OpenWA: a bridge is usable only when all its listeners have attached.
-                        this.eventsAttached = false;
-                        await this.attachEventListeners();
-                        this.eventsAttached = true;
-                    }`;
-
+// Native readiness contract from the reviewed 1.34.8 source.
 const MODERN_SYNC_SIGNATURES = [
   `                const listeners = [`,
   `                        'change:hasSynced',`,
   `                window._wwjsListeners = listeners;`,
   `                const storeInjected = typeof window.WWebJS !== 'undefined';`,
   `                if (Socket.hasSynced === true && !storeInjected) {`,
-];
-
-const MODERN_EDITS = [
-  { find: FLAG_INIT_FIND, replace: FLAG_INIT_REPLACE },
-  { find: MODERN_ATTACH_MARK_FIND, replace: MODERN_ATTACH_MARK_REPLACE },
 ];
 
 /** Fail closed on unfamiliar or partly changed upstream listener plumbing. */
@@ -135,25 +62,13 @@ function errorMessage(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
-/**
- * Count pristine source fragments after first removing their corresponding replacement fragments.
- *
- * Every replacement intentionally contains its original `find`, so counting the raw source would
- * otherwise report both "patched" and "unpatched" at the same time.
- */
-function inspectPatchState(source, edits = EDITS) {
-  const replaces = edits.map(edit => occurrences(source, edit.replace));
-  const finds = edits.map(edit => occurrences(source.split(edit.replace).join(''), edit.find));
-
-  return { finds, replaces };
-}
-
-function isFullyPatched(state) {
-  return state.finds.every(count => count === 0) && state.replaces.every(count => count === 1);
-}
-
-function isFullyUnpatched(state) {
-  return state.finds.every(count => count === 1) && state.replaces.every(count => count === 0);
+/** Count the constructor marker without counting its embedded pristine fragment twice. */
+function inspectConstructor(source) {
+  const patched = occurrences(source, FLAG_INIT_REPLACE);
+  const pristine = occurrences(source.split(FLAG_INIT_REPLACE).join(''), FLAG_INIT_FIND);
+  if (patched === 1 && pristine === 0) return 'patched';
+  if (patched === 0 && pristine === 1) return 'pristine';
+  return 'unsupported';
 }
 
 /**
@@ -215,17 +130,22 @@ function patchModernClient(original) {
     throw createPatchError(PATCH_ERROR_CODES.UNSUPPORTED_SHAPE, 'mixed Client.js line endings');
   }
   const source = original.replace(/\r\n/g, '\n');
-  const flagState = inspectPatchState(source, [MODERN_EDITS[0]]);
-  const flagPristine = isFullyUnpatched(flagState);
-  const flagPatched = isFullyPatched(flagState);
+  if (!hasModernSyncContract(source)) {
+    throw createPatchError(
+      PATCH_ERROR_CODES.UNSUPPORTED_SHAPE,
+      'unsupported Client.js shape: native 1.34.8 hasSynced contract missing or ambiguous; ' +
+        're-evaluate the readiness patch against the installed whatsapp-web.js',
+    );
+  }
+  const constructor = inspectConstructor(source);
   const bridge = inspectModernAttach(source);
-  const flags = `constructor: ${flagPatched ? 'patched' : flagPristine ? 'pristine' : 'unknown'}, ` +
+  const flags = `constructor: ${constructor}, ` +
     `bridge: ${bridge.kind} (${bridge.detail})`;
 
-  if (flagPatched && bridge.kind === 'patched') {
+  if (constructor === 'patched' && bridge.kind === 'patched') {
     return { skipped: true, reason: 'installed whatsapp-web.js already carries the ready-sync repair' };
   }
-  if (!flagPristine || bridge.kind !== 'pristine') {
+  if (constructor !== 'pristine' || bridge.kind !== 'pristine') {
     throw createPatchError(
       PATCH_ERROR_CODES.UNSUPPORTED_SHAPE,
       `unsupported Client.js shape (variant: 1.34.8, ${flags}); ` +
@@ -252,7 +172,7 @@ function patchModernClient(original) {
   patched = patched.slice(0, attach.call.index) + replacement +
     patched.slice(attach.call.index + attach.call[0].length);
 
-  if (!isFullyPatched(inspectPatchState(patched, [MODERN_EDITS[0]])) ||
+  if (inspectConstructor(patched) !== 'patched' ||
       inspectModernAttach(patched).kind !== 'patched' || !hasModernSyncContract(patched)) {
     throw createPatchError(
       PATCH_ERROR_CODES.UNSUPPORTED_SHAPE,
@@ -285,42 +205,9 @@ function applyReadySyncPatch(wwjsDir = DEFAULT_WWJS) {
   }
 
   const original = fs.readFileSync(clientFile, 'utf8');
-  const modern = hasModernSyncContract(original);
-
-  if (modern) {
-    const result = patchModernClient(original);
-    if (!result.skipped) fs.writeFileSync(clientFile, result.content, 'utf8');
-    return { skipped: result.skipped, reason: result.reason, note: result.note };
-  }
-
-  // Legacy 1.34.7 remains intentionally exact: no transformation is allowed unless all three
-  // original forms are present exactly once. Do not infer that an unknown release is legacy.
-  const state = inspectPatchState(original, EDITS);
-  if (isFullyPatched(state)) {
-    return { skipped: true, reason: 'installed whatsapp-web.js already carries the ready-sync repair' };
-  }
-  if (!isFullyUnpatched(state)) {
-    throw createPatchError(
-      PATCH_ERROR_CODES.UNSUPPORTED_SHAPE,
-      `unsupported Client.js shape ` +
-        `(variant: legacy-or-unknown, unpatched: ${state.finds.join(',')}, ` +
-        `patched: ${state.replaces.join(',')}); ` +
-        're-evaluate the ready-sync repair against the installed whatsapp-web.js',
-    );
-  }
-
-  let patched = original;
-  for (const edit of EDITS) {
-    patched = patched.replace(edit.find, edit.replace);
-  }
-  if (!isFullyPatched(inspectPatchState(patched, EDITS))) {
-    throw createPatchError(
-      PATCH_ERROR_CODES.UNSUPPORTED_SHAPE,
-      'ready-sync transform did not produce the expected legacy contract',
-    );
-  }
-  fs.writeFileSync(clientFile, patched, 'utf8');
-  return { skipped: false, note: 'legacy: readiness marker, bridge lifecycle marker, and hasSynced level-check applied' };
+  const result = patchModernClient(original);
+  if (!result.skipped) fs.writeFileSync(clientFile, result.content, 'utf8');
+  return { skipped: result.skipped, reason: result.reason, note: result.note };
 }
 
 /**
@@ -363,19 +250,11 @@ if (require.main === module) {
 module.exports = {
   applyReadySyncPatch,
   run,
-  EDITS,
   PATCH_ERROR_CODES,
   FLAG_INIT_FIND,
   FLAG_INIT_REPLACE,
-  ATTACH_MARK_FIND,
-  ATTACH_MARK_REPLACE,
-  HAS_SYNCED_FIND,
-  HAS_SYNCED_REPLACE,
-  MODERN_ATTACH_MARK_FIND,
-  MODERN_ATTACH_MARK_REPLACE,
   MODERN_SYNC_SIGNATURES,
   hasModernSyncContract,
-  inspectModernAttach,
   patchModernClient,
 };
 

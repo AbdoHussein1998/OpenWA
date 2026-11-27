@@ -9,6 +9,7 @@ import { SwaggerModule } from '@nestjs/swagger';
 import { AppModule, DASHBOARD_DIST, dashboardServingEnabled, dashboardBuildPresent } from './app.module';
 import { ShutdownService } from './common/services/shutdown.service';
 import { LoggerService, LogLevel, createLogger } from './common/services/logger.service';
+import { applicationLogWriter } from './common/services/logging/log-writer';
 import { createSwaggerConfig, dropUnexpressibleOperations, exemptPublicOperations } from './config/swagger.config';
 import { registerUncaughtExceptionMonitor, registerUnhandledRejectionHandler } from './config/process-error-monitor';
 import { runBootstrapOrExit } from './config/bootstrap-fatal';
@@ -150,6 +151,7 @@ async function bootstrap() {
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.on(signal, () => {
       if (signalReceived) {
+        bootstrapLogger.fatal('Forced shutdown after second signal', { reasonCode: 'FORCED_SHUTDOWN', signal });
         process.exit(130);
       }
       signalReceived = true;
@@ -261,4 +263,5 @@ async function bootstrap() {
 void runBootstrapOrExit(bootstrap, {
   logger: createLogger('Bootstrap'),
   closeApp: () => (appInstance ? appInstance.close() : Promise.resolve()),
+  flushLogs: () => applicationLogWriter.flushWithin(),
 });

@@ -1,7 +1,7 @@
 /* istanbul ignore file -- PG-gated: only runs under DATABASE_TYPE=postgres (test-postgres CI job);
    skipped in the default test job, so its lines would be unread and skew the global coverage gate. */
 import 'reflect-metadata';
-import * as path from 'path';
+import { loadMigrationFiles } from '../../migration-files';
 import { DataSource, DataSourceOptions } from 'typeorm';
 import { createBootDataSource } from '../../pg-boot-migrations';
 
@@ -38,7 +38,7 @@ const POSTGRES_ENABLED = process.env.DATABASE_TYPE === 'postgres';
   const bootMigratorOptions = (): DataSourceOptions => ({
     type: 'postgres',
     ...connectionOptions,
-    migrations: [path.join(__dirname, '..', '*{.ts,.js}')],
+    migrations: loadMigrationFiles('data'),
     ...(useCustomSearchPath ? { extra: { options: `-c search_path=${schema},public` } } : {}),
   });
 

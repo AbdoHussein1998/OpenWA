@@ -5,6 +5,7 @@
  */
 
 import { createLogger } from '../common/services/logger.service';
+import type { EffectiveNetworkConfig } from './network/effective-network-config';
 
 const logger = createLogger('WebVersion');
 
@@ -195,6 +196,13 @@ export async function resolveWebVersionPin(fetcher: typeof fetch = fetch): Promi
   const pin = buildRemotePin(current);
   warnRemoteTrustOnce(pin);
   return pin;
+}
+
+/** A proxied Chromium session must not trigger the backend registry lookup or
+ * supply a remote HTML cache that the library may retrieve outside Chromium.
+ * Native version selection is a compatibility fallback, not egress certification. */
+export function resolveSessionWebVersionPin(network: EffectiveNetworkConfig, fetcher: typeof fetch = fetch): Promise<WebVersionPin | undefined> {
+  return network.mode === 'direct' ? resolveWebVersionPin(fetcher) : Promise.resolve(undefined);
 }
 
 /**

@@ -1,3 +1,5 @@
+import { lifecycleEvent } from '../../common/services/logging/log-lifecycle';
+import { LogLevel } from '../../common/services/logger.service';
 import { ConflictException, HttpStatus } from '@nestjs/common';
 import { EngineRegistry } from '../../engine/engine-registry.service';
 import { IWhatsAppEngine } from '../../engine/interfaces/whatsapp-engine.interface';
@@ -64,6 +66,10 @@ export class SessionLifecycleFences {
     label: 'destroy' | 'disconnect' | 'force-destroy' | 'logout',
     sessionName?: string,
   ): Promise<boolean> {
+    const started = Date.now();
+    lifecycleEvent(this.logger, LogLevel.INFO, 'session.engine.teardown_started', label, 'Engine teardown requested', {
+      sessionId, status: 'started',
+    });
     const raw = teardown(engine);
     if (label === 'logout' && sessionName) {
       this.trackPendingCredentialTeardown(sessionName, raw);
@@ -76,8 +82,14 @@ export class SessionLifecycleFences {
           timer = setTimeout(() => reject(new Error(`engine.${label}() timed out`)), 10_000);
         }),
       ]);
+      lifecycleEvent(this.logger, LogLevel.INFO, 'session.engine.teardown_returned', label, 'Engine teardown promise returned', {
+        sessionId, status: 'succeeded', elapsedMs: Math.max(0, Date.now() - started),
+      });
       return true;
     } catch (err) {
+      lifecycleEvent(this.logger, LogLevel.WARN, 'session.engine.teardown_incomplete', label, 'Engine teardown rejected or timed out', {
+        sessionId, status: 'failed', reasonCode: 'ENGINE_TEARDOWN_INCOMPLETE', elapsedMs: Math.max(0, Date.now() - started),
+      });
       this.logger.error(`Failed to ${label} engine for session ${sessionId}`, String(err), {
         sessionId,
         action: `engine_${label}_failed`,

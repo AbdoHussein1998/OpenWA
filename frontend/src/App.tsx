@@ -140,6 +140,8 @@ const MessageTester = lazy(() =>
   })),
 );
 
+const Proxies = lazy(() => import('./pages/Proxies').then(m => ({ default: m.Proxies })));
+
 const Infrastructure = lazy(() =>
   import('./pages/Infrastructure').then(m => ({
     default: m.Infrastructure,
@@ -528,6 +530,11 @@ function AppContent() {
                     <MessageTester />
                   </RoleRoute>
                 }
+              />
+
+              <Route
+                path="admin/proxies"
+                element={<RoleRoute role={effectiveRole} path="/admin/proxies"><Proxies /></RoleRoute>}
               />
 
               <Route

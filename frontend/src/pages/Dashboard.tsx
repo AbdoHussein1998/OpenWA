@@ -1,3 +1,4 @@
+import { ProxyBadge } from '../components/ProxyBadge';
 import { Suspense } from 'react';
 import { lazyWithRetry as lazy } from '../utils/lazyWithRetry';
 import { useNavigate } from 'react-router-dom';
@@ -22,7 +23,7 @@ export function Dashboard() {
   const { t } = useTranslation();
   useDocumentTitle(t('dashboard.title'));
   const navigate = useNavigate();
-  const { data: sessions = [], isLoading: loadingSessions, error: sessionsError } = useSessionsQuery();
+  const { data: sessions = [], isLoading: loadingSessions, error: sessionsError } = useSessionsQuery(true);
   const { data: stats } = useSessionStatsQuery();
   const { data: webhooks = [] } = useWebhooksQuery();
   // /stats/overview is ADMIN-only; for a non-admin key it 403s → overview stays undefined and the
@@ -148,6 +149,7 @@ export function Dashboard() {
               <div key={session.id} className="table-row">
                 <div className="session-info-cell">
                   <span className="session-id">{session.id.substring(0, 12)}</span>
+                  <ProxyBadge proxy={session.proxy} />
                   <span className="session-name" title={session.name}>
                     {session.name}
                   </span>

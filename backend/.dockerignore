@@ -69,3 +69,9 @@ temp/
 
 # Helm chart — deployment artifact, not a build input
 charts/
+
+# Retired local development artifacts (not application build inputs)
+package-lock.backup.json
+openwa-option-a.patch
+Deadcode_Phase_*_Remove_Obsolete_Files.ps1
+DELETED_FILES.txt

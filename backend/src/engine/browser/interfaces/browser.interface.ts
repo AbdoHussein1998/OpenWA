@@ -39,3 +39,9 @@ export interface BrowserInterface {
    */
   matchesExecutable(commandLine: string): boolean;
 }
+
+/** Trusted, source-registered Chromium-family driver. Runtime/profile/network policy
+ * belongs to the common provider and lifecycle, not to this implementation. */
+export interface ChromiumBrowserDriver extends BrowserInterface {
+  readonly displayName: string;
+}

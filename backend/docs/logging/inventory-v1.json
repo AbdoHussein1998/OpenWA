@@ -1,0 +1,7059 @@
+{
+  "scope": "Production TypeScript syntactic candidates; not type-resolved or runtime coverage",
+  "sourceFiles": 657,
+  "counts": {
+    "factory.custom": 68,
+    "call.logger_candidate": 777,
+    "output.writer": 1,
+    "output.console": 16,
+    "output.emergency": 11,
+    "output.stdio": 4,
+    "factory.nest": 8,
+    "factory.native": 3
+  },
+  "methods": {
+    "log": 197,
+    "warn": 282,
+    "debug": 66,
+    "event": 91,
+    "error": 141
+  },
+  "subsystems": {
+    "common/cache": 15,
+    "common/security": 2,
+    "common/services": 7,
+    "common/storage": 18,
+    "common/throttler": 2,
+    "config/bootstrap-fatal.ts": 1,
+    "config/process-error-monitor.ts": 3,
+    "config/storage-root.ts": 1,
+    "core/hooks": 7,
+    "core/plugins": 59,
+    "database/sqlite-file-permissions.ts": 1,
+    "engine/adapters": 205,
+    "engine/browser": 19,
+    "engine/builtin": 6,
+    "engine/engine.factory.ts": 6,
+    "engine/identity": 3,
+    "engine/wa-web-version.ts": 2,
+    "main.ts": 4,
+    "modules/audit": 5,
+    "modules/auth": 27,
+    "modules/automation": 8,
+    "modules/chat-media": 8,
+    "modules/contact": 1,
+    "modules/docker": 33,
+    "modules/events": 14,
+    "modules/infra": 24,
+    "modules/integration": 22,
+    "modules/mcp": 6,
+    "modules/media": 3,
+    "modules/message": 48,
+    "modules/metrics": 1,
+    "modules/plugins": 5,
+    "modules/queue": 6,
+    "modules/search": 4,
+    "modules/session": 127,
+    "modules/status-store": 8,
+    "modules/takeover": 4,
+    "modules/teamleader": 23,
+    "modules/template": 2,
+    "modules/webhook": 37
+  },
+  "structured": {
+    "calls": 91,
+    "distinctLiteralEvents": 84,
+    "dynamicEvents": 0
+  },
+  "rows": [
+    {
+      "file": "common/cache/cache.service.ts",
+      "line": 35,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "common/cache/cache.service.ts",
+      "line": 44,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "common/cache/cache.service.ts",
+      "line": 63,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "common/cache/cache.service.ts",
+      "line": 84,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/cache/cache.service.ts",
+      "line": 88,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "common/cache/cache.service.ts",
+      "line": 106,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "common/cache/cache.service.ts",
+      "line": 155,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/cache/cache.service.ts",
+      "line": 165,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/cache/cache.service.ts",
+      "line": 177,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/cache/cache.service.ts",
+      "line": 187,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/cache/cache.service.ts",
+      "line": 198,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/cache/cache.service.ts",
+      "line": 208,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/cache/cache.service.ts",
+      "line": 220,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/cache/cache.service.ts",
+      "line": 230,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/cache/cache.service.ts",
+      "line": 242,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/cache/cache.service.ts",
+      "line": 252,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/security/proxy-aware-throttler.guard.ts",
+      "line": 6,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "common/security/proxy-aware-throttler.guard.ts",
+      "line": 53,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/security/ssrf-guard.ts",
+      "line": 32,
+      "kind": "call.logger_candidate",
+      "target": "logger?.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/services/logger.service.ts",
+      "line": 127,
+      "kind": "call.logger_candidate",
+      "target": "this.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "operation.started",
+      "operation": null,
+      "metadata": {
+        "keys": [
+          "status"
+        ],
+        "dynamic": true
+      }
+    },
+    {
+      "file": "common/services/logger.service.ts",
+      "line": 130,
+      "kind": "call.logger_candidate",
+      "target": "this.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "operation.succeeded",
+      "operation": null,
+      "metadata": {
+        "keys": [
+          "elapsedMs",
+          "status"
+        ],
+        "dynamic": true
+      }
+    },
+    {
+      "file": "common/services/logger.service.ts",
+      "line": 134,
+      "kind": "call.logger_candidate",
+      "target": "this.event",
+      "method": "event",
+      "level": "LogLevel.ERROR",
+      "eventType": "operation.failed",
+      "operation": null,
+      "metadata": {
+        "keys": [
+          "elapsedMs",
+          "error",
+          "status"
+        ],
+        "dynamic": true
+      }
+    },
+    {
+      "file": "common/services/logger.service.ts",
+      "line": 192,
+      "kind": "output.writer",
+      "target": "applicationLogWriter.write",
+      "method": "write"
+    },
+    {
+      "file": "common/services/logger.service.ts",
+      "line": 197,
+      "kind": "output.console",
+      "target": "console.error",
+      "method": "error"
+    },
+    {
+      "file": "common/services/logger.service.ts",
+      "line": 198,
+      "kind": "output.console",
+      "target": "console.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/services/logger.service.ts",
+      "line": 199,
+      "kind": "output.console",
+      "target": "console.log",
+      "method": "log"
+    },
+    {
+      "file": "common/services/logger.service.ts",
+      "line": 202,
+      "kind": "output.emergency",
+      "target": "emergencyLog"
+    },
+    {
+      "file": "common/services/logger.service.ts",
+      "line": 269,
+      "kind": "factory.custom",
+      "target": "LoggerService"
+    },
+    {
+      "file": "common/services/logging/daily-log-archive.service.ts",
+      "line": 92,
+      "kind": "output.emergency",
+      "target": "emergencyLog"
+    },
+    {
+      "file": "common/services/logging/daily-log-archive.service.ts",
+      "line": 107,
+      "kind": "output.emergency",
+      "target": "emergencyLog"
+    },
+    {
+      "file": "common/services/logging/daily-log-archive.service.ts",
+      "line": 113,
+      "kind": "output.emergency",
+      "target": "emergencyLog"
+    },
+    {
+      "file": "common/services/logging/daily-log-archive.service.ts",
+      "line": 384,
+      "kind": "output.emergency",
+      "target": "emergencyLog"
+    },
+    {
+      "file": "common/services/logging/daily-log-archive.service.ts",
+      "line": 386,
+      "kind": "output.emergency",
+      "target": "emergencyLog"
+    },
+    {
+      "file": "common/services/logging/daily-log-archive.service.ts",
+      "line": 387,
+      "kind": "output.emergency",
+      "target": "emergencyLog"
+    },
+    {
+      "file": "common/services/logging/log-writer.ts",
+      "line": 16,
+      "kind": "output.stdio",
+      "target": "process.stderr.write",
+      "method": "write"
+    },
+    {
+      "file": "common/services/logging/log-writer.ts",
+      "line": 46,
+      "kind": "output.emergency",
+      "target": "emergencyLog"
+    },
+    {
+      "file": "common/services/logging/log-writer.ts",
+      "line": 50,
+      "kind": "output.emergency",
+      "target": "emergencyLog"
+    },
+    {
+      "file": "common/services/logging/log-writer.ts",
+      "line": 57,
+      "kind": "output.emergency",
+      "target": "emergencyLog"
+    },
+    {
+      "file": "common/services/logging/log-writer.ts",
+      "line": 71,
+      "kind": "output.emergency",
+      "target": "emergencyLog"
+    },
+    {
+      "file": "common/services/shutdown.service.ts",
+      "line": 10,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "common/services/shutdown.service.ts",
+      "line": 34,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "common/services/shutdown.service.ts",
+      "line": 51,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "common/services/shutdown.service.ts",
+      "line": 54,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "common/services/shutdown.service.ts",
+      "line": 68,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "common/storage/storage-transfer.ts",
+      "line": 37,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/storage/storage-transfer.ts",
+      "line": 53,
+      "kind": "call.logger_candidate",
+      "target": "logger.error",
+      "method": "error"
+    },
+    {
+      "file": "common/storage/storage-transfer.ts",
+      "line": 65,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/storage/storage-transfer.ts",
+      "line": 114,
+      "kind": "call.logger_candidate",
+      "target": "logger.error",
+      "method": "error"
+    },
+    {
+      "file": "common/storage/storage-transfer.ts",
+      "line": 118,
+      "kind": "call.logger_candidate",
+      "target": "logger.error",
+      "method": "error"
+    },
+    {
+      "file": "common/storage/storage-transfer.ts",
+      "line": 165,
+      "kind": "call.logger_candidate",
+      "target": "logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "common/storage/storage-transfer.ts",
+      "line": 169,
+      "kind": "call.logger_candidate",
+      "target": "logger.error",
+      "method": "error"
+    },
+    {
+      "file": "common/storage/storage-transfer.ts",
+      "line": 179,
+      "kind": "call.logger_candidate",
+      "target": "logger.log",
+      "method": "log"
+    },
+    {
+      "file": "common/storage/storage-transfer.ts",
+      "line": 184,
+      "kind": "call.logger_candidate",
+      "target": "logger.error",
+      "method": "error"
+    },
+    {
+      "file": "common/storage/storage.service.ts",
+      "line": 54,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "common/storage/storage.service.ts",
+      "line": 114,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "common/storage/storage.service.ts",
+      "line": 122,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "common/storage/storage.service.ts",
+      "line": 124,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "common/storage/storage.service.ts",
+      "line": 128,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "common/storage/storage.service.ts",
+      "line": 135,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/storage/storage.service.ts",
+      "line": 205,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/storage/storage.service.ts",
+      "line": 317,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "common/storage/storage.service.ts",
+      "line": 337,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "common/storage/storage.service.ts",
+      "line": 492,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "common/throttler/redis-throttler.storage.ts",
+      "line": 50,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "common/throttler/redis-throttler.storage.ts",
+      "line": 57,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/throttler/redis-throttler.storage.ts",
+      "line": 106,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/utils/secret-file.ts",
+      "line": 22,
+      "kind": "output.console",
+      "target": "console.warn",
+      "method": "warn"
+    },
+    {
+      "file": "common/utils/secret-file.ts",
+      "line": 30,
+      "kind": "output.console",
+      "target": "console.warn",
+      "method": "warn"
+    },
+    {
+      "file": "config/bootstrap-fatal.ts",
+      "line": 49,
+      "kind": "call.logger_candidate",
+      "target": "deps.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "config/load-env.ts",
+      "line": 59,
+      "kind": "output.console",
+      "target": "console.log",
+      "method": "log"
+    },
+    {
+      "file": "config/load-env.ts",
+      "line": 71,
+      "kind": "output.console",
+      "target": "console.log",
+      "method": "log"
+    },
+    {
+      "file": "config/load-env.ts",
+      "line": 74,
+      "kind": "output.console",
+      "target": "console.log",
+      "method": "log"
+    },
+    {
+      "file": "config/load-env.ts",
+      "line": 98,
+      "kind": "output.console",
+      "target": "console.log",
+      "method": "log"
+    },
+    {
+      "file": "config/process-error-monitor.ts",
+      "line": 54,
+      "kind": "call.logger_candidate",
+      "target": "logger.error",
+      "method": "error"
+    },
+    {
+      "file": "config/process-error-monitor.ts",
+      "line": 87,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "config/process-error-monitor.ts",
+      "line": 95,
+      "kind": "call.logger_candidate",
+      "target": "logger.error",
+      "method": "error"
+    },
+    {
+      "file": "config/storage-root.ts",
+      "line": 69,
+      "kind": "call.logger_candidate",
+      "target": "options.logger?.warn",
+      "method": "warn"
+    },
+    {
+      "file": "configure-app.ts",
+      "line": 187,
+      "kind": "output.console",
+      "target": "console.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/hooks/hook-manager.service.ts",
+      "line": 7,
+      "kind": "factory.nest",
+      "target": "Logger"
+    },
+    {
+      "file": "core/hooks/hook-manager.service.ts",
+      "line": 44,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "core/hooks/hook-manager.service.ts",
+      "line": 64,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "core/hooks/hook-manager.service.ts",
+      "line": 83,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "core/hooks/hook-manager.service.ts",
+      "line": 97,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/hooks/hook-manager.service.ts",
+      "line": 161,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "core/hooks/hook-manager.service.ts",
+      "line": 169,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "core/hooks/sending-gate.ts",
+      "line": 5,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "core/hooks/sending-gate.ts",
+      "line": 74,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-capability-context.ts",
+      "line": 226,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "core/plugins/plugin-capability-context.ts",
+      "line": 228,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "core/plugins/plugin-capability-context.ts",
+      "line": 230,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-capability-context.ts",
+      "line": 232,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "core/plugins/plugin-capability-context.ts",
+      "line": 408,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-lifecycle.ts",
+      "line": 98,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "core/plugins/plugin-lifecycle.ts",
+      "line": 161,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "core/plugins/plugin-lifecycle.ts",
+      "line": 195,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "core/plugins/plugin-lifecycle.ts",
+      "line": 225,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "core/plugins/plugin-lifecycle.ts",
+      "line": 248,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "core/plugins/plugin-lifecycle.ts",
+      "line": 280,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "core/plugins/plugin-lifecycle.ts",
+      "line": 340,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "core/plugins/plugin-loader.service.ts",
+      "line": 98,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "core/plugins/plugin-loader.service.ts",
+      "line": 243,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "core/plugins/plugin-loader.service.ts",
+      "line": 264,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "core/plugins/plugin-package-scanner.ts",
+      "line": 101,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-package-scanner.ts",
+      "line": 112,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "core/plugins/plugin-package-scanner.ts",
+      "line": 135,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-package-scanner.ts",
+      "line": 146,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "core/plugins/plugin-package-scanner.ts",
+      "line": 169,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "core/plugins/plugin-package-scanner.ts",
+      "line": 181,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-package-scanner.ts",
+      "line": 187,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "core/plugins/plugin-package-scanner.ts",
+      "line": 202,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "core/plugins/plugin-package-scanner.ts",
+      "line": 208,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-package-scanner.ts",
+      "line": 218,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-package-scanner.ts",
+      "line": 230,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "core/plugins/plugin-package-scanner.ts",
+      "line": 273,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-package-scanner.ts",
+      "line": 279,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-package-scanner.ts",
+      "line": 285,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-package-scanner.ts",
+      "line": 291,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "core/plugins/plugin-package-scanner.ts",
+      "line": 370,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "core/plugins/plugin-sandbox-bridge.ts",
+      "line": 135,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-sandbox-bridge.ts",
+      "line": 265,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-sandbox-bridge.ts",
+      "line": 316,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-sandbox-bridge.ts",
+      "line": 367,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-sandbox-bridge.ts",
+      "line": 381,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-sandbox-bridge.ts",
+      "line": 412,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-sandbox-bridge.ts",
+      "line": 456,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "core/plugins/plugin-sandbox-bridge.ts",
+      "line": 480,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-sandbox-bridge.ts",
+      "line": 514,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-sandbox-bridge.ts",
+      "line": 532,
+      "kind": "call.logger_candidate",
+      "target": "context.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "core/plugins/plugin-sandbox-bridge.ts",
+      "line": 555,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-sandbox-bridge.ts",
+      "line": 574,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-sandbox-bridge.ts",
+      "line": 597,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-storage.service.ts",
+      "line": 65,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "core/plugins/plugin-storage.service.ts",
+      "line": 87,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "core/plugins/plugin-storage.service.ts",
+      "line": 92,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "core/plugins/plugin-storage.service.ts",
+      "line": 115,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "core/plugins/plugin-storage.service.ts",
+      "line": 238,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-storage.service.ts",
+      "line": 246,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "core/plugins/plugin-storage.service.ts",
+      "line": 248,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-storage.service.ts",
+      "line": 319,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin-storage.service.ts",
+      "line": 332,
+      "kind": "call.logger_candidate",
+      "target": "logger.error",
+      "method": "error"
+    },
+    {
+      "file": "core/plugins/plugin-storage.service.ts",
+      "line": 354,
+      "kind": "call.logger_candidate",
+      "target": "logger.error",
+      "method": "error"
+    },
+    {
+      "file": "core/plugins/plugin-storage.service.ts",
+      "line": 374,
+      "kind": "call.logger_candidate",
+      "target": "logger.error",
+      "method": "error"
+    },
+    {
+      "file": "core/plugins/plugin-storage.service.ts",
+      "line": 397,
+      "kind": "call.logger_candidate",
+      "target": "logger.error",
+      "method": "error"
+    },
+    {
+      "file": "core/plugins/plugin-uninstaller.ts",
+      "line": 75,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "core/plugins/plugin.interfaces.ts",
+      "line": 390,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin.interfaces.ts",
+      "line": 419,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/plugin.interfaces.ts",
+      "line": 427,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "core/plugins/sandbox/worker-bootstrap.ts",
+      "line": 126,
+      "kind": "call.logger_candidate",
+      "target": "logger.error",
+      "method": "error"
+    },
+    {
+      "file": "database/sqlite-file-permissions.ts",
+      "line": 47,
+      "kind": "factory.nest",
+      "target": "Logger"
+    },
+    {
+      "file": "database/sqlite-file-permissions.ts",
+      "line": 56,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-catalog.ts",
+      "line": 47,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-contacts.ts",
+      "line": 77,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/baileys-contacts.ts",
+      "line": 287,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-events.ts",
+      "line": 173,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-events.ts",
+      "line": 197,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/baileys-events.ts",
+      "line": 312,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-events.ts",
+      "line": 318,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/baileys-events.ts",
+      "line": 723,
+      "kind": "factory.native",
+      "target": "createSilentLogger"
+    },
+    {
+      "file": "engine/adapters/baileys-events.ts",
+      "line": 813,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-events.ts",
+      "line": 825,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-events.ts",
+      "line": 843,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-groups.ts",
+      "line": 161,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/baileys-groups.ts",
+      "line": 364,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-history.ts",
+      "line": 106,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/baileys-history.ts",
+      "line": 109,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-history.ts",
+      "line": 114,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/baileys-history.ts",
+      "line": 116,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-lifecycle.ts",
+      "line": 149,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "engine.baileys.initialize",
+      "operation": "initialize",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/baileys-lifecycle.ts",
+      "line": 169,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "engine.baileys.connect",
+      "operation": "connect",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/baileys-lifecycle.ts",
+      "line": 191,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/baileys-lifecycle.ts",
+      "line": 200,
+      "kind": "factory.native",
+      "target": "createBaileysLogger"
+    },
+    {
+      "file": "engine/adapters/baileys-lifecycle.ts",
+      "line": 291,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-lifecycle.ts",
+      "line": 309,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/baileys-lifecycle.ts",
+      "line": 317,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/baileys-lifecycle.ts",
+      "line": 332,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/baileys-lifecycle.ts",
+      "line": 412,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.WARN",
+      "eventType": "engine.baileys.connection_closed",
+      "operation": "handleConnectionUpdate",
+      "metadata": {
+        "keys": [
+          "actorType",
+          "sessionId"
+        ],
+        "dynamic": true
+      }
+    },
+    {
+      "file": "engine/adapters/baileys-lifecycle.ts",
+      "line": 463,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/baileys-lifecycle.ts",
+      "line": 535,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/baileys-lifecycle.ts",
+      "line": 550,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "engine.baileys.reconnect_scheduled",
+      "operation": "scheduleReconnect",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/baileys-lifecycle.ts",
+      "line": 564,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-lifecycle.ts",
+      "line": 588,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/baileys-lifecycle.ts",
+      "line": 608,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "engine.baileys.logout_requested",
+      "operation": "logout",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/baileys-lifecycle.ts",
+      "line": 706,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.WARN",
+      "eventType": "engine.baileys.remote_logout",
+      "operation": "handleRemoteLoggedOut",
+      "metadata": {
+        "keys": [
+          "actorType",
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/baileys-lifecycle.ts",
+      "line": 750,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/baileys-lifecycle.ts",
+      "line": 752,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-logger.ts",
+      "line": 28,
+      "kind": "factory.native",
+      "target": "createSilentLogger"
+    },
+    {
+      "file": "engine/adapters/baileys-logger.ts",
+      "line": 30,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "engine/adapters/baileys-logger.ts",
+      "line": 41,
+      "kind": "call.logger_candidate",
+      "target": "application.event",
+      "method": "event",
+      "level": "TO_APP_LEVEL[level]",
+      "eventType": "engine.baileys.native_diagnostic",
+      "operation": "nativeLog",
+      "metadata": {
+        "keys": [
+          "action",
+          "reasonCode"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/baileys-message-store.service.ts",
+      "line": 36,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "engine/adapters/baileys-message-store.service.ts",
+      "line": 78,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-messaging.ts",
+      "line": 196,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-messaging.ts",
+      "line": 240,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-messaging.ts",
+      "line": 614,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-messaging.ts",
+      "line": 646,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-version-resolver.ts",
+      "line": 69,
+      "kind": "call.logger_candidate",
+      "target": "this.options.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-version-resolver.ts",
+      "line": 90,
+      "kind": "call.logger_candidate",
+      "target": "this.options.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/baileys-version-resolver.ts",
+      "line": 97,
+      "kind": "call.logger_candidate",
+      "target": "this.options.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-version-resolver.ts",
+      "line": 123,
+      "kind": "call.logger_candidate",
+      "target": "this.options.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-version-resolver.ts",
+      "line": 128,
+      "kind": "call.logger_candidate",
+      "target": "this.options.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-version-resolver.ts",
+      "line": 171,
+      "kind": "call.logger_candidate",
+      "target": "this.options.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-version-resolver.ts",
+      "line": 176,
+      "kind": "call.logger_candidate",
+      "target": "this.options.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys-version-resolver.ts",
+      "line": 194,
+      "kind": "call.logger_candidate",
+      "target": "this.options.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/baileys.adapter.ts",
+      "line": 64,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "engine/adapters/chromium-profile-hygiene.ts",
+      "line": 27,
+      "kind": "call.logger_candidate",
+      "target": "logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/chromium-profile-hygiene.ts",
+      "line": 71,
+      "kind": "call.logger_candidate",
+      "target": "logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/chromium-profile-hygiene.ts",
+      "line": 77,
+      "kind": "call.logger_candidate",
+      "target": "logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/chromium-profile-hygiene.ts",
+      "line": 83,
+      "kind": "call.logger_candidate",
+      "target": "logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/chromium-profile-hygiene.ts",
+      "line": 119,
+      "kind": "call.logger_candidate",
+      "target": "logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/whatsapp-web-js.adapter.ts",
+      "line": 186,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "engine/adapters/whatsapp-web-js.adapter.ts",
+      "line": 423,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/whatsapp-web-js.adapter.ts",
+      "line": 450,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/whatsapp-web-js.adapter.ts",
+      "line": 462,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/whatsapp-web-js.adapter.ts",
+      "line": 479,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/whatsapp-web-js.adapter.ts",
+      "line": 488,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/whatsapp-web-js.adapter.ts",
+      "line": 505,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-calls.ts",
+      "line": 70,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-channels.ts",
+      "line": 220,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-chats.ts",
+      "line": 43,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-chats.ts",
+      "line": 124,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-chats.ts",
+      "line": 145,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-chats.ts",
+      "line": 166,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-chats.ts",
+      "line": 198,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-chats.ts",
+      "line": 285,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-chats.ts",
+      "line": 308,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-chats.ts",
+      "line": 349,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-contacts.ts",
+      "line": 62,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-contacts.ts",
+      "line": 106,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-contacts.ts",
+      "line": 112,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-contacts.ts",
+      "line": 119,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-contacts.ts",
+      "line": 142,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-contacts.ts",
+      "line": 164,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-group-events.ts",
+      "line": 130,
+      "kind": "call.logger_candidate",
+      "target": "host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-groups.ts",
+      "line": 157,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-groups.ts",
+      "line": 346,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-groups.ts",
+      "line": 356,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-groups.ts",
+      "line": 394,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/wwebjs-groups.ts",
+      "line": 438,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-groups.ts",
+      "line": 444,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-labels.ts",
+      "line": 57,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/wwebjs-labels.ts",
+      "line": 155,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 276,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.WARN",
+      "eventType": "engine.browser.lease_retained",
+      "operation": "releaseProfileLease",
+      "metadata": {
+        "keys": [
+          "action",
+          "reasonCode",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 318,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "engine.wwebjs.initialize",
+      "operation": "initialize",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 325,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 331,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 339,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 367,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 372,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 374,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 390,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 397,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 418,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 429,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 458,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 475,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.ERROR",
+      "eventType": "engine.browser.initialize_failed",
+      "operation": "initialize",
+      "metadata": {
+        "keys": [
+          "browserType",
+          "elapsedMs",
+          "reasonCode",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 503,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "engine.browser.launch_started",
+      "operation": "runInitAttempt",
+      "metadata": {
+        "keys": [
+          "browserType",
+          "headless",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 521,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 540,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 557,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 590,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "engine.browser.launch_succeeded",
+      "operation": "runInitAttempt",
+      "metadata": {
+        "keys": [
+          "browserPid",
+          "browserType",
+          "elapsedMs",
+          "headless",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 621,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "engine.browser.launch_started",
+      "operation": "runManagedInitAttempt",
+      "metadata": {
+        "keys": [
+          "browserType",
+          "browserVersion",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 653,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 660,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 674,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "engine.browser.launch_succeeded",
+      "operation": "runManagedInitAttempt",
+      "metadata": {
+        "keys": [
+          "browserPid",
+          "browserType",
+          "browserVersion",
+          "elapsedMs",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 717,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 741,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 824,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 875,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 910,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 926,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 976,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 986,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.WARN",
+      "eventType": "engine.browser.process_error",
+      "operation": "observeBrowser",
+      "metadata": {
+        "keys": [
+          "action",
+          "browserPid",
+          "reasonCode",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 994,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "engine.browser.process_supervised",
+      "operation": "observeBrowser",
+      "metadata": {
+        "keys": [
+          "action",
+          "browserPid",
+          "headless",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1002,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1043,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1060,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.WARN",
+      "eventType": "engine.browser.death_observed",
+      "operation": "handlePuppeteerDeath",
+      "metadata": {
+        "keys": [
+          "actorType",
+          "observedReason",
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1138,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1182,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1194,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1207,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1219,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1231,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1275,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1286,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1328,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1363,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1384,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1414,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1518,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "engine.browser.teardown_started",
+      "operation": null,
+      "metadata": {
+        "keys": [
+          "browserPid",
+          "forced",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1541,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1563,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1569,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1586,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1609,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.ERROR",
+      "eventType": "engine.browser.teardown_failed",
+      "operation": null,
+      "metadata": {
+        "keys": [
+          "browserPid",
+          "elapsedMs",
+          "forced",
+          "reasonCode",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1628,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.ERROR",
+      "eventType": "engine.browser.teardown_failed",
+      "operation": null,
+      "metadata": {
+        "keys": [
+          "elapsedMs",
+          "forced",
+          "reasonCode",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1637,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "engine.browser.teardown_succeeded",
+      "operation": null,
+      "metadata": {
+        "keys": [
+          "action",
+          "browserPid",
+          "elapsedMs",
+          "forced",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1703,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "engine.wwebjs.disconnect_requested",
+      "operation": "disconnect",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1709,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "engine.wwebjs.logout_requested",
+      "operation": "logout",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1741,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1756,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1776,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "engine.wwebjs.destroy_requested",
+      "operation": "destroy",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1783,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.event",
+      "method": "event",
+      "level": "LogLevel.WARN",
+      "eventType": "engine.wwebjs.force_destroy_requested",
+      "operation": "forceDestroy",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1835,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1937,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1963,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 1987,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 2007,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 2020,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-lifecycle.ts",
+      "line": 2033,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-message-events.ts",
+      "line": 42,
+      "kind": "call.logger_candidate",
+      "target": "host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-message-events.ts",
+      "line": 62,
+      "kind": "call.logger_candidate",
+      "target": "host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-message-events.ts",
+      "line": 75,
+      "kind": "call.logger_candidate",
+      "target": "host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-message-events.ts",
+      "line": 86,
+      "kind": "call.logger_candidate",
+      "target": "host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-message-events.ts",
+      "line": 108,
+      "kind": "call.logger_candidate",
+      "target": "host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-message-events.ts",
+      "line": 117,
+      "kind": "call.logger_candidate",
+      "target": "host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-message-events.ts",
+      "line": 120,
+      "kind": "call.logger_candidate",
+      "target": "host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-message-events.ts",
+      "line": 137,
+      "kind": "call.logger_candidate",
+      "target": "host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-message-events.ts",
+      "line": 175,
+      "kind": "call.logger_candidate",
+      "target": "host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-message-events.ts",
+      "line": 199,
+      "kind": "call.logger_candidate",
+      "target": "host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-message-events.ts",
+      "line": 223,
+      "kind": "call.logger_candidate",
+      "target": "host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-messaging.ts",
+      "line": 299,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-messaging.ts",
+      "line": 570,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-messaging.ts",
+      "line": 592,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-messaging.ts",
+      "line": 689,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-messaging.ts",
+      "line": 708,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-messaging.ts",
+      "line": 729,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-messaging.ts",
+      "line": 759,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-messaging.ts",
+      "line": 798,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-messaging.ts",
+      "line": 812,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-messaging.ts",
+      "line": 822,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-messaging.ts",
+      "line": 833,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-onboarding.ts",
+      "line": 223,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/wwebjs-onboarding.ts",
+      "line": 243,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/wwebjs-onboarding.ts",
+      "line": 316,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-onboarding.ts",
+      "line": 338,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-onboarding.ts",
+      "line": 357,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/wwebjs-onboarding.ts",
+      "line": 371,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/wwebjs-onboarding.ts",
+      "line": 380,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-profile.ts",
+      "line": 65,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-profile.ts",
+      "line": 75,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-profile.ts",
+      "line": 81,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-profile.ts",
+      "line": 92,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/adapters/wwebjs-reconcile.ts",
+      "line": 176,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/wwebjs-reconcile.ts",
+      "line": 247,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-reconcile.ts",
+      "line": 262,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-reconcile.ts",
+      "line": 310,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-reconcile.ts",
+      "line": 336,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-reconcile.ts",
+      "line": 521,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-reconcile.ts",
+      "line": 554,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-reconcile.ts",
+      "line": 589,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-reconcile.ts",
+      "line": 598,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "engine/adapters/wwebjs-reconcile.ts",
+      "line": 679,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-reconcile.ts",
+      "line": 749,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-reconcile.ts",
+      "line": 761,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-reconcile.ts",
+      "line": 776,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-reconcile.ts",
+      "line": 811,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-reconcile.ts",
+      "line": 820,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-reconcile.ts",
+      "line": 835,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-status.ts",
+      "line": 126,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-status.ts",
+      "line": 208,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/adapters/wwebjs-stuck-auth.ts",
+      "line": 92,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-stuck-auth.ts",
+      "line": 124,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/adapters/wwebjs-stuck-auth.ts",
+      "line": 215,
+      "kind": "call.logger_candidate",
+      "target": "this.host.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/browser/browser-profile.manager.ts",
+      "line": 150,
+      "kind": "call.logger_candidate",
+      "target": "logger?.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/browser/browser-profile.manager.ts",
+      "line": 156,
+      "kind": "call.logger_candidate",
+      "target": "logger?.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/browser/browser-profile.manager.ts",
+      "line": 219,
+      "kind": "call.logger_candidate",
+      "target": "logger?.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/browser/browser-profile.manager.ts",
+      "line": 224,
+      "kind": "call.logger_candidate",
+      "target": "logger?.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/browser/browser-profile.manager.ts",
+      "line": 321,
+      "kind": "call.logger_candidate",
+      "target": "logger?.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/browser/browser-profile.manager.ts",
+      "line": 333,
+      "kind": "call.logger_candidate",
+      "target": "logger?.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/browser/browser-profile.manager.ts",
+      "line": 343,
+      "kind": "call.logger_candidate",
+      "target": "logger?.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/browser/browser-profile.manager.ts",
+      "line": 352,
+      "kind": "call.logger_candidate",
+      "target": "logger?.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/browser/browser-profile.manager.ts",
+      "line": 375,
+      "kind": "call.logger_candidate",
+      "target": "logger?.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/browser/browser-profile.manager.ts",
+      "line": 382,
+      "kind": "call.logger_candidate",
+      "target": "logger?.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/browser/browser-profile.manager.ts",
+      "line": 686,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/browser/browser-profile.manager.ts",
+      "line": 712,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/browser/browser-profile.manager.ts",
+      "line": 753,
+      "kind": "call.logger_candidate",
+      "target": "logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/browser/browser-profile.manager.ts",
+      "line": 759,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/browser/browser-profile.manager.ts",
+      "line": 784,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/browser/chromium-singleton-cleanup.ts",
+      "line": 25,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/browser/chromium-singleton-cleanup.ts",
+      "line": 39,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/browser/chromium-singleton-cleanup.ts",
+      "line": 51,
+      "kind": "call.logger_candidate",
+      "target": "logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/browser/chromium-singleton-cleanup.ts",
+      "line": 57,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/browser/staging/browser-plugin-staging-cli.ts",
+      "line": 83,
+      "kind": "output.stdio",
+      "target": "process.stderr.write",
+      "method": "write"
+    },
+    {
+      "file": "engine/browser/staging/browser-plugin-staging-cli.ts",
+      "line": 87,
+      "kind": "output.stdio",
+      "target": "process.stdout.write",
+      "method": "write"
+    },
+    {
+      "file": "engine/browser/staging/browser-plugin-staging-cli.ts",
+      "line": 90,
+      "kind": "output.stdio",
+      "target": "process.stderr.write",
+      "method": "write"
+    },
+    {
+      "file": "engine/builtin/baileys/index.ts",
+      "line": 27,
+      "kind": "call.logger_candidate",
+      "target": "context.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/builtin/baileys/index.ts",
+      "line": 32,
+      "kind": "call.logger_candidate",
+      "target": "context.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/builtin/baileys/index.ts",
+      "line": 37,
+      "kind": "call.logger_candidate",
+      "target": "context.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/builtin/whatsapp-web-js/index.ts",
+      "line": 35,
+      "kind": "call.logger_candidate",
+      "target": "context.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/builtin/whatsapp-web-js/index.ts",
+      "line": 40,
+      "kind": "call.logger_candidate",
+      "target": "context.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/builtin/whatsapp-web-js/index.ts",
+      "line": 45,
+      "kind": "call.logger_candidate",
+      "target": "context.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/engine.factory.ts",
+      "line": 63,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "engine/engine.factory.ts",
+      "line": 201,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/engine.factory.ts",
+      "line": 212,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "engine/engine.factory.ts",
+      "line": 293,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/engine.factory.ts",
+      "line": 322,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/engine.factory.ts",
+      "line": 431,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/engine.factory.ts",
+      "line": 446,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/identity/lid-mapping-store.service.ts",
+      "line": 53,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "engine/identity/lid-mapping-store.service.ts",
+      "line": 95,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "engine/identity/lid-mapping-store.service.ts",
+      "line": 99,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/identity/lid-mapping-store.service.ts",
+      "line": 133,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/wa-web-version.ts",
+      "line": 9,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "engine/wa-web-version.ts",
+      "line": 56,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "engine/wa-web-version.ts",
+      "line": 83,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "main.ts",
+      "line": 48,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "main.ts",
+      "line": 61,
+      "kind": "call.logger_candidate",
+      "target": "bootstrapLogger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "main.ts",
+      "line": 90,
+      "kind": "call.logger_candidate",
+      "target": "bootstrapLogger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "main.ts",
+      "line": 113,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "main.ts",
+      "line": 126,
+      "kind": "call.logger_candidate",
+      "target": "bootstrapLogger.log",
+      "method": "log"
+    },
+    {
+      "file": "main.ts",
+      "line": 202,
+      "kind": "call.logger_candidate",
+      "target": "bootstrapLogger.log",
+      "method": "log"
+    },
+    {
+      "file": "main.ts",
+      "line": 215,
+      "kind": "output.console",
+      "target": "console.log",
+      "method": "log"
+    },
+    {
+      "file": "main.ts",
+      "line": 217,
+      "kind": "output.console",
+      "target": "console.log",
+      "method": "log"
+    },
+    {
+      "file": "main.ts",
+      "line": 223,
+      "kind": "output.console",
+      "target": "console.log",
+      "method": "log"
+    },
+    {
+      "file": "main.ts",
+      "line": 225,
+      "kind": "output.console",
+      "target": "console.log",
+      "method": "log"
+    },
+    {
+      "file": "main.ts",
+      "line": 227,
+      "kind": "output.console",
+      "target": "console.warn",
+      "method": "warn"
+    },
+    {
+      "file": "main.ts",
+      "line": 244,
+      "kind": "output.console",
+      "target": "console.warn",
+      "method": "warn"
+    },
+    {
+      "file": "main.ts",
+      "line": 262,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/audit/audit.service.ts",
+      "line": 40,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/audit/audit.service.ts",
+      "line": 55,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/audit/audit.service.ts",
+      "line": 61,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/audit/audit.service.ts",
+      "line": 67,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/audit/audit.service.ts",
+      "line": 69,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/audit/audit.service.ts",
+      "line": 124,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/auth/api-key-usage-tracker.service.ts",
+      "line": 20,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/auth/api-key-usage-tracker.service.ts",
+      "line": 66,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/api-key-usage-tracker.service.ts",
+      "line": 77,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/auth/api-key-usage-tracker.service.ts",
+      "line": 124,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/auth/api-keys/api-key-management.service.ts",
+      "line": 19,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/auth/api-keys/api-key-management.service.ts",
+      "line": 133,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/api-keys/api-key-management.service.ts",
+      "line": 397,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/api-keys/api-key-provisioning.service.ts",
+      "line": 15,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/auth/api-keys/api-key-provisioning.service.ts",
+      "line": 81,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/api-keys/api-key-socket-eviction.service.ts",
+      "line": 12,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/auth/api-keys/api-key-socket-eviction.service.ts",
+      "line": 31,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/auth/authentication/api-key-authenticator.service.ts",
+      "line": 15,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/auth/authentication/api-key-authenticator.service.ts",
+      "line": 46,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/auth/bootstrap/api-key-bootstrap.service.ts",
+      "line": 16,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/auth/bootstrap/api-key-bootstrap.service.ts",
+      "line": 46,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/auth/bootstrap/api-key-bootstrap.service.ts",
+      "line": 74,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/bootstrap/api-key-bootstrap.service.ts",
+      "line": 75,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/bootstrap/api-key-bootstrap.service.ts",
+      "line": 78,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/bootstrap/api-key-bootstrap.service.ts",
+      "line": 79,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/bootstrap/api-key-bootstrap.service.ts",
+      "line": 82,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/bootstrap/api-key-bootstrap.service.ts",
+      "line": 83,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/bootstrap/api-key-bootstrap.service.ts",
+      "line": 86,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/bootstrap/api-key-bootstrap.service.ts",
+      "line": 89,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/bootstrap/api-key-bootstrap.service.ts",
+      "line": 92,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/bootstrap/api-key-bootstrap.service.ts",
+      "line": 96,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/bootstrap/api-key-bootstrap.service.ts",
+      "line": 99,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/bootstrap/api-key-bootstrap.service.ts",
+      "line": 106,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/bootstrap/api-key-bootstrap.service.ts",
+      "line": 107,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/bootstrap/api-key-bootstrap.service.ts",
+      "line": 110,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/bootstrap/api-key-bootstrap.service.ts",
+      "line": 158,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/auth/bootstrap/bootstrap-key-file.ts",
+      "line": 33,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/auth/bootstrap/bootstrap-key-file.ts",
+      "line": 48,
+      "kind": "call.logger_candidate",
+      "target": "logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/auth/bootstrap/bootstrap-key-file.ts",
+      "line": 51,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/automation/automation-rules.service.ts",
+      "line": 37,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/automation/automation-rules.service.ts",
+      "line": 56,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "automation.create.started",
+      "operation": "create",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/automation/automation-rules.service.ts",
+      "line": 96,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "automation.update.started",
+      "operation": "update",
+      "metadata": {
+        "keys": [],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/automation/automation-rules.service.ts",
+      "line": 107,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "automation.remove.started",
+      "operation": "remove",
+      "metadata": {
+        "keys": [],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/automation/automation-rules.service.ts",
+      "line": 124,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "automation.evaluate_inbound.started",
+      "operation": "evaluateInbound",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/automation/automation-rules.service.ts",
+      "line": 140,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/automation/automation-rules.service.ts",
+      "line": 167,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/automation/automation-rules.service.ts",
+      "line": 170,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/automation/automation-rules.service.ts",
+      "line": 191,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/chat-media/chat-media-archive.service.ts",
+      "line": 69,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/chat-media/chat-media-archive.service.ts",
+      "line": 89,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/chat-media/chat-media-archive.service.ts",
+      "line": 98,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/chat-media/chat-media-archive.service.ts",
+      "line": 153,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/chat-media/chat-media-archive.service.ts",
+      "line": 165,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/chat-media/chat-media-archive.service.ts",
+      "line": 228,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/chat-media/chat-media-archive.service.ts",
+      "line": 248,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/chat-media/chat-media-archive.service.ts",
+      "line": 279,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/chat-media/chat-media-archive.service.ts",
+      "line": 281,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/contact/contact.service.ts",
+      "line": 14,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/contact/contact.service.ts",
+      "line": 67,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 30,
+      "kind": "factory.nest",
+      "target": "Logger"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 31,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 48,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 66,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 70,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 74,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 76,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 85,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 87,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 151,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 203,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 320,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 326,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 330,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 338,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 343,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 348,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 364,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 366,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 407,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 410,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 421,
+      "kind": "call.logger_candidate",
+      "target": "this.diagnosticLogger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "docker.start_service.started",
+      "operation": "startService",
+      "metadata": {
+        "keys": [
+          "service"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 426,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 445,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 450,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 453,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 476,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 491,
+      "kind": "call.logger_candidate",
+      "target": "this.diagnosticLogger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "docker.stop_service.started",
+      "operation": "stopService",
+      "metadata": {
+        "keys": [
+          "service"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 494,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 501,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 506,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 509,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 519,
+      "kind": "call.logger_candidate",
+      "target": "this.diagnosticLogger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "docker.orchestrate_profiles.started",
+      "operation": "orchestrateProfiles",
+      "metadata": {
+        "keys": [],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 542,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/docker/docker.service.ts",
+      "line": 611,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/events/events.gateway.ts",
+      "line": 94,
+      "kind": "factory.nest",
+      "target": "Logger"
+    },
+    {
+      "file": "modules/events/events.gateway.ts",
+      "line": 136,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/events/events.gateway.ts",
+      "line": 141,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/events/events.gateway.ts",
+      "line": 210,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/events/events.gateway.ts",
+      "line": 227,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/events/events.gateway.ts",
+      "line": 238,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/events/events.gateway.ts",
+      "line": 259,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/events/events.gateway.ts",
+      "line": 284,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/events/events.gateway.ts",
+      "line": 286,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/events/events.gateway.ts",
+      "line": 303,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/events/events.gateway.ts",
+      "line": 434,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/events/events.gateway.ts",
+      "line": 457,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/events/redis-io.adapter.ts",
+      "line": 8,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/events/redis-io.adapter.ts",
+      "line": 75,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/events/redis-io.adapter.ts",
+      "line": 80,
+      "kind": "call.logger_candidate",
+      "target": "logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/events/redis-io.adapter.ts",
+      "line": 82,
+      "kind": "call.logger_candidate",
+      "target": "logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/infra/infra-browser-switch.service.ts",
+      "line": 68,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/infra/infra-browser-switch.service.ts",
+      "line": 409,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/infra/infra-browser-switch.service.ts",
+      "line": 425,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/infra/infra-browser-switch.service.ts",
+      "line": 564,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/infra/infra-config.controller.ts",
+      "line": 110,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/infra/infra-config.controller.ts",
+      "line": 253,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "infra.logging.settings_updated",
+      "operation": "saveConfig",
+      "metadata": {
+        "keys": [
+          "action",
+          "retentionDays"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/infra/infra-config.controller.ts",
+      "line": 414,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/infra/infra-config.controller.ts",
+      "line": 457,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "infra.request_restart.started",
+      "operation": "requestRestart",
+      "metadata": {
+        "keys": [],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/infra/infra-config.controller.ts",
+      "line": 465,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/infra/infra-config.controller.ts",
+      "line": 466,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/infra/infra-config.controller.ts",
+      "line": 483,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/infra/infra-config.controller.ts",
+      "line": 488,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/infra/infra-config.controller.ts",
+      "line": 503,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/infra/infra-config.controller.ts",
+      "line": 514,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/infra/infra-config.controller.ts",
+      "line": 517,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/infra/infra-config.controller.ts",
+      "line": 519,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/infra/infra-config.controller.ts",
+      "line": 522,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/infra/infra-config.controller.ts",
+      "line": 532,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/infra/infra-config.controller.ts",
+      "line": 541,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/infra/infra-config.controller.ts",
+      "line": 543,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/infra/infra-data.service.ts",
+      "line": 228,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/infra/infra-data.service.ts",
+      "line": 312,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/infra/infra-data.service.ts",
+      "line": 576,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/infra/infra-status.controller.ts",
+      "line": 74,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/infra/infra-status.controller.ts",
+      "line": 202,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/infra/infra-storage.controller.ts",
+      "line": 38,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/infra/infra-storage.controller.ts",
+      "line": 83,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/infra/infra-storage.controller.ts",
+      "line": 99,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/infra/infra-storage.controller.ts",
+      "line": 101,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/integration/ingress-enqueue.service.ts",
+      "line": 106,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/integration/ingress-enqueue.service.ts",
+      "line": 147,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/integration/ingress-enqueue.service.ts",
+      "line": 172,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/integration/ingress-reconciler.service.ts",
+      "line": 66,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/integration/ingress-reconciler.service.ts",
+      "line": 82,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/integration/ingress-reconciler.service.ts",
+      "line": 87,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/integration/ingress-reconciler.service.ts",
+      "line": 123,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/integration/ingress-reconciler.service.ts",
+      "line": 139,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/integration/ingress-reconciler.service.ts",
+      "line": 155,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/integration/ingress-reconciler.service.ts",
+      "line": 195,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/integration/ingress-reconciler.service.ts",
+      "line": 216,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/integration/ingress.service.ts",
+      "line": 70,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/integration/ingress.service.ts",
+      "line": 84,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/integration/ingress.service.ts",
+      "line": 93,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "integration.handle.started",
+      "operation": "handle",
+      "metadata": {
+        "keys": [],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/integration/integration-retention.service.ts",
+      "line": 33,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/integration/integration-retention.service.ts",
+      "line": 51,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/integration/integration-retention.service.ts",
+      "line": 59,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/integration/integration-retention.service.ts",
+      "line": 66,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/integration/integration-retention.service.ts",
+      "line": 68,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/integration/integration-retention.service.ts",
+      "line": 72,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/integration/integration.module.ts",
+      "line": 81,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/integration/integration.module.ts",
+      "line": 82,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/integration/integration.module.ts",
+      "line": 94,
+      "kind": "call.logger_candidate",
+      "target": "ingressLogger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/integration/integration.module.ts",
+      "line": 111,
+      "kind": "call.logger_candidate",
+      "target": "dlqLogger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/integration/integration.module.ts",
+      "line": 121,
+      "kind": "call.logger_candidate",
+      "target": "dlqLogger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/integration/scope-binding.service.ts",
+      "line": 21,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/integration/scope-binding.service.ts",
+      "line": 48,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/integration/scope-binding.service.ts",
+      "line": 78,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/integration/scope-binding.service.ts",
+      "line": 104,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/mcp/mcp.server.ts",
+      "line": 57,
+      "kind": "factory.nest",
+      "target": "Logger"
+    },
+    {
+      "file": "modules/mcp/mcp.server.ts",
+      "line": 393,
+      "kind": "call.logger_candidate",
+      "target": "logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/mcp/mcp.server.ts",
+      "line": 494,
+      "kind": "call.logger_candidate",
+      "target": "logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/mcp/mcp.server.ts",
+      "line": 554,
+      "kind": "call.logger_candidate",
+      "target": "logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/mcp/tool-result.ts",
+      "line": 5,
+      "kind": "factory.nest",
+      "target": "Logger"
+    },
+    {
+      "file": "modules/mcp/tool-result.ts",
+      "line": 49,
+      "kind": "call.logger_candidate",
+      "target": "logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/mcp/tool-result.ts",
+      "line": 58,
+      "kind": "call.logger_candidate",
+      "target": "logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/mcp/tool-result.ts",
+      "line": 61,
+      "kind": "call.logger_candidate",
+      "target": "logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/media/media-conversion.service.ts",
+      "line": 23,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/media/media-conversion.service.ts",
+      "line": 79,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/media/media-conversion.service.ts",
+      "line": 89,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/media/media-conversion.service.ts",
+      "line": 147,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/message/bulk-message.service.ts",
+      "line": 103,
+      "kind": "factory.nest",
+      "target": "Logger"
+    },
+    {
+      "file": "modules/message/bulk-message.service.ts",
+      "line": 145,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/message/bulk-message.service.ts",
+      "line": 151,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/message/bulk-message.service.ts",
+      "line": 173,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/message/bulk-message.service.ts",
+      "line": 268,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/message/bulk-message.service.ts",
+      "line": 277,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/message/bulk-message.service.ts",
+      "line": 340,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/message/bulk-message.service.ts",
+      "line": 356,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/message/bulk-message.service.ts",
+      "line": 394,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/message/bulk-message.service.ts",
+      "line": 434,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/message/bulk-message.service.ts",
+      "line": 447,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/message/bulk-message.service.ts",
+      "line": 541,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/message/bulk-message.service.ts",
+      "line": 562,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/message/bulk-message.service.ts",
+      "line": 588,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/message/bulk-message.service.ts",
+      "line": 644,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/message/bulk-message.service.ts",
+      "line": 648,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/message/bulk-message.service.ts",
+      "line": 772,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 78,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 99,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "message.send_text.started",
+      "operation": "sendText",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 216,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 218,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 255,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "message.send_template.started",
+      "operation": "sendTemplate",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 286,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "message.send_image.started",
+      "operation": "sendImage",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 313,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "message.send_video.started",
+      "operation": "sendVideo",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 340,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "message.send_audio.started",
+      "operation": "sendAudio",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 376,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "message.send_document.started",
+      "operation": "sendDocument",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 414,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "message.send_location.started",
+      "operation": "sendLocation",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 446,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "message.send_contact.started",
+      "operation": "sendContact",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 476,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "message.send_poll.started",
+      "operation": "sendPoll",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 505,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "message.send_sticker.started",
+      "operation": "sendSticker",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 534,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "message.reply.started",
+      "operation": "reply",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 546,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 577,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "message.forward.started",
+      "operation": "forward",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 763,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 802,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 812,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 818,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 840,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 873,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/message/message-send.service.ts",
+      "line": 885,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/message/message-type-backfill.service.ts",
+      "line": 24,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/message/message-type-backfill.service.ts",
+      "line": 49,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/message/message-type-backfill.service.ts",
+      "line": 56,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/message/message.service.ts",
+      "line": 109,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/message/message.service.ts",
+      "line": 414,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/message/message.service.ts",
+      "line": 475,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/message/pending-message-reaper.service.ts",
+      "line": 54,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/message/pending-message-reaper.service.ts",
+      "line": 66,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/message/pending-message-reaper.service.ts",
+      "line": 71,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/message/pending-message-reaper.service.ts",
+      "line": 110,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/message/pending-message-reaper.service.ts",
+      "line": 119,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/message/send-pacing.service.ts",
+      "line": 110,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/message/send-pacing.service.ts",
+      "line": 257,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/message/send-pacing.service.ts",
+      "line": 462,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/metrics/metrics.service.ts",
+      "line": 33,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/metrics/metrics.service.ts",
+      "line": 86,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/plugins/plugins.service.ts",
+      "line": 24,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/plugins/plugins.service.ts",
+      "line": 517,
+      "kind": "call.logger_candidate",
+      "target": "logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/plugins/plugins.service.ts",
+      "line": 531,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/plugins/plugins.service.ts",
+      "line": 556,
+      "kind": "call.logger_candidate",
+      "target": "logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/plugins/plugins.service.ts",
+      "line": 579,
+      "kind": "call.logger_candidate",
+      "target": "logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/plugins/plugins.service.ts",
+      "line": 591,
+      "kind": "call.logger_candidate",
+      "target": "logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/queue/processors/ingress.processor.ts",
+      "line": 40,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/queue/processors/ingress.processor.ts",
+      "line": 60,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/queue/processors/webhook.processor.ts",
+      "line": 52,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/queue/processors/webhook.processor.ts",
+      "line": 70,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/queue/processors/webhook.processor.ts",
+      "line": 142,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/queue/processors/webhook.processor.ts",
+      "line": 164,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/queue/processors/webhook.processor.ts",
+      "line": 186,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/queue/processors/webhook.processor.ts",
+      "line": 253,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/search/providers/builtin-fts.provider.ts",
+      "line": 41,
+      "kind": "factory.nest",
+      "target": "Logger"
+    },
+    {
+      "file": "modules/search/providers/builtin-fts.provider.ts",
+      "line": 61,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/search/providers/builtin-fts.provider.ts",
+      "line": 63,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/search/providers/builtin-fts.provider.ts",
+      "line": 67,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/search/providers/builtin-fts.provider.ts",
+      "line": 106,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/message-history-projector.ts",
+      "line": 91,
+      "kind": "call.logger_candidate",
+      "target": "logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/message-mutation-projector.ts",
+      "line": 92,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/message-mutation-projector.ts",
+      "line": 101,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/message-mutation-projector.ts",
+      "line": 122,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/message-projector.service.ts",
+      "line": 78,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/session/message-projector.service.ts",
+      "line": 87,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/message-projector.service.ts",
+      "line": 154,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/message-projector.service.ts",
+      "line": 171,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/session/message-projector.service.ts",
+      "line": 189,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/message-projector.service.ts",
+      "line": 214,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/message-projector.service.ts",
+      "line": 231,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/session/message-projector.service.ts",
+      "line": 350,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/message-projector.service.ts",
+      "line": 411,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/session/message-projector.service.ts",
+      "line": 482,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/message-projector.service.ts",
+      "line": 510,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/message-projector.service.ts",
+      "line": 516,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/session/message-projector.service.ts",
+      "line": 542,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/session/message-projector.service.ts",
+      "line": 550,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/message-projector.service.ts",
+      "line": 605,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/session/message-projector.service.ts",
+      "line": 622,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 128,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "session.command.start_requested",
+      "operation": "start",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 261,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "session.command.stop_requested",
+      "operation": "stop",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 283,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 298,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.ERROR",
+      "eventType": "session.browser.stop_incomplete",
+      "operation": "stop",
+      "metadata": {
+        "keys": [
+          "reasonCode",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 313,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 355,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "session.command.logout_requested",
+      "operation": "logout",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 379,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 406,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 420,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.WARN",
+      "eventType": "session.command.force_kill_requested",
+      "operation": "forceKill",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 443,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.ERROR",
+      "eventType": "session.browser.force_kill_incomplete",
+      "operation": "forceKill",
+      "metadata": {
+        "keys": [
+          "reasonCode",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 455,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 464,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "session.command.delete_requested",
+      "operation": "delete",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 547,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 632,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 674,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "session.command.shutdown_requested",
+      "operation": "shutdown",
+      "metadata": {
+        "keys": [
+          "actorType"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 689,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 697,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 725,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "session.orphans.cleanup_requested",
+      "operation": "stopOrphanEngines",
+      "metadata": {
+        "keys": [
+          "actorType"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-controls.ts",
+      "line": 761,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 125,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 133,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 145,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "session.engine.callback_ignored",
+      "operation": "onQRCode",
+      "metadata": {
+        "keys": [
+          "connectionAttemptId",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 149,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "session.engine.qr_generated",
+      "operation": "onQRCode",
+      "metadata": {
+        "keys": [
+          "connectionAttemptId",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 151,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 162,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 201,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 210,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "session.engine.callback_ignored",
+      "operation": "onReady",
+      "metadata": {
+        "keys": [
+          "connectionAttemptId",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 214,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "session.engine.ready_callback",
+      "operation": "onReady",
+      "metadata": {
+        "keys": [
+          "connectionAttemptId",
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 224,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 232,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 238,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 248,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 254,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 263,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 273,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 288,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "session.engine.callback_ignored",
+      "operation": "onDisconnected",
+      "metadata": {
+        "keys": [
+          "connectionAttemptId",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 292,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.WARN",
+      "eventType": "session.engine.disconnected_callback",
+      "operation": "onDisconnected",
+      "metadata": {
+        "keys": [
+          "actorType",
+          "connectionAttemptId",
+          "observedReason",
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 321,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 335,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 378,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 408,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "session.engine.callback_ignored",
+      "operation": "onError",
+      "metadata": {
+        "keys": [
+          "connectionAttemptId",
+          "sessionId",
+          "status"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 412,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.ERROR",
+      "eventType": "session.engine.failed",
+      "operation": "onError",
+      "metadata": {
+        "keys": [
+          "actorType",
+          "connectionAttemptId",
+          "observedReason",
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-event-wiring.ts",
+      "line": 416,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/session-engine-leaf-events.ts",
+      "line": 114,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-leaf-events.ts",
+      "line": 121,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/session/session-engine-leaf-events.ts",
+      "line": 184,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/session-engine-leaf-events.ts",
+      "line": 195,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session-engine-leaf-events.ts",
+      "line": 201,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 150,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 536,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "session.engine.initialize_started",
+      "operation": "initializeEngine",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 537,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 636,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 683,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "session.engine.ready",
+      "operation": "handleEngineReady",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 685,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 691,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 732,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 743,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 760,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 804,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.WARN",
+      "eventType": "session.engine.disconnected",
+      "operation": "handleEngineDisconnected",
+      "metadata": {
+        "keys": [
+          "actorType",
+          "observedReason",
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 813,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 828,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 857,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 879,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 898,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "session.reconnect.evaluated",
+      "operation": "scheduleReconnect",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 905,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 917,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 928,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 952,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 966,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 1020,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 1029,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "session.reconnect.attempt_started",
+      "operation": "executeReconnect",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-engine-lifecycle.service.ts",
+      "line": 1092,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/session-lifecycle-fences.ts",
+      "line": 42,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session-lifecycle-fences.ts",
+      "line": 81,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/session-lifecycle-fences.ts",
+      "line": 180,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-liveness-watchdog.service.ts",
+      "line": 20,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/session/session-liveness-watchdog.service.ts",
+      "line": 60,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "session.watchdog.started",
+      "operation": "start",
+      "metadata": {
+        "keys": [
+          "actorType"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-liveness-watchdog.service.ts",
+      "line": 74,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.INFO",
+      "eventType": "session.watchdog.stopped",
+      "operation": "stop",
+      "metadata": {
+        "keys": [
+          "actorType"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-liveness-watchdog.service.ts",
+      "line": 95,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.TRACE",
+      "eventType": "session.watchdog.tick",
+      "operation": "tick",
+      "metadata": {
+        "keys": [
+          "actorType"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-liveness-watchdog.service.ts",
+      "line": 138,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.TRACE",
+      "eventType": "session.watchdog.probe",
+      "operation": "probe",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session-liveness-watchdog.service.ts",
+      "line": 191,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session-liveness-watchdog.service.ts",
+      "line": 207,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-liveness-watchdog.service.ts",
+      "line": 218,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-liveness-watchdog.service.ts",
+      "line": 227,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-liveness-watchdog.service.ts",
+      "line": 244,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-liveness-watchdog.service.ts",
+      "line": 263,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-ownership.service.ts",
+      "line": 40,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/session/session-ownership.service.ts",
+      "line": 135,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-ownership.service.ts",
+      "line": 171,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session-ownership.service.ts",
+      "line": 267,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-ownership.service.ts",
+      "line": 282,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-ownership.service.ts",
+      "line": 294,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/session-proxy.interceptor.ts",
+      "line": 105,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/session/session-proxy.interceptor.ts",
+      "line": 226,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session-status-broadcaster.ts",
+      "line": 91,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/session/session.service.ts",
+      "line": 201,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/session/session.service.ts",
+      "line": 337,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session.service.ts",
+      "line": 432,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/session.service.ts",
+      "line": 459,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "session.auto_start_sessions.started",
+      "operation": "autoStartSessions",
+      "metadata": {
+        "keys": [],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session.service.ts",
+      "line": 494,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session.service.ts",
+      "line": 516,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session.service.ts",
+      "line": 535,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session.service.ts",
+      "line": 555,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/session.service.ts",
+      "line": 613,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "session.create.started",
+      "operation": "create",
+      "metadata": {
+        "keys": [],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session.service.ts",
+      "line": 701,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session.service.ts",
+      "line": 1062,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "session.delete.started",
+      "operation": "delete",
+      "metadata": {
+        "keys": [],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session.service.ts",
+      "line": 1156,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/session/session.service.ts",
+      "line": 1170,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/session/session.service.ts",
+      "line": 1253,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "session.start.started",
+      "operation": "start",
+      "metadata": {
+        "keys": [],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session.service.ts",
+      "line": 1330,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/session/session.service.ts",
+      "line": 1386,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "session.stop.started",
+      "operation": "stop",
+      "metadata": {
+        "keys": [],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session.service.ts",
+      "line": 1444,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "session.logout.started",
+      "operation": "logout",
+      "metadata": {
+        "keys": [],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/session/session.service.ts",
+      "line": 1477,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "session.force_kill.started",
+      "operation": "forceKill",
+      "metadata": {
+        "keys": [],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/status-store/status-store.service.ts",
+      "line": 52,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/status-store/status-store.service.ts",
+      "line": 71,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/status-store/status-store.service.ts",
+      "line": 80,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/status-store/status-store.service.ts",
+      "line": 194,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/status-store/status-store.service.ts",
+      "line": 200,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/status-store/status-store.service.ts",
+      "line": 216,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/status-store/status-store.service.ts",
+      "line": 321,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/status-store/status-store.service.ts",
+      "line": 365,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/status-store/status-store.service.ts",
+      "line": 367,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/takeover/session-takeover.service.ts",
+      "line": 45,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/takeover/session-takeover.service.ts",
+      "line": 88,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/takeover/session-takeover.service.ts",
+      "line": 122,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/takeover/session-takeover.service.ts",
+      "line": 133,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/takeover/session-takeover.service.ts",
+      "line": 135,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/teamleader/agent-template-quota.service.ts",
+      "line": 87,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/teamleader/agent-template-quota.service.ts",
+      "line": 163,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/teamleader/agent-template-quota.service.ts",
+      "line": 193,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/teamleader/agent-template-quota.service.ts",
+      "line": 684,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 180,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 287,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 694,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 867,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 897,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 963,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 1249,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 1268,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 1354,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 1449,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 1522,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 1591,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 1727,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 2079,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 2261,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 2312,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 2398,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 2455,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 2576,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 2644,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/teamleader/teamleader.service.ts",
+      "line": 2852,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/template/template.service.ts",
+      "line": 11,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/template/template.service.ts",
+      "line": 29,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/template/template.service.ts",
+      "line": 102,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/webhook/utils/record-delivery-failure.ts",
+      "line": 54,
+      "kind": "call.logger_candidate",
+      "target": "logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 86,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 135,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 171,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 180,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "webhook.dispatch.started",
+      "operation": "dispatch",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 212,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "webhook.load_active_webhooks.started",
+      "operation": "loadActiveWebhooks",
+      "metadata": {
+        "keys": [
+          "sessionId"
+        ],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 218,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 240,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 282,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 288,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 329,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 422,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "webhook.deliver_one.started",
+      "operation": "deliverOne",
+      "metadata": {
+        "keys": [],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 492,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 507,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 542,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 589,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 608,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "webhook.dispatch_with_limit.started",
+      "operation": "dispatchWithLimit",
+      "metadata": {
+        "keys": [],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 691,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "webhook.redeliver.started",
+      "operation": "redeliver",
+      "metadata": {
+        "keys": [],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 708,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "webhook.deliver_webhook.started",
+      "operation": "deliverWebhook",
+      "metadata": {
+        "keys": [],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 729,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 736,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.debug",
+      "method": "debug"
+    },
+    {
+      "file": "modules/webhook/webhook-delivery.service.ts",
+      "line": 742,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/webhook/webhook-outbox.service.ts",
+      "line": 30,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/webhook/webhook-outbox.service.ts",
+      "line": 54,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/webhook/webhook-outbox.service.ts",
+      "line": 63,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/webhook/webhook-outbox.service.ts",
+      "line": 65,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/webhook/webhook-outbox.service.ts",
+      "line": 109,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/webhook/webhook-outbox.service.ts",
+      "line": 125,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/webhook/webhook-outbox.service.ts",
+      "line": 156,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/webhook/webhook-reconciler.service.ts",
+      "line": 60,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/webhook/webhook-reconciler.service.ts",
+      "line": 73,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/webhook/webhook-reconciler.service.ts",
+      "line": 78,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/webhook/webhook-reconciler.service.ts",
+      "line": 126,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/webhook/webhook-reconciler.service.ts",
+      "line": 137,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/webhook/webhook.service.ts",
+      "line": 108,
+      "kind": "factory.custom",
+      "target": "createLogger"
+    },
+    {
+      "file": "modules/webhook/webhook.service.ts",
+      "line": 177,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/webhook/webhook.service.ts",
+      "line": 192,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.log",
+      "method": "log"
+    },
+    {
+      "file": "modules/webhook/webhook.service.ts",
+      "line": 199,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.error",
+      "method": "error"
+    },
+    {
+      "file": "modules/webhook/webhook.service.ts",
+      "line": 317,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.warn",
+      "method": "warn"
+    },
+    {
+      "file": "modules/webhook/webhook.service.ts",
+      "line": 334,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "webhook.create.started",
+      "operation": "create",
+      "metadata": {
+        "keys": [],
+        "dynamic": false
+      }
+    },
+    {
+      "file": "modules/webhook/webhook.service.ts",
+      "line": 1089,
+      "kind": "call.logger_candidate",
+      "target": "this.logger.event",
+      "method": "event",
+      "level": "LogLevel.DEBUG",
+      "eventType": "webhook.dispatch.started",
+      "operation": "dispatch",
+      "metadata": {
+        "keys": [],
+        "dynamic": false
+      }
+    }
+  ]
+}

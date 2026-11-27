@@ -64,6 +64,7 @@ export interface RoleCapabilities {
   canManagePlugins: boolean;
 
   canManageInfrastructure: boolean;
+  canManageProxies: boolean;
 }
 
 export interface RoleContextType extends RoleCapabilities {

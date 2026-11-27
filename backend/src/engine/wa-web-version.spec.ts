@@ -8,6 +8,7 @@ import {
   pickSettledWebVersion,
   resolveCurrentWebVersion,
   resolveWebVersionPin,
+  resolveSessionWebVersionPin,
   WA_VERSION_REGISTRY_URL,
   WEB_VERSION_SETTLE_MS,
 } from './wa-web-version';
@@ -227,5 +228,20 @@ describe('resolveCurrentWebVersion failure warning', () => {
     await resolveCurrentWebVersion(fetcher as never);
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(mockWarn).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+describe('proxy route version selection', () => {
+  it('does not perform registry I/O or configure a remote HTML cache on any proxy route', async () => {
+    const original = process.env.WWEBJS_WEB_VERSION;
+    const fetcher = jest.fn();
+    try {
+      for (const value of ['auto', '2.3000.123']) {
+        process.env.WWEBJS_WEB_VERSION = value;
+        await expect(resolveSessionWebVersionPin({ mode: 'proxy', protocol: 'http', host: 'proxy', port: 8080 }, fetcher as never)).resolves.toBeUndefined();
+      }
+      expect(fetcher).not.toHaveBeenCalled();
+    } finally { if (original === undefined) delete process.env.WWEBJS_WEB_VERSION; else process.env.WWEBJS_WEB_VERSION = original; }
   });
 });

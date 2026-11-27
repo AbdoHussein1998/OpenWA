@@ -174,3 +174,22 @@ describe('SessionStatusBroadcaster ordered persistence', () => {
     expect(update).toHaveBeenCalledTimes(2);
   });
 });
+
+
+describe('committed proxy STOP notification', () => {
+  it('checks the durable generation and does not persist a second status write', async () => {
+    const findOneBy = jest.fn().mockResolvedValue({id:'s'});
+    const update = jest.fn();
+    const emitSessionStatus = jest.fn();
+    const dispatch = jest.fn().mockResolvedValue(undefined);
+    const broadcaster = new SessionStatusBroadcaster({sessionRepository:{findOneBy,update} as never,
+      eventsGateway:{emitSessionStatus} as never,webhookService:{dispatch} as never,logger:console as never});
+    await broadcaster.publishCommittedStop('s',3,2);
+    expect(findOneBy).toHaveBeenCalledWith({id:'s',lifecycleGeneration:3,proxyConfigVersion:2,lifecycleIntent:'STOP',status:SessionStatus.DISCONNECTED});
+    expect(update).not.toHaveBeenCalled();
+    expect(emitSessionStatus).toHaveBeenCalledWith('s',SessionStatus.DISCONNECTED);
+    findOneBy.mockResolvedValueOnce(null);
+    await broadcaster.publishCommittedStop('s',3,2);
+    expect(emitSessionStatus).toHaveBeenCalledTimes(1);
+  });
+});

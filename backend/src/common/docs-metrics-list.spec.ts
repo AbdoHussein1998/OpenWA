@@ -25,6 +25,7 @@ describe('docs/10 metric table matches MetricsService', () => {
   const RENDER_SOURCES = [
     ['src', 'modules', 'metrics', 'metrics.service.ts'],
     ['src', 'common', 'metrics', 'request-metrics.ts'],
+    ['src', 'common', 'metrics', 'proxy-metrics.ts'],
   ];
 
   /**
@@ -67,19 +68,27 @@ describe('docs/10 metric table matches MetricsService', () => {
 
   /** The table rows: `| \`al_hakim_x\` | type | labels | meaning |`. */
   const documented = (): Map<string, string> => {
-    const doc = read('docs', '10-devops-infrastructure.md');
-    const start = doc.indexOf('**Exported metric names**');
-    expect(start).toBeGreaterThan(-1);
-    const table = doc.slice(start);
     const rows = new Map<string, string>();
-    for (const line of table.split('\n')) {
-      if (!line.startsWith('|')) {
-        if (rows.size > 0) break; // past the table
-        continue;
+    for (const name of ['10-devops-infrastructure.md', 'proxy-operations-metrics.md']) {
+      const doc = read('docs', name);
+      const start = doc.indexOf('**Exported metric names**');
+      expect(start).toBeGreaterThan(-1);
+      const table = doc.slice(start);
+      let started = false;
+      for (const line of table.split('\n')) {
+        if (!line.startsWith('|')) {
+          if (started) break;
+          continue;
+        }
+        const cells = line.split('|').map(cell => cell.trim());
+        const metric = cells[1]?.match(/^`([a-z][a-z0-9_]*)`$/)?.[1];
+        if (metric) {
+          expect(rows.has(metric)).toBe(false);
+          rows.set(metric, cells[2]);
+          started = true;
+        }
       }
-      const cells = line.split('|').map(cell => cell.trim());
-      const name = cells[1]?.match(/^`([a-z][a-z0-9_]*)`$/)?.[1];
-      if (name) rows.set(name, cells[2]);
+      expect(started).toBe(true);
     }
     return rows;
   };

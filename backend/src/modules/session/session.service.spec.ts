@@ -20,6 +20,8 @@ import {
 import { EngineTransportError } from '../../common/errors/engine-transport.error';
 import { ConfigService } from '@nestjs/config';
 import { SessionService, AUTOSTART_THROTTLE_MS } from './session.service';
+import { ProxyAssignmentService } from '../proxy/proxy-assignment.service';
+import { computeFeatureFlags } from '../../config/feature-flags';
 import { ACK_RECONCILE_DELAY_MS } from './message-projector.service';
 import { SessionEngineLifecycle } from './session-engine-lifecycle.service';
 import { Session, SessionStatus } from './entities/session.entity';
@@ -29,8 +31,10 @@ import { MessageBatch } from '../message/entities/message-batch.entity';
 import { Webhook } from '../webhook/entities/webhook.entity';
 import { Template } from '../template/entities/template.entity';
 import { BaileysStoredMessage } from '../../engine/adapters/baileys-stored-message.entity';
+import { BaileysAdapter } from '../../engine/adapters/baileys.adapter';
 import { EngineFactory } from '../../engine/engine.factory';
 import { EngineRegistry } from '../../engine/engine-registry.service';
+import { BrowserSwitchGate } from '../../engine/browser/browser-switch-gate';
 import type { KeyedMutationQueue } from '../../common/utils/keyed-mutation-queue';
 import { SessionLidResolver } from './session-lid-resolver.service';
 import {
@@ -68,6 +72,12 @@ function createMockSession(
   overrides: Partial<Session> = {},
 ): Session {
   return {
+    assignedProxyId: null,
+    proxyConfigVersion: 0,
+    lifecycleIntent: 'UNSPECIFIED',
+    lifecycleGeneration: 0,
+    everStarted: null,
+    legacyProxySecretRequired: false,
     id: 'sess-uuid-1',
 
     name: 'test-session',
@@ -123,6 +133,7 @@ function createMockSession(
 
 describe('SessionService', () => {
   let service: SessionService;
+  let proxyAssignment: ProxyAssignmentService;
   // The engine-lifecycle verbs/state moved out of SessionService (god-object split); the white-box
   // pokes below target the lifecycle owner directly, the public-API tests stay on `service`.
   let lifecycle: SessionEngineLifecycle;
@@ -198,7 +209,11 @@ describe('SessionService', () => {
       update: jest.fn().mockResolvedValue({ affected: 1 }),
     };
 
+    const deletionQuery = { innerJoin: jest.fn().mockReturnThis(), where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(), getExists: jest.fn().mockResolvedValue(false) };
     dataSource = {
+      manager: { getRepository: jest.fn().mockReturnValue({createQueryBuilder:jest.fn().mockReturnValue(deletionQuery)}) } as never,
+      getRepository: jest.fn().mockReturnValue({ countBy: jest.fn().mockResolvedValue(0) }),
       transaction: jest.fn().mockImplementation(async (cb: (manager: unknown) => Promise<unknown>) => {
         const manager = {
           create: jest.fn().mockImplementation((_target: unknown, entity: unknown) => entity),
@@ -292,6 +307,7 @@ describe('SessionService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         SessionService,
+        { provide: ProxyAssignmentService, useValue: { createNewSession: jest.fn() } },
         SessionEngineLifecycle,
         SessionErrorStore,
         SessionRestrictionStore,
@@ -331,6 +347,7 @@ describe('SessionService', () => {
     }).compile();
 
     service = module.get<SessionService>(SessionService);
+    proxyAssignment = module.get<ProxyAssignmentService>(ProxyAssignmentService);
     lifecycle = module.get<SessionEngineLifecycle>(SessionEngineLifecycle);
   });
 
@@ -357,6 +374,78 @@ describe('SessionService', () => {
   describe('teardown resilience', () => {
     const enginesOf = () => getEngineRegistry();
     const stoppingOf = () => (lifecycle as unknown as { stoppingSessions: Set<string> }).stoppingSessions;
+
+    it('keeps proxy writers out through permanent session deletion and releases admission afterward', async () => {
+      const gate = new BrowserSwitchGate();
+      Object.defineProperty(service,'browserSwitchGate',{value:gate});
+      configService.get!.mockImplementation(key => key === 'features'
+        ? { ...computeFeatureFlags({}), proxyRegistry:true } : undefined);
+      let finish!: () => void;
+      let enter!: () => void;
+      const entered = new Promise<void>(resolve => { enter = resolve; });
+      const pending = new Promise<void>(resolve => { finish = resolve; });
+      jest.spyOn(lifecycle,'delete').mockImplementation(() => { enter(); return pending; });
+      const deleting = service.delete('sess-uuid-1');
+      await entered;
+      try {
+        expect(() => gate.reserveProxyAllocation()).toThrow(ConflictException);
+      } finally {
+        finish();
+        await deleting;
+      }
+      gate.reserveProxyAllocation()();
+    });
+
+    it('protects credentials from session deletion while a proxy STOP remains unresolved', async () => {
+      const jobs = {countBy:jest.fn().mockResolvedValue(1)};
+      dataSource.getRepository!.mockReturnValue(jobs as never);
+      const remove = jest.spyOn(lifecycle,'delete');
+      await expect(service.delete('sess-uuid-1')).rejects.toMatchObject({response:{code:'PROXY_RETIREMENT_PENDING'}});
+      expect(remove).not.toHaveBeenCalled();
+      expect(engineFactory.purgeSessionData).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])('captures and fences only a durably first-admitted Baileys adapter (%s)', async firstAdmission => {
+      const session = createMockSession();
+      const adapter = new BaileysAdapter({ authDir: './data/baileys', sessionId: session.name, dbSessionId: session.id });
+      const initialize = jest.spyOn(adapter, 'initialize').mockResolvedValue(undefined);
+      const logout = jest.spyOn(adapter, 'logout');
+      Object.defineProperty(lifecycle, 'ownership', { value: { nodeId: 'owner', owns: () => true } });
+      Object.defineProperty(lifecycle, 'proxyResolver', { value: {
+        resolve: jest.fn().mockResolvedValue({ sessionName: session.name, proxyConfigVersion: 0,
+          lifecycleGeneration: 0, network: { mode: 'direct' } }),
+        assertCurrent: jest.fn().mockResolvedValue(undefined),
+        recordLaunchAdmission: jest.fn().mockResolvedValue(firstAdmission),
+      } });
+      repository.findOne!.mockResolvedValue(session);
+      repository.update!.mockResolvedValue({ affected: 1 });
+      engineFactory.create!.mockReturnValue(adapter);
+      await lifecycle.start(session.id);
+
+      const captured = service.captureProxyStop(session.id);
+      if (!firstAdmission) {
+        expect(captured).toBeUndefined();
+        return;
+      }
+      const runtime = captured!;
+      expect(runtime.attemptId).toMatch(/^baileys:/);
+      let end!: () => void;
+      jest.spyOn(adapter, 'retireTransport').mockReturnValue(new Promise<void>(resolve => { end = resolve; }));
+      const pending = runtime.retire();
+      try {
+        await expect(service.logout(session.id)).rejects.toMatchObject({ response: { code: 'LIFECYCLE_BUSY' } });
+        initialize.mock.calls[0][0].onQRCode?.('late-qr');
+        expect(eventsGateway.emitQRCode).not.toHaveBeenCalled();
+      } finally {
+        end();
+        await pending;
+      }
+      expect(logout).not.toHaveBeenCalled();
+      expect(enginesOf().has(session.id)).toBe(true);
+      expect(service.captureProxyStop(session.id)?.attemptId).toBe(runtime.attemptId);
+      runtime.forget();
+      expect(service.hasLocalProxyRuntime(session.id)).toBe(false);
+    });
 
     it('delete() completes when engine.forceDestroy() rejects — map reconciled, row removed, stop-mark cleared', async () => {
       (repository.findOne as jest.Mock).mockResolvedValue(createMockSession());
@@ -473,6 +562,8 @@ describe('SessionService', () => {
       expect(thrown).toBeInstanceOf(BadGatewayException);
       const response = (thrown as BadGatewayException).getResponse() as { code?: string; message?: string };
       expect(response.code).toBe('SESSION_STOP_INCOMPLETE');
+      expect(engineFactory.purgeSessionData).not.toHaveBeenCalled();
+      expect(repository.remove).not.toHaveBeenCalled();
       expect(engine.disconnect).toHaveBeenCalledTimes(1);
       expect(engine.forceDestroy).toHaveBeenCalledTimes(1);
       // The engine leaves the map regardless — it must not hold a concurrency slot — but the stop is
@@ -686,13 +777,15 @@ describe('SessionService', () => {
       expect(result).toBeDefined();
     });
 
-    it('forceKill() completes even when forceDestroy() rejects (best-effort recovery)', async () => {
+    it('forceKill() reports an incomplete stop when forceDestroy() rejects', async () => {
       (repository.findOne as jest.Mock).mockResolvedValue(createMockSession());
       (repository.update as jest.Mock).mockResolvedValue({ affected: 1 });
       const engine = { forceDestroy: jest.fn().mockRejectedValue(new Error('still wedged')) };
       enginesOf().set('sess-uuid-1', engine);
 
-      await expect(service.forceKill('sess-uuid-1')).resolves.toBeDefined();
+      await expect(service.forceKill('sess-uuid-1')).rejects.toMatchObject({
+        response: { code: 'SESSION_STOP_INCOMPLETE' },
+      });
       expect(enginesOf().has('sess-uuid-1')).toBe(false); // map reconciled despite the failure
     });
 
@@ -796,6 +889,44 @@ describe('SessionService', () => {
   // ── create ────────────────────────────────────────────────────────
 
   describe('create', () => {
+    function centralized() {
+      (configService.get as jest.Mock).mockImplementation((key: string, fallback?: unknown) =>
+        key === 'features' ? { ...computeFeatureFlags({}), proxyRegistry: true, proxyAllocation: true } : fallback);
+    }
+    it('uses the allocator once, preserves tenant context, and publishes only after commit', async () => {
+      centralized();
+      const saved = createMockSession({ assignedProxyId: 'managed-id', proxyConfigVersion: 1, ownerTeamLeaderId: 'owner-id' });
+      (repository.findOne as jest.Mock).mockResolvedValue(null);
+      (repository.create as jest.Mock).mockReturnValue({ ...saved, id: undefined, assignedProxyId: null });
+      (proxyAssignment.createNewSession as jest.Mock).mockImplementationOnce(async () => {
+        expect(hookManager.execute).not.toHaveBeenCalled();
+        return saved;
+      });
+      await expect(service.create({ name: saved.name }, { ownerTeamLeaderId: 'owner-id' })).resolves.toBe(saved);
+      expect(repository.create).toHaveBeenCalledWith(expect.objectContaining({ ownerTeamLeaderId: 'owner-id', status: SessionStatus.CREATED }));
+      expect(proxyAssignment.createNewSession).toHaveBeenCalledTimes(1);
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+      expect(engineFactory.create).not.toHaveBeenCalled();
+      expect(hookManager.execute).toHaveBeenCalledWith('session:created', expect.objectContaining({ proxy: { assigned: true, source: 'managed' } }), expect.anything());
+    });
+    it('rejects client proxy fields in centralized mode before querying the database', async () => {
+      centralized();
+      await expect(service.create({ name: 'new-session', proxyUrl: 'http://fixture:8080' })).rejects.toMatchObject({ response: { code: 'LEGACY_PROXY_INPUT_DISABLED' } });
+      await expect(service.create({ name: 'new-session', proxyType: 'http' })).rejects.toMatchObject({ response: { code: 'LEGACY_PROXY_INPUT_DISABLED' } });
+      expect(repository.findOne).not.toHaveBeenCalled();
+      expect(proxyAssignment.createNewSession).not.toHaveBeenCalled();
+      expect(hookManager.execute).not.toHaveBeenCalled();
+    });
+    it('preserves duplicate translation and emits no hook on allocation failure', async () => {
+      centralized();
+      (repository.findOne as jest.Mock).mockResolvedValue(null);
+      (repository.create as jest.Mock).mockReturnValue(createMockSession());
+      (proxyAssignment.createNewSession as jest.Mock).mockRejectedValueOnce(Object.assign(new Error('duplicate'), { code: '23505' }));
+      await expect(service.create({ name: 'new-session' })).rejects.toThrow(ConflictException);
+      (proxyAssignment.createNewSession as jest.Mock).mockRejectedValueOnce(new Error('allocation error'));
+      await expect(service.create({ name: 'new-session' })).rejects.toThrow('allocation error');
+      expect(hookManager.execute).not.toHaveBeenCalled();
+    });
     it('should create a new session with CREATED status', async () => {
       const session = createMockSession();
       (repository.findOne as jest.Mock).mockResolvedValue(null); // no duplicate
@@ -808,9 +939,44 @@ describe('SessionService', () => {
       expect(repository.create).toHaveBeenCalledWith(expect.objectContaining({ status: SessionStatus.CREATED }));
       expect(hookManager.execute).toHaveBeenCalledWith(
         'session:created',
-        session,
+        expect.objectContaining({ schemaVersion: 2, id: session.id, proxy: { assigned: false, source: 'direct' } }),
         expect.objectContaining({ sessionId: session.id }),
       );
+    });
+
+    it('commits the legacy route without launching an engine and emits the hook only after commit', async () => {
+      const proxyUrl = 'http://fixture:fixture@proxy.example:8080';
+      const session = createMockSession({ proxyUrl, proxyType: 'http' });
+      (repository.findOne as jest.Mock).mockResolvedValue(null);
+      (repository.create as jest.Mock).mockReturnValue(session);
+      let committed = false;
+      (dataSource.transaction as jest.Mock).mockImplementationOnce(async (callback: (manager: unknown) => Promise<unknown>) => {
+        const result = await callback({ save: jest.fn().mockResolvedValue(session) });
+        expect(hookManager.execute).not.toHaveBeenCalled();
+        committed = true;
+        return result;
+      });
+      (hookManager.execute as jest.Mock).mockImplementationOnce(async () => {
+        expect(committed).toBe(true);
+      });
+      await expect(service.create({ name: session.name, proxyUrl, proxyType: 'http' })).resolves.toBe(session);
+      expect(repository.create).toHaveBeenCalledWith(expect.objectContaining({ proxyUrl, proxyType: 'http', status: SessionStatus.CREATED }));
+      expect(engineFactory.create).not.toHaveBeenCalled();
+      expect(hookManager.execute).toHaveBeenCalledTimes(1);
+      const payload = (hookManager.execute as jest.Mock).mock.calls[0][1];
+      expect(payload.proxy).toEqual({ assigned: true, source: 'legacy' });
+      expect(payload).not.toHaveProperty('proxyUrl');
+      expect(payload).not.toHaveProperty('config');
+      expect(JSON.stringify(payload)).not.toContain(proxyUrl);
+    });
+
+    it('does not publish a created hook or launch an engine when the insert fails', async () => {
+      (repository.findOne as jest.Mock).mockResolvedValue(null);
+      (repository.create as jest.Mock).mockReturnValue(createMockSession());
+      (dataSource.transaction as jest.Mock).mockRejectedValueOnce(new Error('database unavailable'));
+      await expect(service.create({ name: 'test-session' })).rejects.toThrow('database unavailable');
+      expect(hookManager.execute).not.toHaveBeenCalled();
+      expect(engineFactory.create).not.toHaveBeenCalled();
     });
 
     it('should throw ConflictException if session name already exists', async () => {
@@ -1225,6 +1391,29 @@ describe('SessionService', () => {
 
   // ── start (concurrency) ───────────────────────────────────────────
   describe('start concurrency', () => {
+    it.each(['USER_START', 'BOOT', 'ACTIVATION_RESTORE', 'ADOPTION', 'RECONCILE', 'INTERNAL'] as const)(
+      'allows only an explicit Start to request a STOP transition (%s)',
+      async origin => {
+        const session = createMockSession({ lifecycleIntent: 'STOP', status: SessionStatus.DISCONNECTED });
+        repository.findOne!.mockResolvedValue(session);
+        repository.update!.mockResolvedValue({ affected: 1 });
+        const prepare = jest.spyOn(lifecycle, 'prepareUserStart').mockImplementation(async () => {
+          session.lifecycleIntent = 'RUN';
+        });
+        if (origin === 'USER_START') {
+          await service.start(session.id, origin);
+          expect(prepare).toHaveBeenCalledWith(session.id);
+          expect(engineFactory.create).toHaveBeenCalledTimes(1);
+        } else {
+          await expect(service.start(session.id, origin)).rejects.toMatchObject({
+            response: { code: 'PROXY_STOP_INTENT' },
+          });
+          expect(prepare).not.toHaveBeenCalled();
+          expect(engineFactory.create).not.toHaveBeenCalled();
+        }
+      },
+    );
+
     it('rejects a concurrent second start for the same id, creating only one engine (no orphan)', async () => {
       (repository.findOne as jest.Mock).mockResolvedValue(createMockSession());
       (repository.update as jest.Mock).mockResolvedValue({ affected: 1 });
@@ -1247,14 +1436,10 @@ describe('SessionService', () => {
       // The infra import pre-flight (getActiveSessionIds) must not miss a start that is still inside
       // its initial findOne round-trip: an import with stopOrphans could otherwise DELETE the session
       // row while an engine for it is being created, orphaning that engine until process restart.
-      let releaseFindOne: (session: unknown) => void = () => undefined;
+      let releaseFindOne!: (session: unknown) => void;
+      const rowLookup = new Promise(resolve => { releaseFindOne = resolve; });
       (repository.findOne as jest.Mock)
-        .mockImplementationOnce(
-          () =>
-            new Promise(resolve => {
-              releaseFindOne = resolve;
-            }),
-        )
+        .mockReturnValueOnce(rowLookup)
         .mockResolvedValue(createMockSession());
       (repository.update as jest.Mock).mockResolvedValue({ affected: 1 });
       (engineFactory.create as jest.Mock).mockClear().mockReturnValue(mockEngine);
@@ -1547,6 +1732,19 @@ describe('SessionService', () => {
   // ── start ─────────────────────────────────────────────────────────
 
   describe('start', () => {
+    it.each([{ assignedProxyId: 'managed-id' }, { legacyProxySecretRequired: true }])(
+      'does not start managed or unresolved routes through the legacy direct factory (%j)', async route => {
+        (repository.findOne as jest.Mock).mockResolvedValue(createMockSession(route));
+        await expect(service.start('sess-uuid-1')).rejects.toMatchObject({ response: { code: 'PROXY_RUNTIME_NOT_READY' } });
+        expect(engineFactory.create).not.toHaveBeenCalled();
+        expect(proxyAssignment.createNewSession).not.toHaveBeenCalled();
+      },
+    );
+    it('refuses even an explicit start when durable STOP is present', async () => {
+      (repository.findOne as jest.Mock).mockResolvedValue(createMockSession({ lifecycleIntent: 'STOP' }));
+      await expect(service.start('sess-uuid-1', 'USER_START')).rejects.toMatchObject({ response: { code: 'PROXY_STOP_INTENT' } });
+      expect(engineFactory.create).not.toHaveBeenCalled();
+    });
     it('should create engine and set status to INITIALIZING', async () => {
       const session = createMockSession();
       (repository.findOne as jest.Mock).mockResolvedValue(session);
@@ -1558,6 +1756,7 @@ describe('SessionService', () => {
         expect.objectContaining({ sessionId: 'test-session', dbSessionId: 'sess-uuid-1' }),
       );
       expect(mockEngine.initialize).toHaveBeenCalled();
+      expect(proxyAssignment.createNewSession).not.toHaveBeenCalled();
       expect(repository.update).toHaveBeenCalledWith('sess-uuid-1', {
         status: SessionStatus.INITIALIZING,
       });
@@ -1856,6 +2055,7 @@ describe('SessionService', () => {
     interface I {
       initializeEngine: (id: string, s: Session) => Promise<void>;
       executeReconnect: (id: string, s: Session, st: unknown) => Promise<void>;
+      reconnectStates: Map<string, unknown>;
       engines: Map<string, unknown>;
     }
     const intern = () => lifecycle as unknown as I;
@@ -1886,6 +2086,7 @@ describe('SessionService', () => {
         .mockImplementation(() => undefined);
       const state = { attempts: 1, timer: null, maxAttempts: 5, baseDelay: 5000 };
 
+      intern().reconnectStates.set('sess-uuid-1', state);
       await intern().executeReconnect('sess-uuid-1', createMockSession(), state);
       await flush();
 
@@ -1904,12 +2105,9 @@ describe('SessionService', () => {
 
       jest.useFakeTimers();
       try {
-        const run = intern().executeReconnect('sess-uuid-1', createMockSession(), {
-          attempts: 1,
-          timer: null,
-          maxAttempts: 5,
-          baseDelay: 5000,
-        });
+        const state = { attempts: 1, timer: null, maxAttempts: 5, baseDelay: 5000 };
+        intern().reconnectStates.set('sess-uuid-1', state);
+        const run = intern().executeReconnect('sess-uuid-1', createMockSession(), state);
         await jest.advanceTimersByTimeAsync(10_000); // the graceful-destroy teardown race is lost
         await run;
 
@@ -2365,11 +2563,16 @@ describe('SessionService', () => {
   describe('reconnect/stop race', () => {
     interface Internals {
       executeReconnect: (id: string, session: Session, state: unknown) => Promise<void>;
+      reconnectStates: Map<string, unknown>;
       stoppingSessions: Set<string>;
       engines: Map<string, unknown>;
     }
     const internals = (): Internals => lifecycle as unknown as Internals;
     const reconnectState = { attempts: 1, timer: null, maxAttempts: 5, baseDelay: 5000 };
+    beforeEach(() => {
+      internals().reconnectStates.set('sess-uuid-1', reconnectState);
+      (repository.findOne as jest.Mock).mockResolvedValue(createMockSession());
+    });
 
     it('does not create an engine when the session was already stopped (early guard)', async () => {
       const i = internals();
@@ -2457,6 +2660,23 @@ describe('SessionService', () => {
       expect(mockEngine.forceDestroy).not.toHaveBeenCalled();
       expect(mockEngine.destroy).not.toHaveBeenCalled();
       expect(i.engines.has('sess-uuid-1')).toBe(true);
+    });
+
+    it('reads the current proxy route instead of the stale row captured by the timer', async () => {
+      const stale = createMockSession({ proxyUrl: 'http://old:8080', proxyType: 'http' });
+      (repository.findOne as jest.Mock).mockResolvedValue(createMockSession({ proxyUrl: 'socks5://new:1080', proxyType: 'socks5' }));
+      await internals().executeReconnect('sess-uuid-1', stale, reconnectState);
+      expect(engineFactory.create).toHaveBeenCalledWith(expect.objectContaining({ proxyUrl: 'socks5://new:1080', proxyType: 'socks5' }));
+    });
+
+    it('does not initialize a superseded reconnect generation', async () => {
+      const i = internals();
+      (repository.findOne as jest.Mock).mockImplementationOnce(async () => {
+        i.reconnectStates.delete('sess-uuid-1');
+        return createMockSession();
+      });
+      await i.executeReconnect('sess-uuid-1', createMockSession(), reconnectState);
+      expect(engineFactory.create).not.toHaveBeenCalled();
     });
 
     it('does not stack reconnect timers when scheduled twice back-to-back', () => {
@@ -6982,8 +7202,8 @@ describe('SessionService', () => {
         await autoStartRun();
 
         expect(startSpy).toHaveBeenCalledTimes(2);
-        expect(startSpy).toHaveBeenCalledWith('a');
-        expect(startSpy).toHaveBeenCalledWith('b');
+        expect(startSpy).toHaveBeenCalledWith('a', 'BOOT');
+        expect(startSpy).toHaveBeenCalledWith('b', 'BOOT');
       } finally {
         jest.useRealTimers();
       }

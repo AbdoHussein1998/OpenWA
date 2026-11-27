@@ -48,6 +48,23 @@ describe('WhatsAppWebJsPlugin.createEngine (opaque config)', () => {
     );
   });
 
+  it('selects Chromium from the built-in plugin without replacing the profile manager', () => {
+    const browserManager = new BrowserManager();
+    const plugin = new WhatsAppWebJsPlugin(undefined, undefined, browserManager);
+    withContext(plugin, {
+      browser: { type: 'chromium', executablePath: '/usr/bin/chromium' },
+      brave: { executablePath: '/usr/bin/brave', profileBasePath: '/persisted/profiles' },
+    });
+    plugin.createEngine({ sessionId: 'chromium-plugin' });
+    expect(WhatsAppWebJsAdapter).toHaveBeenCalledWith(expect.objectContaining({
+      browserDriver: browserManager.getBrowser('chromium'),
+      browser: {
+        type: 'chromium', executablePath: '/usr/bin/chromium',
+        profileBasePath: '/persisted/profiles', strictExecutablePath: true,
+      },
+    }));
+  });
+
   it('falls back to safe defaults when context has no config', () => {
     const plugin = new WhatsAppWebJsPlugin();
 
@@ -96,7 +113,6 @@ describe('WhatsAppWebJsPlugin.createEngine (opaque config)', () => {
       strictExecutablePath: true,
     });
     expect(config.browserDriver).toBe(browserManager.getBrowser('brave'));
-    expect(config.browserProfileManager).toBe(config.braveProfileManager);
     expect(config.browserProfileManager.getProfilePath('driver-1')).toContain('/existing/profiles/driver-1');
   });
 
@@ -138,4 +154,13 @@ describe('WhatsAppWebJsPlugin.getFeatures', () => {
       expect.arrayContaining(['text-messages', 'media-messages', 'group-management', 'labels', 'channels']),
     );
   });
+});
+
+// Phase 7: do not reconstruct raw credentials at the plugin boundary.
+it('forwards normalized route and owner admission check through whatsapp-web-js', () => {
+  const plugin = new WhatsAppWebJsPlugin();
+  const network = Object.freeze({ mode: 'proxy', protocol: 'http', host: 'fixture', port: 8080 });
+  const assertRouteCurrent = jest.fn().mockResolvedValue(undefined);
+  plugin.createEngine({ sessionId: 'normalized', dbSessionId: 'db-normalized', network, assertRouteCurrent });
+  expect(WhatsAppWebJsAdapter).toHaveBeenCalledWith(expect.objectContaining({ network, assertRouteCurrent }));
 });

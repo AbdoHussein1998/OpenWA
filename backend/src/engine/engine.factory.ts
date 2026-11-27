@@ -1,3 +1,4 @@
+import { resolveEngineNetwork, NetworkConfigurationError, type EffectiveNetworkConfig, type RouteAdmissionCheck } from './network/effective-network-config';
 
 // src/engine/engine.factory.ts
 
@@ -6,14 +7,18 @@ import * as path from 'path';
 import {
   Injectable,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { IWhatsAppEngine } from './interfaces/whatsapp-engine.interface';
 import { WhatsAppWebJsAdapter } from './adapters/whatsapp-web-js.adapter';
-import { BrowserManager } from './browser/browser.manager';
+import { BrowserManager, getLegacyBrowserManager } from './browser/browser.manager';
+import { BrowserSelectionService } from './browser/browser-selection.service';
 import { BrowserProfileManager } from './browser/browser-profile.manager';
-import { resolveBrowserSettings } from './browser/browser-config';
+import { WwebjsBrowserPreparation, type WwebjsEngineSettings } from './browser/runtime/wwebjs-browser-preparation';
+import { reserveManagedProfilePurge } from './browser/runtime/browser-managed-profile-purge';
+import { BrowserV2RuntimeSelector } from './browser/runtime/browser-v2-runtime-selector';
 
 import {
   PluginLoaderService,
@@ -44,6 +49,8 @@ export interface EngineCreateOptions {
    */
   dbSessionId: string;
 
+  network?: EffectiveNetworkConfig;
+  assertRouteCurrent?: RouteAdmissionCheck;
   proxyUrl?: string;
 
   proxyType?:
@@ -78,7 +85,9 @@ export class EngineFactory
     private readonly lidMappingStore:
       LidMappingStoreService,
 
-    private readonly browserManager: BrowserManager = new BrowserManager(),
+    private readonly browserManager: BrowserManager = getLegacyBrowserManager(),
+    @Optional() private readonly browserSelectionService?: BrowserSelectionService,
+    @Optional() private readonly v2Selector?: BrowserV2RuntimeSelector,
   ) {
     this.engineType =
       this.configService
@@ -90,6 +99,7 @@ export class EngineFactory
 
   async onModuleInit():
     Promise<void> {
+    await this.v2Selector?.initialize();
     await this
       .registerBuiltInEngines();
   }
@@ -138,6 +148,8 @@ export class EngineFactory
         engineConfig,
         this.lidMappingStore,
         this.browserManager,
+        this.browserSelectionService,
+        this.v2Selector,
       );
 
     this.pluginLoader
@@ -237,6 +249,8 @@ export class EngineFactory
       );
     }
 
+    // Reject ambiguous inputs before touching credentials or invoking a plugin.
+    if (options.network !== undefined) resolveEngineNetwork(options);
     /*
      * Ensure both engine credential directory shapes exist with
      * private permissions.
@@ -266,9 +280,15 @@ export class EngineFactory
         enginePlugin.instance,
       )
     ) {
+      const builtin = enginePlugin.instance instanceof BaileysPlugin || enginePlugin.instance instanceof WhatsAppWebJsPlugin;
+      if (!builtin && options.network?.mode === 'proxy') {
+        throw new NetworkConfigurationError('PROXY_ROUTING_UNSUPPORTED');
+      }
       return enginePlugin
         .instance
         .createEngine({
+          ...(builtin && options.network !== undefined ? { network: options.network } : {}),
+          ...(builtin && options.assertRouteCurrent ? { assertRouteCurrent: options.assertRouteCurrent } : {}),
           sessionId:
             options.sessionId,
 
@@ -332,133 +352,110 @@ export class EngineFactory
     // different from ConfigService. Use the plugin's actual profile root to
     // prevent deleting credentials from a different on-disk location.
     const wwjsPlugin = this.pluginLoader.getPlugin('whatsapp-web.js')?.instance;
-    const browserProfileBasePath = wwjsPlugin instanceof WhatsAppWebJsPlugin
-      ? wwjsPlugin.getEffectiveProfileBasePath()
-      : (this.configService.get<string>('engine.browser.profileBasePath') ??
-         this.configService.get<string>('engine.brave.profileBasePath') ??
-         '/data/brave-profiles');
-    const profileManager = new BrowserProfileManager(browserProfileBasePath);
-
-    // Credential deletion cannot race a peer's live browser or a crashed owner whose state
-    // has not been verified. Check BEFORE deleting any engine directory, not after a partial purge.
-    await profileManager.assertProfileUnlocked(sessionName);
-    // An unmarked or externally launched browser may use the same profile even
-    // without our filesystem lease. Refuse ALL credential deletion unless the
-    // OS process scan can verify that no browser still uses this profile.
-    // SessionLifecycleFences separately prevents same-process start/delete races.
-    await profileManager.assertNoConflictingBrowserProcesses(sessionName, this.logger);
-    // Recheck after the (potentially slow) OS scan: a competing owner may have
-    // acquired a lease in the meantime. A distributed, atomic purge barrier is
-    // still a separate hardening concern for the final acceptance phase.
-    await profileManager.assertProfileUnlocked(sessionName);
-
-    const dirs:
-      Array<{
-        engine: string;
-        dir: string;
-      }> = [
-        {
-          engine:
-            'whatsapp-web.js',
-
-          dir:
-            this.wwjsAuthDir(
-              sessionName,
-            ),
-        },
-
-        {
-          engine:
-            'baileys',
-
-          dir:
-            this.baileysAuthDir(
-              sessionName,
-            ),
-        },
-
-        {
-          engine:
-            'browser',
-
-          dir:
-            profileManager.getProfilePath(
-              sessionName,
-            ),
-        },
-      ];
-
-    const failures: string[] = [];
-    for (
-      const {
-        engine,
-        dir,
+    const profileRoots = new Set<string>([path.resolve(new WwebjsBrowserPreparation(
+      this.browserManager, this.browserSelectionService).profileBasePath(this.fallbackBrowserSettings()))]);
+    if (wwjsPlugin instanceof WhatsAppWebJsPlugin) {
+      profileRoots.add(path.resolve(wwjsPlugin.getEffectiveProfileBasePath()));
+    }
+    const profileManagers = [...profileRoots].map(root => new BrowserProfileManager(root, [], this.browserManager));
+    // Acquire every known managed namespace's exclusive purge lock before
+    // removing ANY credential directory (including the other engine's).
+    const managedPurge = reserveManagedProfilePurge(sessionName);
+    try {
+      // Credential deletion cannot race a peer's live browser or a crashed owner whose state
+      // has not been verified. Check BEFORE deleting any engine directory, not after a partial purge.
+      for (const profileManager of profileManagers) {
+        await profileManager.assertProfileUnlocked(sessionName);
+        await profileManager.assertNoConflictingBrowserProcesses(sessionName, this.logger);
       }
-      of dirs
-    ) {
-      try {
-        await fs.promises
-          .rm(
-            dir,
-            {
-              recursive:
-                true,
+      for (const profileManager of profileManagers) await profileManager.assertProfileUnlocked(sessionName);
 
-              force:
-                true,
+      const dirs = [
+        { engine: 'whatsapp-web.js', dir: this.wwjsAuthDir(sessionName) },
+        { engine: 'baileys', dir: this.baileysAuthDir(sessionName) },
+        ...profileManagers.map(manager => ({ engine: 'browser', dir: manager.getProfilePath(sessionName) })),
+        ...managedPurge.paths.map(dir => ({ engine: 'managed-browser', dir })),
+      ];
+      if (wwjsPlugin instanceof WhatsAppWebJsPlugin) dirs.push({ engine: 'whatsapp-web.js',
+        dir: path.join(path.resolve(wwjsPlugin.getEffectiveSessionDataPath()), `session-${sessionName}`) });
+      const uniqueDirs = [...new Map(dirs.map(item => [path.resolve(item.dir), item])).values()];
+      // Revalidate managed reservations after the direct profile scans and
+      // before the first destructive operation.
+      for (const dir of managedPurge.paths) managedPurge.assertCurrent(dir);
+
+      const failures: string[] = [];
+      for (
+        const {
+          engine,
+          dir,
+        }
+        of uniqueDirs
+      ) {
+        try {
+          if (engine === 'managed-browser') managedPurge.assertCurrent(dir);
+          await fs.promises
+            .rm(
+              dir,
+              {
+                recursive:
+                  true,
+
+                force:
+                  true,
+              },
+            );
+
+          // fs.rm(force) can return successfully for an absent directory, which is fine; it must
+          // NEVER return success while any credential-bearing directory remains on disk.
+          try {
+            await fs.promises.lstat(dir);
+            throw new Error('Credential directory still exists after purge');
+          } catch (checkError) {
+            if ((checkError as NodeJS.ErrnoException).code !== 'ENOENT') throw checkError;
+          }
+          this.logger.log(
+            'Purged session auth directory',
+            {
+              action:
+                'engine_purge',
+
+              engine,
+
+              sessionName,
+
+              dir,
             },
           );
+        } catch (error) {
+          failures.push(`${engine}: ${error instanceof Error ? error.message : String(error)}`);
+          this.logger.warn(
+            'Failed to purge session auth directory',
+            {
+              action:
+                'engine_purge_failed',
 
-        // fs.rm(force) can return successfully for an absent directory, which is fine; it must
-        // NEVER return success while any credential-bearing directory remains on disk.
-        try {
-          await fs.promises.lstat(dir);
-          throw new Error('Credential directory still exists after purge');
-        } catch (checkError) {
-          if ((checkError as NodeJS.ErrnoException).code !== 'ENOENT') throw checkError;
+              engine,
+
+              sessionName,
+
+              dir,
+
+              error:
+                error instanceof
+                  Error
+                  ? error.message
+                  : String(
+                      error,
+                    ),
+            },
+          );
         }
-        this.logger.log(
-          'Purged session auth directory',
-          {
-            action:
-              'engine_purge',
-
-            engine,
-
-            sessionName,
-
-            dir,
-          },
-        );
-      } catch (error) {
-        failures.push(`${engine}: ${error instanceof Error ? error.message : String(error)}`);
-        this.logger.warn(
-          'Failed to purge session auth directory',
-          {
-            action:
-              'engine_purge_failed',
-
-            engine,
-
-            sessionName,
-
-            dir,
-
-            error:
-              error instanceof
-                Error
-                ? error.message
-                : String(
-                    error,
-                  ),
-          },
-        );
       }
-    }
-    if (failures.length > 0) {
-      // Do not release a database name while its old WhatsApp linked-device identity survives.
-      throw new Error(`Credential purge incomplete: ${failures.join('; ')}`);
-    }
+      if (failures.length > 0) {
+        // Do not release a database name while its old WhatsApp linked-device identity survives.
+        throw new Error(`Credential purge incomplete: ${failures.join('; ')}`);
+      }
+    } finally { managedPurge.release(); }
   }
 
   /**
@@ -544,9 +541,14 @@ export class EngineFactory
       );
     }
 
-    // Resolve the browser from the same configuration contract as the plugin.
-    // Keep legacy Brave/Puppeteer setting precedence and the existing profile root.
-    const browserSettings = resolveBrowserSettings({
+    return new WhatsAppWebJsAdapter(new WwebjsBrowserPreparation(this.browserManager,
+      this.browserSelectionService, this.v2Selector, this.lidMappingStore)
+      .prepare(this.fallbackBrowserSettings(), options));
+  }
+
+  private fallbackBrowserSettings(): WwebjsEngineSettings {
+    return {
+      sessionDataPath: this.configService.get<string>('engine.sessionDataPath'),
       browser: {
         type: this.configService.get<unknown>('engine.browser.type'),
         executablePath: this.configService.get<string>('engine.browser.executablePath'),
@@ -557,81 +559,12 @@ export class EngineFactory
         profileBasePath: this.configService.get<string>('engine.brave.profileBasePath'),
       },
       puppeteer: {
+        headless: this.configService.get<boolean>('engine.puppeteer.headless'),
+        args: this.configService.get<string[]>('engine.puppeteer.args'),
         executablePath: this.configService.get<string>('engine.puppeteer.executablePath'),
+        protocolTimeoutMs: this.configService.get<number>('engine.puppeteer.protocolTimeoutMs'),
       },
-    }, { profileBasePath: '/data/brave-profiles', executablePath: '/usr/bin/brave' });
-    const browserDriver = this.browserManager.getBrowser(browserSettings.type);
-    const browserProfileManager = new BrowserProfileManager(
-      browserSettings.profileBasePath, [browserDriver],
-    );
-
-    return new WhatsAppWebJsAdapter({
-      sessionId:
-        options.sessionId,
-
-      sessionDataPath:
-        this.configService
-          .get<string>(
-            'engine.sessionDataPath',
-          ) ??
-        './data/sessions',
-
-      puppeteer: {
-        headless:
-          this.configService
-            .get<boolean>(
-              'engine.puppeteer.headless',
-            ) ??
-          true,
-
-        args:
-          this.configService
-            .get<string[]>(
-              'engine.puppeteer.args',
-            ) ??
-          [
-            '--no-sandbox',
-            '--disable-setuid-sandbox',
-          ],
-
-        executablePath:
-          this.configService
-            .get<string>(
-              'engine.puppeteer.executablePath',
-            ),
-
-        protocolTimeoutMs:
-          this.configService
-            .get<number>(
-              'engine.puppeteer.protocolTimeoutMs',
-            ),
-      },
-
-      browser: browserSettings,
-      browserDriver,
-      browserProfileManager,
-      // Deprecated alias retained for direct adapter compatibility; Phase 6 uses the neutral manager.
-      braveProfileManager: browserProfileManager,
-      brave: browserSettings.type === 'brave' ? {
-        executablePath: browserSettings.executablePath,
-        profileBasePath: browserSettings.profileBasePath,
-      } : undefined,
-
-      proxy:
-        options.proxyUrl
-          ? {
-              url:
-                options.proxyUrl,
-
-              type:
-                options.proxyType ??
-                'http',
-            }
-          : undefined,
-
-      lidMappingStore:
-        this.lidMappingStore,
-    });
+    };
   }
 
   // ============================================================================
@@ -699,6 +632,28 @@ export class EngineFactory
           };
         },
       );
+  }
+
+  /** Internal read-only admission snapshot. Never launches or certifies egress. */
+  readProxyAllocationRuntime() {
+    const instance = this.pluginLoader.getPlugin(this.engineType)?.instance;
+    const active = this.isEnginePlugin(instance) ? instance : undefined;
+    if (this.engineType === 'baileys') {
+      if (!(active instanceof BaileysPlugin)) throw new Error('PROXY_ENGINE_UNSUPPORTED');
+      return { engine: 'baileys' as const, instance: active, key: JSON.stringify(active.getEngineLibrary()), runtimeKind: null };
+    }
+    if (this.engineType !== 'whatsapp-web.js' || (active && !(active instanceof WhatsAppWebJsPlugin))) {
+      throw new Error('PROXY_ENGINE_UNSUPPORTED');
+    }
+    const { selected, managedCdp } = active instanceof WhatsAppWebJsPlugin
+      ? active.readBrowserSelection()
+      : new WwebjsBrowserPreparation(this.browserManager, this.browserSelectionService, this.v2Selector)
+        .readSelection(this.fallbackBrowserSettings());
+    const reference = managedCdp?.reference ?? selected.reference;
+    const entry = selected.registry.resolveReference(reference);
+    return { engine: 'whatsapp-web.js' as const, instance: active, runtimeKind: entry.descriptor.runtimeKind,
+      key: JSON.stringify([reference.origin, reference.providerId, reference.version, reference.artifactSha256 ?? null,
+        selected.registry.generation, selected.settings, entry.revision ?? null, process.platform, process.arch]) };
   }
 
   getCurrentEngine():

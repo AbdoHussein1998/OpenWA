@@ -6,6 +6,7 @@ import {
   ApiPropertyOptional,
 } from '@nestjs/swagger';
 
+import { sessionProxyProjection } from '../../proxy/domain/session-proxy-projection';
 import type { Session } from '../entities/session.entity';
 import { SessionStatus } from '../entities/session.entity';
 
@@ -48,7 +49,18 @@ export class AccountRestrictionDto {
   expiresAt?: Date | null;
 }
 
+export class SessionProxyResponseDto {
+  @ApiProperty({ description: 'Persisted assignment, not a connectivity indicator' })
+  assigned!: boolean;
+
+  @ApiProperty({ enum: ['managed', 'legacy', 'direct'] })
+  source!: 'managed' | 'legacy' | 'direct';
+}
+
 export class SessionResponseDto {
+  @ApiProperty({ type: SessionProxyResponseDto })
+  proxy!: SessionProxyResponseDto;
+
   @ApiProperty({
     example:
       '0a941dac-a965-45e7-b318-74ae8be134f0',
@@ -175,6 +187,7 @@ export class SessionResponseDto {
     engineLoaded: boolean,
   ): SessionResponseDto {
     return {
+      proxy: sessionProxyProjection(session),
       id: session.id,
       name: session.name,
       status: session.status,

@@ -1,7 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, Min, ValidateNested } from 'class-validator';
+import { IsBoolean, Matches, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { ToStrictBoolean, ToStrictNumber } from '../../../common/utils/strict-boolean';
+import type { BrowserType } from '../../../engine/browser/browser.types';
 
 /**
  * Body for PUT /infra/config (saveConfig). Every section is optional: an absent section leaves the
@@ -155,6 +156,23 @@ export class StorageConfigDto {
 }
 
 export class EngineConfigDto {
+  @ApiPropertyOptional({ description: 'Registered built-in or installed browser driver; applies after restart.' })
+  @IsOptional()
+  @Matches(/^[a-z][a-z0-9-]{0,39}$/)
+  browserType?: BrowserType;
+
+  @ApiPropertyOptional({ description: 'Explicit browser executable; empty string clears override.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(4096)
+  browserExecutablePath?: string;
+
+  @ApiPropertyOptional({ description: 'Browser profile root; empty string clears override. Changing requires separate session safety checks.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(4096)
+  browserProfileBasePath?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

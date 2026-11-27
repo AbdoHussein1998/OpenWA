@@ -98,6 +98,12 @@ function createSession(
   overrides: Partial<Session> = {},
 ): Session {
   return {
+    assignedProxyId: null,
+    proxyConfigVersion: 0,
+    lifecycleIntent: 'UNSPECIFIED',
+    lifecycleGeneration: 0,
+    everStarted: null,
+    legacyProxySecretRequired: false,
     id: 'sess-uuid-1',
     name: 'test-session',
 
@@ -317,6 +323,7 @@ describe(
           restriction: null,
 
           engineLoaded: false,
+          proxy: { assigned: false, source: 'direct' },
         });
       },
     );

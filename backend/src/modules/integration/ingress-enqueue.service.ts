@@ -1,3 +1,6 @@
+import { lifecycleEvent } from '../../common/services/logging/log-lifecycle';
+import { LogLevel } from '../../common/services/logger.service';
+import { captureQueuedLogContext } from '../../common/services/logging/log-context';
 import { Injectable, OnApplicationBootstrap, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
@@ -134,12 +137,15 @@ export class IngressEnqueueService implements OnApplicationBootstrap {
         // exponential-backoff attempts so a transient failure retries before landing in the DLQ. The id
         // is sanitized because BullMQ refuses several id shapes at add() (see sanitizeIngressJobId),
         // which would otherwise read as a Redis failure here and fall through to inline dispatch.
-        await this.ingressQueue.add('ingress', data, {
+        const logContext = captureQueuedLogContext();
+        await this.ingressQueue.add('ingress', logContext ? { ...data, logContext } : data, {
           jobId: sanitizeIngressJobId(jobId, `${data.pluginId}\u0000${data.instanceId}`),
           ...resolveIngressJobOptions(),
         });
+        lifecycleEvent(this.logger, LogLevel.INFO, 'job.enqueue.returned', 'enqueueIngress', 'Ingress queue add returned', { queue: QUEUE_NAMES.INGRESS, jobId: sanitizeIngressJobId(jobId, `${data.pluginId}\u0000${data.instanceId}`), sessionId: data.sessionId });
         return { outcome: 'queued' };
       } catch (err) {
+        lifecycleEvent(this.logger, LogLevel.WARN, 'job.enqueue.failed', 'enqueueIngress', 'Ingress queue add rejected; inline fallback selected', { queue: QUEUE_NAMES.INGRESS, sessionId: data.sessionId, reasonCode: 'QUEUE_ADD_REJECTED' });
         // Redis unreachable (enableOfflineQueue:false makes add() reject) — fall through to inline
         // dispatch. Without this, the already-persisted event would be lost forever: the throw would
         // 500 the ingress request, the provider retries, dedup returns "duplicate", and no job was

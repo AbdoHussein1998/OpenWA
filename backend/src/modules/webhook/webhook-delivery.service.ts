@@ -1,3 +1,6 @@
+import { observeWebhookExchange } from '../../common/services/logging/log-observability';
+import { lifecycleEvent } from '../../common/services/logging/log-lifecycle';
+import { captureQueuedLogContext, type QueuedLogContext } from '../../common/services/logging/log-context';
 import { Injectable, Optional, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -32,6 +35,7 @@ export interface WebhookPayload {
 }
 
 export interface WebhookJobData {
+  logContext?: QueuedLogContext;
   webhookId: string;
   url: string;
   event: string;
@@ -449,6 +453,7 @@ export class WebhookDeliveryService implements OnModuleInit, OnModuleDestroy {
     ctx: DispatchEventContext,
   ): Promise<WebhookDeliveryOutcome> {
     const { sessionId, event } = ctx;
+    let queueReturned = false;
     try {
       // Sign the exact pre-serialized body from preflight. The processor re-serializes the same
       // payload object at delivery time (JSON key order survives the Redis round-trip), so the
@@ -459,7 +464,9 @@ export class WebhookDeliveryService implements OnModuleInit, OnModuleDestroy {
         headers['X-al-hakim-Signature'] = signature;
       }
 
+      const logContext = captureQueuedLogContext();
       const jobData: WebhookJobData = {
+        ...(logContext ? { logContext } : {}),
         webhookId: webhook.id,
         url: webhook.url,
         event,
@@ -482,6 +489,8 @@ export class WebhookDeliveryService implements OnModuleInit, OnModuleDestroy {
         },
       });
 
+      queueReturned = true;
+      lifecycleEvent(this.logger, LogLevel.INFO, 'job.enqueue.returned', 'enqueueWebhook', 'Webhook queue add returned', { queue: 'webhook-queue', jobId: deliveryId, sessionId, webhookId: webhook.id });
       // Execute hook after successful queue (NOT delivery - that happens in processor)
       await this.hookManager.execute(
         'webhook:queued',
@@ -497,6 +506,7 @@ export class WebhookDeliveryService implements OnModuleInit, OnModuleDestroy {
         action: 'webhook_queued',
       });
     } catch (error) {
+      lifecycleEvent(this.logger, LogLevel.WARN, queueReturned ? 'job.enqueue.followup_failed' : 'job.enqueue.failed', 'enqueueWebhook', queueReturned ? 'Webhook queue follow-up rejected after add returned' : 'Webhook queue path rejected before add returned', { queue: 'webhook-queue', jobId: deliveryId, sessionId, webhookId: webhook.id, reasonCode: 'QUEUE_PATH_REJECTED' });
       // Execute hook on queue error (not delivery error - that happens in processor)
       await this.hookManager.execute(
         'webhook:error',
@@ -714,8 +724,11 @@ export class WebhookDeliveryService implements OnModuleInit, OnModuleDestroy {
       headers['X-al-hakim-Signature'] = this.generateSignature(body, webhook.secret);
     }
 
+    let receiverAccepted=false;
     try {
-      await postWebhookPayload(webhook.url, body, headers, this.configService.get<number>('webhook.timeout', 10000));
+      await observeWebhookExchange(this.logger, { webhookId: webhook.id, deliveryId: payload.deliveryId, sessionId: payload.sessionId, attempt, deliveryMode: 'direct' },
+        () => postWebhookPayload(webhook.url, body, headers, this.configService.get<number>('webhook.timeout', 10000)));
+      receiverAccepted=true;
 
       // The receiver already answered 2xx — the delivery SUCCEEDED. A bookkeeping failure here (e.g.
       // the lastTriggeredAt update on a flaky DB) must not reach the catch below: it would retry an
@@ -748,11 +761,13 @@ export class WebhookDeliveryService implements OnModuleInit, OnModuleDestroy {
 
       if (attempt < webhook.retryCount) {
         const delay = this.configService.get<number>('webhook.retryDelay', 5000);
+        lifecycleEvent(this.logger, LogLevel.INFO, 'webhook.retry.scheduled', 'deliverWebhook', 'Direct retry delay selected', { webhookId: webhook.id, sessionId: payload.sessionId, attempt: attempt + 1, delayMs: delay * attempt });
         await setTimeout(delay * attempt);
         return this.deliverWebhook(webhook, payload, headers, body, attempt + 1);
       }
       // All direct-path retries exhausted — persist a durable failure record before giving up, mirroring
       // the queued processor's final-attempt path so the queue-disabled path isn't a blind spot.
+      if(!receiverAccepted) lifecycleEvent(this.logger, LogLevel.ERROR, 'webhook.delivery.exhausted', 'deliverWebhook', 'Configured delivery attempt budget exhausted', { webhookId: webhook.id, deliveryId: payload.deliveryId, sessionId: payload.sessionId, status: 'failed', reasonCode: 'DELIVERY_ATTEMPTS_EXHAUSTED' });
       const recorded = await recordTerminalFailure(this.failureRepository, this.logger, {
         webhookId: webhook.id,
         sessionId: payload.sessionId,

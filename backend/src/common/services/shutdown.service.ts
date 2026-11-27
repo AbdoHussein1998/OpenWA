@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { createLogger } from './logger.service';
+import { applicationLogWriter } from './logging/log-writer';
 
 /** Default grace before teardown; capped so a misconfigured value can't exceed a typical SIGKILL window. */
 const DEFAULT_SHUTDOWN_DELAY_MS = 3000;
@@ -70,7 +71,10 @@ export class ShutdownService {
             error instanceof Error ? error.message : String(error),
           );
         } finally {
-          process.exit(exitCode);
+          try {
+            this.logger.log('Shutdown teardown completed', { status: exitCode === 0 ? 'succeeded' : 'failed', exitCode });
+            await applicationLogWriter.flushWithin();
+          } finally { process.exit(exitCode); }
         }
       };
       void doShutdown();

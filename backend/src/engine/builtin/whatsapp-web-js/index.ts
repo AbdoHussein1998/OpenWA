@@ -7,10 +7,11 @@ import { PluginContext, PluginType, IEnginePlugin } from '../../../core/plugins'
 import { IWhatsAppEngine } from '../../interfaces/whatsapp-engine.interface';
 import { WhatsAppWebJsAdapter } from '../../adapters/whatsapp-web-js.adapter';
 import { LidMappingStore } from '../../identity/lid-mapping-store.service';
-import { BrowserProfileManager } from '../../browser/browser-profile.manager';
-import { BrowserManager } from '../../browser/browser.manager';
-import { resolveBrowserSettings } from '../../browser/browser-config';
+import { BrowserManager, getLegacyBrowserManager } from '../../browser/browser.manager';
+import { BrowserSelectionService } from '../../browser/browser-selection.service';
 import { inspectWwebjsRuntime } from '../../adapters/wwebjs-runtime-compat';
+import type { BrowserV2RuntimeSelector } from '../../browser/runtime/browser-v2-runtime-selector';
+import { WwebjsBrowserPreparation, type WwebjsEngineSettings, type WwebjsSessionInput } from '../../browser/runtime/wwebjs-browser-preparation';
 
 export class WhatsAppWebJsPlugin implements IEnginePlugin {
   type = PluginType.ENGINE as const;
@@ -24,7 +25,9 @@ export class WhatsAppWebJsPlugin implements IEnginePlugin {
     // Shared lid<->phone table, threaded to the adapter so it can persist learned phone->lid pairs
     // (mirrors how BaileysPlugin receives it; #583 R3).
     private readonly lidMappingStore?: LidMappingStore,
-    private readonly browserManager: BrowserManager = new BrowserManager(),
+    private readonly browserManager: BrowserManager = getLegacyBrowserManager(),
+    private readonly browserSelectionService?: BrowserSelectionService,
+    private readonly v2Selector?: BrowserV2RuntimeSelector,
   ) {}
 
   onLoad(context: PluginContext): Promise<void> {
@@ -44,110 +47,35 @@ export class WhatsAppWebJsPlugin implements IEnginePlugin {
   }
 
   createEngine(config: Record<string, unknown>): IWhatsAppEngine {
-    const sessionId = config.sessionId as string;
-    const proxyUrl = config.proxyUrl as string | undefined;
-    const proxyType =
-      config.proxyType as 'http' | 'https' | 'socks4' | 'socks5' | undefined;
-
-    // Browser config is this engine's OWN namespace, read from the opaque per-engine blob
-    // supplied through context.config / registeredConfig.
-    const engineConfig = (this.context?.config ?? this.registeredConfig ?? {}) as {
-      sessionDataPath?: string;
-
-      puppeteer?: {
-        headless?: boolean;
-        args?: string[];
-        executablePath?: string;
-        protocolTimeoutMs?: number;
-      };
-
-      brave?: {
-        executablePath?: string;
-        profileBasePath?: string;
-      };
-      browser?: {
-        type?: unknown;
-        executablePath?: string;
-        profileBasePath?: string;
-      };
-    };
-
-    const puppeteer = engineConfig.puppeteer ?? {};
-
-    const sessionDataPath =
-      engineConfig.sessionDataPath ?? './data/sessions';
-
-    const headless =
-      puppeteer.headless ?? true;
-
-    const puppeteerArgs =
-      puppeteer.args ?? ['--no-sandbox', '--disable-setuid-sandbox'];
-
-    const executablePath =
-      puppeteer.executablePath;
-
-    const protocolTimeoutMs =
-      puppeteer.protocolTimeoutMs;
-
-    // The effective plugin config (context.config when present) is authoritative.
-    // It must use exactly the same resolver as the direct fallback.
-    const browserSettings = resolveBrowserSettings(engineConfig, {
-      profileBasePath: '/data/brave-profiles',
-      executablePath: '/usr/bin/brave',
-    });
-    const browserDriver = this.browserManager.getBrowser(browserSettings.type);
-    const browserProfileManager = new BrowserProfileManager(
-      browserSettings.profileBasePath, [browserDriver],
-    );
-
-    return new WhatsAppWebJsAdapter({
-      sessionId,
-      sessionDataPath,
-
-      puppeteer: {
-        headless,
-        args: puppeteerArgs,
-        executablePath,
-        protocolTimeoutMs,
-      },
-
-      browser: browserSettings,
-      browserDriver,
-      browserProfileManager,
-
-      // Legacy alias is retained for WwebjsStuckAuth (migrated in Phase 6).
-      braveProfileManager: browserProfileManager,
-      brave: browserSettings.type === 'brave' ? {
-        executablePath: browserSettings.executablePath,
-        profileBasePath: browserSettings.profileBasePath,
-      } : undefined,
-
-      proxy: proxyUrl
-        ? {
-            url: proxyUrl,
-            type: proxyType ?? 'http',
-          }
-        : undefined,
-
-      lidMappingStore: this.lidMappingStore,
-    });
+    const preparation = new WwebjsBrowserPreparation(this.browserManager,
+      this.browserSelectionService, this.v2Selector, this.lidMappingStore);
+    return new WhatsAppWebJsAdapter(preparation.prepare(this.effectiveSettings(), {
+      sessionId: config.sessionId as string,
+      proxyUrl: config.proxyUrl as WwebjsSessionInput['proxyUrl'],
+      proxyType: config.proxyType as WwebjsSessionInput['proxyType'],
+      ...(config.network !== undefined ? { network: config.network as WwebjsSessionInput['network'] } : {}),
+      ...(config.assertRouteCurrent ? { assertRouteCurrent: config.assertRouteCurrent as WwebjsSessionInput['assertRouteCurrent'] } : {}),
+    }));
   }
 
-  /**
-   * Profile deletion must resolve the same effective root as createEngine().
-   * In particular, context.config can include a persisted override that is
-   * not visible through EngineFactory's base ConfigService snapshot.
-   */
+  /** Uses the same effective plugin overrides and selection as createEngine. */
+  readBrowserSelection() {
+    return new WwebjsBrowserPreparation(this.browserManager, this.browserSelectionService, this.v2Selector)
+      .readSelection(this.effectiveSettings());
+  }
+
+  private effectiveSettings(): WwebjsEngineSettings {
+    return (this.context?.config ?? this.registeredConfig ?? {}) as WwebjsEngineSettings;
+  }
+
+  /** The same persisted plugin override is used for launch and credential purge. */
   getEffectiveProfileBasePath(): string {
-    const engineConfig = (this.context?.config ?? this.registeredConfig ?? {}) as {
-      browser?: { type?: unknown; executablePath?: string; profileBasePath?: string };
-      brave?: { executablePath?: string; profileBasePath?: string };
-      puppeteer?: { executablePath?: string };
-    };
-    return resolveBrowserSettings(engineConfig, {
-      profileBasePath: '/data/brave-profiles',
-      executablePath: '/usr/bin/brave',
-    }).profileBasePath;
+    return new WwebjsBrowserPreparation(this.browserManager, this.browserSelectionService)
+      .profileBasePath(this.effectiveSettings());
+  }
+
+  getEffectiveSessionDataPath(): string {
+    return this.effectiveSettings().sessionDataPath ?? './data/sessions';
   }
 
   getFeatures(): string[] {

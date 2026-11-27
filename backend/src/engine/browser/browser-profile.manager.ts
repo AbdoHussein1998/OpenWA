@@ -1,5 +1,4 @@
 // Browser-neutral implementation of the established Brave profile lease and recovery policy.
-// Legacy import compatibility lives in ../brave/brave-profile.manager.ts.
 // Deliberately retain existing .openwa-profile-locks/owner.json layout, action codes,
 // lease-generation semantics and process-inspection fail-closed behavior.
 import * as fs from 'fs/promises';
@@ -10,8 +9,9 @@ import { hostname } from 'node:os';
 import { promisify } from 'util';
 import { type createLogger } from '../../common/services/logger.service';
 import { BrowserFailureCode, BrowserLifecycleError, browserFailureReason, elapsedBrowserMs } from './browser-lifecycle-diagnostics';
-import { BraveBrowser } from './implementations/brave.browser';
+import { getLegacyBrowserManager, type BrowserProviderRegistry } from './browser.manager';
 import { isSessionOwnedBrowserRoot, planOwnedBrowserTree, type BrowserExecutableMatcher, type BrowserProcessRecord } from './browser-process-identity';
+import { cleanupChromiumSingletonFiles } from './chromium-singleton-cleanup';
 
 const execFileAsync = promisify(execFile);
 const PROCESS_LIST_MAX_BUFFER = 10 * 1024 * 1024;
@@ -31,18 +31,30 @@ export class BrowserProfileManager {
   private readonly recognizedBrowsers: readonly BrowserExecutableMatcher[];
 
   /**
-   * Optional additional browser drivers used to recognize PREVIOUS owners too.
-   * Brave must remain recognized for abandoned-profile cleanup after changing
-   * the selected browser. Unknown executables are never authorized for reaping.
+   * The registry always provides ALL compiled-in drivers, regardless of the
+   * selected browser. Additional matchers remain supported for legacy adapter
+   * callers and future verified driver integration; duplicate types cannot
+   * replace trusted built-in matchers. Unknown executables are not owned.
    */
   constructor(
     private readonly baseProfilePath: string,
     additionalBrowsers: readonly BrowserExecutableMatcher[] = [],
+    private readonly registry: BrowserProviderRegistry = getLegacyBrowserManager(),
   ) {
-    // The known Brave matcher is mandatory and cannot be replaced by an
-    // additional driver declaring the same type.
-    const browsers = [new BraveBrowser(), ...additionalBrowsers.filter(browser => browser.type !== 'brave')];
-    this.recognizedBrowsers = [...new Map(browsers.map(browser => [browser.type, browser])).values()];
+    // Trusted catalog retains historical definitions even if two versions share
+    // one provider id but recognize different executable names. Never collapse
+    // those versions by type: old browser processes must remain visible.
+    // Caller-supplied matchers may extend recognition, never replace trusted ids.
+    // Identity alone still NEVER authorizes termination or profile deletion.
+    const trusted = registry.snapshot().processMatchers;
+    const trustedTypes = new Set(trusted.map(driver => driver.type));
+    const extensions = new Map<string, BrowserExecutableMatcher>();
+    for (const browser of additionalBrowsers) {
+      if (!trustedTypes.has(browser.type) && !extensions.has(browser.type)) {
+        extensions.set(browser.type, browser);
+      }
+    }
+    this.recognizedBrowsers = Object.freeze([...trusted, ...extensions.values()]);
   }
 
   private isSessionOwnedBrowserRoot(
@@ -77,6 +89,42 @@ export class BrowserProfileManager {
     return path.resolve(this.baseProfilePath, sessionId);
   }
 
+  /** P3 adapter boundary: callers may derive a strategy without changing path layout. */
+  getProfileRoot(): string {
+    return path.resolve(this.baseProfilePath);
+  }
+
+  /** Snapshot registry used for trusted historical process recognition. */
+  getBrowserRegistry(): BrowserProviderRegistry {
+    return this.registry;
+  }
+
+  /**
+   * Verify a lease generation without exposing lock metadata or weakening the
+   * existing process-ownership checks. Called before Chromium-specific cleanup.
+   */
+  async assertProfileLeaseOwned(sessionId: string, ownerToken: string): Promise<void> {
+    this.getProfilePath(sessionId);
+    await this.assertLocalProfileLeaseOwner(sessionId, ownerToken);
+  }
+
+  /**
+   * A process check without side effects, shared with profile strategies.
+   * Neither a matching session marker nor an absent marker is proof of idleness
+   * unless both the marked-PID and all-profile-user scans succeed.
+   */
+  async assertProfileIdle(sessionId: string): Promise<void> {
+    this.getProfilePath(sessionId);
+    const pids = await this.findSessionBrowserPids(sessionId);
+    if (pids.length !== 0) {
+      throw new BrowserLifecycleError(
+        BrowserFailureCode.PROFILE_LOCKED,
+        `Browser profile '${sessionId}' is still used by browser PID(s); refusing storage operation`,
+      );
+    }
+    await this.assertNoProcessUsesProfile(sessionId);
+  }
+
   /**
    * Exclusive, filesystem-backed profile ownership across cooperating backend workers.
    *
@@ -98,13 +146,13 @@ export class BrowserProfileManager {
     const startedAt = Date.now();
     try {
       const release = await this.acquireProfileLeaseInternal(sessionId, logger);
-      logger?.log('Brave profile lease acquired', {
+      logger?.log('Browser profile lease acquired', {
         sessionId, eventType: 'engine.browser.lease_acquired', operation: 'acquireProfileLease',
         action: 'brave_profile_lease_acquired', status: 'succeeded', elapsedMs: elapsedBrowserMs(startedAt),
       });
       return release;
     } catch (error) {
-      logger?.warn('Brave profile lease acquisition refused', {
+      logger?.warn('Browser profile lease acquisition refused', {
         sessionId, eventType: 'engine.browser.lease_rejected', operation: 'acquireProfileLease',
         action: 'brave_profile_lease_rejected', status: 'failed', elapsedMs: elapsedBrowserMs(startedAt),
         reasonCode: browserFailureReason(error, BrowserFailureCode.PROFILE_RECOVERY_UNSAFE),
@@ -156,7 +204,7 @@ export class BrowserProfileManager {
       const startedAt = Date.now();
       try {
         // Never release a lock if the browser is still running or PID enumeration failed.
-        const processes = await this.findSessionBravePids(sessionId);
+        const processes = await this.findSessionBrowserPids(sessionId);
         if (processes.length > 0) {
           throw new Error(`Cannot release Browser profile '${sessionId}': browser PID(s) ${processes.join(', ')} still live`);
         }
@@ -167,12 +215,12 @@ export class BrowserProfileManager {
         await fs.unlink(path.join(lockPath, 'owner.json'));
         await fs.rmdir(lockPath);
         released = true;
-        logger?.log('Brave profile lease released', {
+        logger?.log('Browser profile lease released', {
           sessionId, eventType: 'engine.browser.lease_released', operation: 'releaseProfileLease',
           action: 'brave_profile_lease_released', status: 'succeeded', elapsedMs: elapsedBrowserMs(startedAt),
         });
       } catch (error) {
-        logger?.warn('Brave profile lease retained because release could not be verified', {
+        logger?.warn('Browser profile lease retained because release could not be verified', {
           sessionId, eventType: 'engine.browser.lease_retained', operation: 'releaseProfileLease',
           action: 'brave_profile_lease_retained', status: 'failed', elapsedMs: elapsedBrowserMs(startedAt),
           reasonCode: BrowserFailureCode.BROWSER_TEARDOWN_INCOMPLETE,
@@ -269,7 +317,7 @@ export class BrowserProfileManager {
     let moved = false;
     const recoveryStartedAt = Date.now();
     const claimToken = randomUUID();
-    logger?.log('Brave profile recovery claim acquired', {
+    logger?.log('Browser profile recovery claim acquired', {
       sessionId, eventType: 'engine.browser.recovery_started', operation: 'recoverAbandonedProfileLease',
       action: 'brave_profile_recovery_started', status: 'started', previousOwnerPid: previous.pid,
     });
@@ -289,7 +337,7 @@ export class BrowserProfileManager {
         return false;
       }
 
-      const liveBefore = await this.findSessionBravePids(sessionId);
+      const liveBefore = await this.findSessionBrowserPids(sessionId);
       if (liveBefore.length !== 0) {
         logger?.warn('Recovering a verified orphan Brave browser from a crashed backend', {
           sessionId, action: 'brave_orphan_recovery_started', pids: liveBefore,
@@ -307,7 +355,7 @@ export class BrowserProfileManager {
         });
         return false;
       }
-      if ((await this.findSessionBravePids(sessionId)).length !== 0) {
+      if ((await this.findSessionBrowserPids(sessionId)).length !== 0) {
         throw new Error(`Browser profile '${sessionId}': orphan browser still present after recovery`);
       }
       // A manually launched Brave without our session marker could still hold
@@ -323,7 +371,7 @@ export class BrowserProfileManager {
       await fs.rename(lockPath, quarantinePath);
       moved = true;
       await fs.rm(quarantinePath, { recursive: true, force: true }).catch(() => undefined);
-      logger?.log('Recovered an abandoned local Brave profile lease', {
+      logger?.log('Recovered an abandoned local browser profile lease', {
         sessionId, action: 'brave_abandoned_lease_recovered',
         eventType: 'engine.browser.recovery_succeeded', operation: 'recoverAbandonedProfileLease',
         status: 'succeeded', elapsedMs: elapsedBrowserMs(recoveryStartedAt), previousOwnerPid: previous.pid,
@@ -398,9 +446,9 @@ export class BrowserProfileManager {
     }
     // Compare the independent marker enumeration with the detailed process
     // snapshot. A disappearing process is okay only if a fresh scan confirms it.
-    const independentlyMarked = await this.findSessionBravePids(sessionId);
+    const independentlyMarked = await this.findSessionBrowserPids(sessionId);
     const unaccounted = independentlyMarked.filter(pid => !accounted.has(pid));
-    if (unaccounted.length !== 0 && (await this.findSessionBravePids(sessionId))
+    if (unaccounted.length !== 0 && (await this.findSessionBrowserPids(sessionId))
       .some(pid => unaccounted.includes(pid))) {
       throw new Error(`BROWSER_ORPHAN_RECOVERY_UNSAFE: incomplete process inspection for '${sessionId}'`);
     }
@@ -414,7 +462,7 @@ export class BrowserProfileManager {
       );
     }
     await this.sleep(ORPHAN_EXIT_SETTLE_MS);
-    if ((await this.findSessionBravePids(sessionId)).length !== 0) {
+    if ((await this.findSessionBrowserPids(sessionId)).length !== 0) {
       throw new Error(`BROWSER_ORPHAN_RECOVERY_UNSAFE: browser for '${sessionId}' survived termination`);
     }
     // Verify captured children too, not just roots. Chromium child processes
@@ -622,20 +670,17 @@ export class BrowserProfileManager {
    * If we cannot prove the old Brave process is gone, startup fails instead
    * of deleting Singleton lock files underneath a possibly live browser.
    */
-  async killOrphanedBraveProcesses(
+  async assertNoConflictingBrowserProcesses(
     sessionId: string,
     logger: ReturnType<typeof createLogger>,
-    // Retained for legacy signature compatibility; true is rejected because marker
-    // matching alone cannot prove safe process ownership.
-    allowOwnedRecovery = false,
   ): Promise<void> {
     let pids: number[];
 
     try {
-      pids = await this.findSessionBravePids(sessionId);
+      pids = await this.findSessionBrowserPids(sessionId);
     } catch (error) {
       logger.warn(
-        'Unable to enumerate Brave processes; refusing unsafe profile-lock cleanup',
+        'Unable to enumerate browser processes; refusing unsafe profile-lock cleanup',
         {
           sessionId,
           platform: process.platform,
@@ -655,34 +700,18 @@ export class BrowserProfileManager {
       return;
     }
 
-    // The session marker identifies candidates, not ownership. Even an explicit
-    // allowOwnedRecovery=true is insufficient to kill a process. A verified
+    // The session marker identifies candidates, not ownership. A verified
     // lease-generation token, profile path and process tree are required; those
     // checks live in recoverAbandonedProfileLease()/terminateOwnedBrowserTree().
-    // No current production caller uses allowOwnedRecovery=true. Fail closed.
     logger.warn('Existing marked browser process blocks profile startup; refusing unsafe reaping', {
       sessionId,
       action: 'brave_process_owner_not_verified',
       pids,
     });
-    if (allowOwnedRecovery) {
-      throw new Error(
-        `BROWSER_ORPHAN_RECOVERY_UNSAFE: refusing marker-only recovery for '${sessionId}'; ` +
-        'use verified ownership recovery instead',
-      );
-    }
     throw new Error(
       `Browser profile '${sessionId}' still has marked browser process(es): ${pids.join(', ')}. ` +
       'A session marker does not prove the process is an orphan; verify the old owner is stopped.',
     );
-  }
-
-  /** Browser-independent name for startup's fail-closed marked-process verification. */
-  async assertNoConflictingBrowserProcesses(
-    sessionId: string,
-    logger: ReturnType<typeof createLogger>,
-  ): Promise<void> {
-    await this.killOrphanedBraveProcesses(sessionId, logger, false);
   }
 
   /**
@@ -764,7 +793,7 @@ export class BrowserProfileManager {
         const live = latest.find(record => record.pid === original.pid);
         if (!live) continue;
         if (live.parentPid !== original.parentPid || live.commandLine !== original.commandLine) {
-          throw new Error(`PID ${original.pid} changed identity during Brave teardown`);
+          throw new Error(`PID ${original.pid} changed identity during browser teardown`);
         }
         // Require that the verified root still owns this tree, except when checking
         // the root itself. Never kill an unrelated PID following a process restart.
@@ -849,111 +878,21 @@ export class BrowserProfileManager {
    * this session's marker is still alive.
    *
    * This verification is intentionally repeated here even though the normal
-   * lifecycle calls killOrphanedBraveProcesses() immediately before this.
+   * lifecycle calls assertNoConflictingBrowserProcesses() immediately before this.
    */
   async removeStaleSingletonFiles(
     sessionId: string,
     logger: ReturnType<typeof createLogger>,
   ): Promise<void> {
-    let livePids: number[];
-
-    try {
-      livePids =
-        await this.findSessionBravePids(
-          sessionId,
-        );
-    } catch (error) {
-      logger.warn(
-        'Unable to verify Brave profile ownership; refusing to remove Singleton files',
-        {
-          sessionId,
-          platform: process.platform,
-          action: 'brave_singleton_verification_failed',
-          error:
-            error instanceof Error
-              ? error.message
-              : String(error),
-        },
-      );
-
-      throw error;
-    }
-
-    if (livePids.length > 0) {
-      const error =
-        new Error(
-          `Refusing to remove Brave Singleton files while session '${sessionId}' ` +
-            `is still owned by PID(s): ${livePids.join(', ')}`,
-        );
-
-      logger.warn(
-        'Refusing to remove Brave Singleton files while a matching process is alive',
-        {
-          sessionId,
-          action: 'brave_singleton_live_owner',
-          pids: livePids,
-        },
-      );
-
-      throw error;
-    }
-
-    // A browser without our marker can still hold the same directory.
-    await this.assertNoProcessUsesProfile(sessionId);
-
-    const profilePath =
-      this.getProfilePath(
-        sessionId,
-      );
-
-    const singletonFiles = [
-      'SingletonLock',
-      'SingletonSocket',
-      'SingletonCookie',
-    ];
-
-    for (const file of singletonFiles) {
-      const filePath =
-        path.join(
-          profilePath,
-          file,
-        );
-
-      try {
-        await fs.unlink(
-          filePath,
-        );
-
-        logger.log(
-          `Removed stale ${file} from Brave profile`,
-          {
-            sessionId,
-            action: 'brave_singleton_removed',
-            file,
-          },
-        );
-      } catch (error) {
-        const nodeError =
-          error as NodeJS.ErrnoException;
-
-        if (
-          nodeError.code !==
-          'ENOENT'
-        ) {
-          logger.warn(
-            `Failed to remove stale ${file}`,
-            {
-              sessionId,
-              action:
-                'brave_singleton_remove_failed',
-              file,
-              error:
-                nodeError.message,
-            },
-          );
-        }
-      }
-    }
+    // Legacy compatibility surface; ONLY the Chromium-specific adapter owns
+    // this operation. A future independent-engine strategy never invokes it.
+    await cleanupChromiumSingletonFiles(
+      sessionId,
+      logger,
+      () => this.findSessionBrowserPids(sessionId),
+      () => this.assertNoProcessUsesProfile(sessionId),
+      this.getProfilePath(sessionId),
+    );
   }
 
   /**
@@ -968,14 +907,6 @@ export class BrowserProfileManager {
   /**
    * Enumerate PIDs carrying the exact al-hakim session marker.
    */
-  private async findSessionBravePids(
-    sessionId: string,
-  ): Promise<number[]> {
-    // Compatibility seam: existing Brave tests override this method directly.
-    // The implementation is browser-neutral and scans exact session markers.
-    return this.findSessionBrowserPids(sessionId);
-  }
-
   private async findSessionBrowserPids(
     sessionId: string,
   ): Promise<number[]> {
@@ -1101,7 +1032,7 @@ export class BrowserProfileManager {
       Error
       ? lastError
       : new Error(
-          'Neither powershell.exe nor pwsh.exe is available to enumerate Brave processes',
+          'Neither powershell.exe nor pwsh.exe is available to enumerate browser processes',
         );
   }
 

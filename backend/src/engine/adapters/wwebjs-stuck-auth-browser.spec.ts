@@ -16,7 +16,6 @@ function harness() {
   const manager = {
     getProfilePath: jest.fn((sessionId: string) => `/profiles/${sessionId}`),
     assertNoConflictingBrowserProcesses: jest.fn(async () => { operations.push('verify'); }),
-    killOrphanedBraveProcesses: jest.fn(async () => { throw new Error('legacy verifier must not run'); }),
     deleteProfile: jest.fn(async () => { operations.push('delete'); }),
   } as unknown as BrowserProfileManager;
   const client = Object.assign(new EventEmitter(), {
@@ -59,7 +58,6 @@ describe('Phase 6: browser-neutral stuck-auth profile reset', () => {
     await h.tracked;
     expect(h.operations).toEqual(['tracked', 'destroy', 'verify', 'delete', 'disconnected']);
     expect(h.manager.assertNoConflictingBrowserProcesses).toHaveBeenCalledWith('account-a', h.logger);
-    expect(h.manager.killOrphanedBraveProcesses).not.toHaveBeenCalled();
     expect(h.manager.deleteProfile).toHaveBeenCalledWith('account-a');
     expect(h.statuses).toContain(EngineStatus.DISCONNECTED);
     expect(h.logger.warn).toHaveBeenCalledWith(
@@ -125,9 +123,9 @@ describe('Phase 6: browser-neutral stuck-auth profile reset', () => {
     expect(h.statuses).toContain(EngineStatus.FAILED);
   });
 
-  it('rejects conflicting manager aliases rather than choosing an arbitrary profile root', async () => {
+  it('rejects a missing manager rather than choosing an arbitrary profile root', async () => {
     const h = harness();
-    h.host.config.braveProfileManager = {} as BrowserProfileManager;
+    h.host.config.browserProfileManager = undefined;
     await new WwebjsStuckAuth(h.host).recoverFromStuckAuth();
     expect(h.manager.deleteProfile).not.toHaveBeenCalled();
     expect(h.onDisconnected).not.toHaveBeenCalled();

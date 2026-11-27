@@ -1,3 +1,7 @@
+import { InjectDataSource } from '@nestjs/typeorm';
+import type { DataSource } from 'typeorm';
+import { readProxyInventoryMetrics, renderProxyMetrics, type ProxyInventoryMetrics } from '../../common/metrics/proxy-metrics';
+import { getResourceSample } from '../../common/services/logging/log-resource-monitor';
 import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { constantTimeEqual } from '../../common/security/constantTimeEqual';
@@ -37,6 +41,7 @@ export class MetricsService {
   constructor(
     private readonly config: ConfigService,
     private readonly statsService: StatsService,
+    @InjectDataSource('data') private readonly proxyDataSource?: DataSource,
   ) {}
 
   private get token(): string {
@@ -100,6 +105,17 @@ export class MetricsService {
     gauge('al_hakim_process_uptime_seconds', 'Process uptime in seconds.', Math.round(process.uptime()));
     gauge('al_hakim_process_resident_memory_bytes', 'Resident set size in bytes.', mem.rss);
     gauge('al_hakim_process_heap_used_bytes', 'V8 heap used in bytes.', mem.heapUsed);
+    const sample = getResourceSample();
+    if (sample) {
+      gauge('al_hakim_process_cpu_percent', 'CPU percent across cores over the sampling interval.', sample.cpuPercent);
+      gauge('al_hakim_event_loop_delay_p99_ms', 'Event loop delay p99 in milliseconds.', sample.eventLoopP99Ms);
+      gauge('al_hakim_event_loop_utilization', 'Event loop utilization over the sampling interval.', sample.eventLoopUtilization);
+      gauge('al_hakim_log_queue_bytes', 'Logical queued logging bytes.', sample.queueBytes);
+      gauge('al_hakim_log_queue_capacity_bytes', 'Configured logging queue capacity.', sample.queueCapacityBytes);
+      for (const [name, value] of [['dropped_events', sample.droppedEvents], ['write_failures', sample.writeFailures], ['disk_pressure_dropped', sample.diskPressureDropped]] as const) {
+        lines.push(`# TYPE al_hakim_log_${name}_total counter`, `al_hakim_log_${name}_total ${value}`);
+      }
+    }
 
     gauge(
       'al_hakim_stats_available',
@@ -158,6 +174,30 @@ export class MetricsService {
         lines.push(`al_hakim_send_pacing_refusals_total{reason="${this.escapeLabel(reason)}"} ${count}`);
       }
     }
+
+    let proxy: ProxyInventoryMetrics | undefined;
+    try {
+      if (this.proxyDataSource) proxy = await readProxyInventoryMetrics(this.proxyDataSource);
+    } catch {
+      // Do not log SQL, hostnames or driver exception details; absence is not zero.
+      this.logger.warn('Proxy metrics unavailable', { reasonCode: 'PROXY_METRICS_UNAVAILABLE' });
+    }
+    gauge('al_hakim_proxy_stats_available', 'Whether proxy database metrics could be read.', proxy ? 1 : 0);
+    if (proxy) {
+      gauge('al_hakim_proxy_deployed', 'Deployed proxy inventory count.', proxy.deployed);
+      gauge('al_hakim_proxy_deleting', 'Proxy tombstones awaiting finalization.', proxy.deleting);
+      gauge('al_hakim_proxy_capacity', 'Configured capacity across deployed proxies.', proxy.capacity);
+      gauge('al_hakim_proxy_assigned', 'Persisted assignments to deployed proxies, including stopped sessions.', proxy.assigned);
+      gauge('al_hakim_proxy_free_slots', 'Configured unused slots, not verified eligible capacity.', proxy.free);
+      gauge('al_hakim_proxy_over_capacity', 'Deployed proxies with more assignments than configured capacity.', proxy.overCapacity);
+      gauge('al_hakim_proxy_jobs_pending', 'Pending proxy reconfiguration jobs.', proxy.pending);
+      gauge('al_hakim_proxy_jobs_running', 'Running proxy reconfiguration jobs.', proxy.running);
+      gauge('al_hakim_proxy_jobs_failed', 'Failed proxy reconfiguration jobs.', proxy.failed);
+      gauge('al_hakim_proxy_retirements_unverified', 'Jobs requiring unverified retirement.', proxy.unverified);
+      gauge('al_hakim_proxy_runtime_attempts_open', 'Runtime ledger attempts without verified retirement.', proxy.openAttempts);
+      gauge('al_hakim_proxy_oldest_unfinished_seconds', 'Age of oldest unfinished or unverified job.', proxy.oldestUnfinishedSeconds);
+    }
+    lines.push(...renderProxyMetrics());
 
     // HTTP RED metrics (request rate + duration per route), recorded by RequestMetricsInterceptor.
     // Included in the same cached render — a few seconds of staleness is fine for Prometheus.

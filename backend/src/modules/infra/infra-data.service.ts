@@ -292,7 +292,21 @@ export class InfraDataService {
     }
   }
 
+  /** Do not emit a partial backup or accept a restore that discards new route state.
+   * Offline v2 has a separate contract; online replace-all remains unsafe until runtime recovery is certified.
+   */
+  private assertProxyBackupReady(): void {
+    if (this.dataDataSource.entityMetadatas.some(metadata =>
+      ['proxies', 'proxy_operations', 'proxy_reconfiguration_jobs', 'session_runtime_attempts', 'proxy_backup_history'].includes(metadata.tableName))) {
+      throw new ConflictException({
+        statusCode: 409, error: 'Conflict', code: 'PROXY_BACKUP_NOT_READY',
+        message: 'Online data export and import remain disabled for managed proxy schemas; use the offline v2 backup procedure after verified maintenance.',
+      });
+    }
+  }
+
   async exportData(): Promise<InfraExportDataResult> {
+    this.assertProxyBackupReady();
     this.assertExportRegistryMatchesMetadata();
 
     // The tables below may legitimately not exist yet (created by migrations an older DB has not run).
@@ -363,6 +377,7 @@ export class InfraDataService {
     force?: boolean;
     stopOrphans?: boolean;
   }): Promise<InfraImportDataResult> {
+    this.assertProxyBackupReady();
     // Check-and-set with NO await between them, so the single-threaded event loop makes this atomic:
     // the first call reaches the assignment before the second call starts. It guards the whole method,
     // including the pre-flight orphan teardown below — running that twice concurrently would stop

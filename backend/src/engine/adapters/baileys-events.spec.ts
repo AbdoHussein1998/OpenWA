@@ -90,6 +90,7 @@ function makeHost(overrides: Partial<BaileysEventsHost> = {}): BaileysEventsHost
     // Baileys' downloadMediaMessage expects — present so the real-download branch has a realistic host).
     getSocket: () => ({ updateMediaMessage: jest.fn() }) as unknown as WASocket,
     getSocketOrNull: () => null,
+    allowsStandaloneMediaDownload: () => true,
     logger: createLogger('BaileysEventsSpec'),
     loadLib: () => Promise.resolve(libStub),
     toNeutralJid: (jid: string) => jid,
@@ -453,6 +454,17 @@ describe('BaileysEvents.mapMessage', () => {
       omitted: true,
       sizeBytes: 4096,
     });
+  });
+
+  it('omits inbound media on a route without verified standalone media transport', async () => {
+    const blocked = new BaileysEvents(makeHost({ allowsStandaloneMediaDownload: () => false }));
+    const incoming = await blocked.mapMessage({
+      key: { id: 'blocked-media', remoteJid: '15550001111@s.whatsapp.net', fromMe: false },
+      messageTimestamp: 1_700_000_000,
+      message: { imageMessage: { mimetype: 'image/jpeg', fileLength: 9 } },
+    }, 'imageMessage');
+    expect(incoming.media).toEqual({ mimetype: 'image/jpeg', filename: undefined, omitted: true, sizeBytes: 9 });
+    expect(downloadMediaMessage).not.toHaveBeenCalled();
   });
 
   it('downloads image media nested under an ephemeral wrapper, not the raw content (the real-download / pre-download-gate branch, not the skip-marker branch)', async () => {

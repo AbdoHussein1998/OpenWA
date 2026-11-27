@@ -38,6 +38,15 @@ describe('BaileysVersionResolver', () => {
 
   const asBaileysLib = (mock: unknown): typeof BaileysLib => mock as typeof BaileysLib;
 
+  it('does not use remote version endpoints for a proxied socket', async () => {
+    const mockLib = { fetchLatestWaWebVersion: jest.fn(), fetchLatestBaileysVersion: jest.fn() };
+    expect(await createResolver().resolve(asBaileysLib(mockLib), { offlineOnly: true })).toEqual(DEFAULT_FALLBACK_WA_VERSION);
+    fs.writeFileSync(path.join(tmpDir, 'last_known_wa_version.json'), JSON.stringify([2, 3000, 123]));
+    expect(await createResolver().resolve(asBaileysLib(mockLib), { offlineOnly: true })).toEqual([2, 3000, 123]);
+    expect(mockLib.fetchLatestWaWebVersion).not.toHaveBeenCalled();
+    expect(mockLib.fetchLatestBaileysVersion).not.toHaveBeenCalled();
+  });
+
   describe('Tier 1: BAILEYS_WA_VERSION environment variable override', () => {
     it('when BAILEYS_WA_VERSION is set in dot format, returns the overridden version immediately without network calls', async () => {
       // Arrange

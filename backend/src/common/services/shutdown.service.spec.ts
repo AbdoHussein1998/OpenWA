@@ -1,3 +1,7 @@
+jest.mock('./logging/log-writer', () => ({
+  applicationLogWriter: { instanceId: 'test', bootId: 'test', write: jest.fn(), flushWithin: jest.fn().mockResolvedValue(true) },
+  emergencyLog: jest.fn(),
+}));
 import { ShutdownService } from './shutdown.service';
 
 /**

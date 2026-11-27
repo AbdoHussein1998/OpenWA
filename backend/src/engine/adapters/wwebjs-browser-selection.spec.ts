@@ -10,11 +10,10 @@ describe('WhatsAppWebJsAdapter browser selection', () => {
     const adapter = new WhatsAppWebJsAdapter(base);
     const config = (adapter as unknown as { config: {
       browser: { type: string }; browserDriver: { type: string };
-      browserProfileManager: BrowserProfileManager; braveProfileManager: BrowserProfileManager;
+      browserProfileManager: BrowserProfileManager;
     } }).config;
     expect(config.browser.type).toBe('brave');
     expect(config.browserDriver.type).toBe('brave');
-    expect(config.browserProfileManager).toBe(config.braveProfileManager);
     expect(config.browserProfileManager.getProfilePath(base.sessionId)).toContain('brave-profiles');
   });
 
@@ -27,18 +26,16 @@ describe('WhatsAppWebJsAdapter browser selection', () => {
     });
     const config = (adapter as unknown as { config: {
       browserDriver: typeof driver; browserProfileManager: BrowserProfileManager;
-      braveProfileManager: BrowserProfileManager;
     } }).config;
     expect(config.browserDriver).toBe(driver);
     expect(config.browserProfileManager).toBe(manager);
-    expect(config.braveProfileManager).toBe(manager);
   });
 
-  it('rejects conflicting profile manager aliases', () => {
+  it('rejects the removed profile manager option from an untyped caller', () => {
     expect(() => new WhatsAppWebJsAdapter({
       ...base, browserProfileManager: new BrowserProfileManager('/one'),
       braveProfileManager: new BrowserProfileManager('/two'),
-    })).toThrow(/Conflicting browser profile manager/);
+    } as unknown as ConstructorParameters<typeof WhatsAppWebJsAdapter>[0])).toThrow(/Deprecated profile manager option/);
   });
 
   it('rejects a browser driver whose type disagrees with the selected browser', () => {

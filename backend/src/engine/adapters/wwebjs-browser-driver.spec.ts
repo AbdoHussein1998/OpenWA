@@ -89,7 +89,7 @@ describe('WwebjsLifecycle browser-neutral driver integration', () => {
 
   it('fails closed when a driver tries to override profile or ownership markers', async () => {
     const fixture = makeFixture({ driverArgs: ['--al-hakim-lease=forged'] });
-    await expect(fixture.attempt()).rejects.toThrow(/must not override/);
+    await expect(fixture.attempt()).rejects.toMatchObject({ code: 'BROWSER_PREPARATION_FAILED' });
     expect(initialize).not.toHaveBeenCalled();
   });
 });

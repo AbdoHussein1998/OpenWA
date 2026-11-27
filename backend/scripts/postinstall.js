@@ -7,19 +7,17 @@
  * no-op for pieces that are not part of a particular installation:
  *
  *   1. `npm ci` inside dashboard/ when dashboard/ exists. Failure is fatal.
- *   2. `node scripts/patch-wwebjs-201832.js --best-effort` when present.
- *   3. `node scripts/patch-wwebjs-newsletter-preview.js --best-effort` when present.
- *   4. `node scripts/patch-wwebjs-status.js --best-effort` when present.
- *   5. `node scripts/patch-wwebjs-ready-sync.js --best-effort` when present.
+ *   2. `node scripts/patch-wwebjs-newsletter-preview.js --best-effort` when present.
+ *   3. `node scripts/patch-wwebjs-status.js --best-effort` when present.
+ *   4. `node scripts/patch-wwebjs-ready-sync.js --best-effort` when present.
  *      For this critical readiness repair, the patcher itself interprets --best-effort narrowly:
  *      only a completely absent whatsapp-web.js package may be skipped. An installed package with
  *      a missing, unsupported, or partially patched Client.js exits non-zero and this hook
  *      propagates that failure.
- *   6. `node scripts/patch-wwebjs-participant-arity.js --best-effort` when present.
- *   7. `node scripts/patch-wwebjs-block.js --best-effort` when present.
- *   8. `node scripts/patch-baileys-appstate.js --best-effort` when present.
- *   9. `node scripts/patch-baileys-newsletter-create.js --best-effort` when present.
- *  10. Verify the better-sqlite3 native binding with an in-memory SQL query when the package is present.
+ *   5. `node scripts/patch-wwebjs-participant-arity.js --best-effort` when present.
+ *   6. `node scripts/patch-baileys-appstate.js --best-effort` when present.
+ *   7. `node scripts/patch-baileys-newsletter-create.js --best-effort` when present.
+ *   8. Verify the better-sqlite3 native binding with an in-memory SQL query when the package is present.
  *
  * Every spawned step is checked. A non-zero exit, spawn error, or terminating signal stops the
  * sequence and makes the root install fail instead of silently shipping an incomplete dependency
@@ -94,12 +92,10 @@ function planSteps(root, env = process.env) {
   }
 
   const patchers = [
-    ['patch-wwebjs-201832.js', 'whatsapp-web.js backport'],
     ['patch-wwebjs-newsletter-preview.js', 'whatsapp-web.js newsletter preview backport'],
     ['patch-wwebjs-status.js', 'whatsapp-web.js status send repair'],
     ['patch-wwebjs-ready-sync.js', 'whatsapp-web.js ready-sync repair'],
     ['patch-wwebjs-participant-arity.js', 'whatsapp-web.js participant batch truth'],
-    ['patch-wwebjs-block.js', 'whatsapp-web.js block/unblock LID repair'],
     ['patch-baileys-appstate.js', 'Baileys app-state resync bound'],
     ['patch-baileys-newsletter-create.js', 'Baileys newsletter-create parse fix'],
   ];

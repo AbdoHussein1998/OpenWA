@@ -1,3 +1,4 @@
+import { runWithLogRoot } from '../../common/services/logging/log-context';
 
 
 
@@ -216,7 +217,11 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
     }
   }
 
-  async handleConnection(client: Socket) {
+  handleConnection(client: Socket): Promise<void> {
+    return runWithLogRoot({ detached: true }, () => this.handleConnectionScoped(client));
+  }
+
+  private async handleConnectionScoped(client: Socket): Promise<void> {
     // Resolve the client IP once here so the handshake throttle, the validation, and the
     // audit trail all use the same trusted-proxy-aware value (parity with the REST guard / MCP mount).
     const clientIp = this.resolveClientIp(client);
@@ -299,12 +304,18 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
   }
 
   handleDisconnect(client: Socket) {
-    this.untrackSocket(client);
-    this.logger.log(`Client disconnected: ${client.id}`);
+    return runWithLogRoot({ detached: true }, () => {
+      this.untrackSocket(client);
+      this.logger.log(`Client disconnected: ${client.id}`);
+    });
   }
 
   @SubscribeMessage('message')
   handleMessage(@ConnectedSocket() client: Socket, @MessageBody() message: WSClientMessage) {
+    return runWithLogRoot({ detached: true }, () => this.handleMessageScoped(client, message));
+  }
+
+  private handleMessageScoped(client: Socket, message: WSClientMessage) {
     // Per-key token bucket on every inbound frame. Keyed by the validated key id; a socket
     // whose handshake validation is still in flight has no key yet and is metered by IP.
     // Over-budget frames get an error frame back and are NOT dispatched to a handler — in

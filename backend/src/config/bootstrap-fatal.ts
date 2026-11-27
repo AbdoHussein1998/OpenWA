@@ -15,6 +15,7 @@
 /** Minimal structured-logger surface (satisfied by createLogger()'s result). */
 export interface BootstrapFatalLogger {
   error: (message: string, detail?: string) => void;
+  fatal?: (message: string, context?: Record<string, unknown>) => void;
 }
 
 export interface BootstrapFatalDeps {
@@ -28,6 +29,8 @@ export interface BootstrapFatalDeps {
   exit?: (code: number) => void;
   /** Bound on `closeApp()`. Defaults to `DEFAULT_BOOTSTRAP_CLOSE_TIMEOUT_MS`. */
   closeTimeoutMs?: number;
+  /** Production injects a bounded final log flush; tests/legacy callers may omit it. */
+  flushLogs?: () => Promise<unknown>;
 }
 
 export const DEFAULT_BOOTSTRAP_CLOSE_TIMEOUT_MS = 5000;
@@ -46,10 +49,9 @@ export async function runBootstrapOrExit(bootstrap: () => Promise<unknown>, deps
     return;
   } catch (err) {
     try {
-      deps.logger.error(
-        'Fatal error during bootstrap — process will exit',
-        err instanceof Error ? err.stack : String(err),
-      );
+      const message = 'Fatal error during bootstrap — process will exit';
+      if (deps.logger.fatal) deps.logger.fatal(message, { error: err, reasonCode: 'BOOTSTRAP_FATAL' });
+      else deps.logger.error(message, err instanceof Error ? err.stack : String(err));
     } catch {
       /* never mask the original fatal error */
     }
@@ -69,5 +71,6 @@ export async function runBootstrapOrExit(bootstrap: () => Promise<unknown>, deps
     }
   }
 
+  try { await deps.flushLogs?.(); } catch { /* never prevent exit */ }
   (deps.exit ?? ((code: number) => process.exit(code)))(1);
 }

@@ -111,8 +111,7 @@ function prefixEngine(file: string): AdapterKey | undefined {
 /**
  * Adapter modules whose filename names no engine, read off the import graph rather than the name.
  * `safe-link-preview.ts` is reached only from baileys-messaging.ts, so the `else wwjs` default this
- * replaces already credited it to the wrong engine; `chromium-profile-hygiene.ts` is reached only
- * from the wwjs adapter, so for that one the old default happened to be right.
+ * replaces already credited it to the wrong engine.
  *
  * `'shared'` marks a module BOTH adapters import. It is not an attribution — it is the statement
  * that no correct attribution exists. Crediting such a file to both engines would make the invariant
@@ -125,7 +124,6 @@ function prefixEngine(file: string): AdapterKey | undefined {
  */
 const SHARED = 'shared' as const;
 const UNPREFIXED_FILE_ENGINES: Record<string, readonly AdapterKey[] | typeof SHARED> = {
-  'chromium-profile-hygiene.ts': ['wwjs'],
   'inbound-media-cap.ts': SHARED,
   'message-mapper.ts': SHARED,
   'safe-link-preview.ts': ['baileys'],

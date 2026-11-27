@@ -1,5 +1,6 @@
 // src/config/configuration.ts
 
+import { DEFAULT_BROWSER_ID } from '../engine/browser/browser-defaults';
 import * as path from 'path';
 import { computeFeatureFlags } from './feature-flags';
 import { computeSendPacingConfig } from '../modules/message/send-pacing.config';
@@ -230,7 +231,7 @@ export default () => ({
     // defaults into browser.executablePath: that would turn a fallback into an explicit
     // BROWSER_EXECUTABLE_PATH and defeat the new fail-closed launch policy.
     browser: {
-      type: process.env.BROWSER_TYPE?.trim() || 'brave',
+      type: process.env.BROWSER_TYPE?.trim() || DEFAULT_BROWSER_ID,
       executablePath: process.env.BROWSER_EXECUTABLE_PATH || undefined,
       profileBasePath: process.env.BROWSER_PROFILE_BASE_PATH || undefined,
     },

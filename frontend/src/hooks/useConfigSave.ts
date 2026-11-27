@@ -7,6 +7,8 @@ export interface UseConfigSaveArgs {
   buildPayload: () => SaveConfigPayload;
   /** Called with the profile list from a successful save. One-way: this hook never reads restart state. */
   onSaved: (profiles: string[]) => void;
+  /** Reject unsafe browser saves before submitting the *whole* Infrastructure configuration. */
+  beforeSave?: () => Promise<void>;
 }
 
 export interface ConfigSave {
@@ -21,7 +23,7 @@ export interface ConfigSave {
  * envPinNote logic), and the two failure toasts. Hands the new profile list to `onSaved` instead of
  * driving the restart modal directly, so the edge to the restart flow stays one-way.
  */
-export function useConfigSave({ buildPayload, onSaved }: UseConfigSaveArgs): ConfigSave {
+export function useConfigSave({ buildPayload, onSaved, beforeSave }: UseConfigSaveArgs): ConfigSave {
   const { t } = useTranslation();
   const toast = useToast();
   const [saving, setSaving] = useState(false);
@@ -30,6 +32,7 @@ export function useConfigSave({ buildPayload, onSaved }: UseConfigSaveArgs): Con
   const saveConfig = async () => {
     setSaving(true);
     try {
+      await beforeSave?.();
       const result = await infraApi.saveConfig(buildPayload());
       if (result.saved) {
         setSavePending(true);

@@ -7,6 +7,7 @@
  * instance — independent of the existing plugin/hook ALS instances (multiple ALS instances coexist fine).
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { getOperationalLogContext, runWithLogRoot } from './logging/log-context';
 
 export interface RequestContext {
   requestId: string;
@@ -21,7 +22,7 @@ const requestContextStorage = new AsyncLocalStorage<RequestContext>();
 
 /** Run `fn` (and every async continuation it starts) with `requestId` as the active context. */
 export function runWithRequestId<T>(requestId: string, fn: () => T): T {
-  return requestContextStorage.run({ requestId }, fn);
+  return requestContextStorage.run({ requestId }, () => runWithLogRoot({}, fn));
 }
 
 /** The active request id, or `undefined` when not running inside a request scope. */
@@ -48,4 +49,12 @@ export function getRequestActor(): { apiKeyId?: string; apiKeyName?: string; ipA
   const store = requestContextStorage.getStore();
   if (!store) return undefined;
   return { apiKeyId: store.apiKeyId, apiKeyName: store.apiKeyName, ipAddress: store.ipAddress };
+}
+
+/** Capture the request store by reference so late authentication attribution is visible at finish. */
+export function bindRequestLogCallback<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+  const request = requestContextStorage.getStore();
+  const operational = getOperationalLogContext();
+  return (...args) => requestContextStorage.run(request ?? { requestId: '' },
+    () => runWithLogRoot(operational ?? {}, () => fn(...args)));
 }

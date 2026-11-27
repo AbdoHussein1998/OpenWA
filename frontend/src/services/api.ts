@@ -14,6 +14,11 @@
 import { warnIfInsecureHttpUrl } from '../utils/urlSecurity';
 import { clearStoredApiKey, getStoredApiKey } from '../utils/authStorage';
 import type { UserRole } from '../types/role';
+import type { SessionProxy } from '../types/proxy';
+import { createProxyClient } from './proxyClient';
+import { createBrowserPluginsClient } from './browserPluginsClient';
+import { BROWSER_PLUGIN_INSTALL_ENDPOINT, uploadBrowserMultipart, type BrowserUploadOptions } from './browserPluginUploadTransport';
+import type { BrowserPluginInstallResult } from '../types/browserPlugins';
 
 // Resolve the API base URL. By default this is the same-origin relative path '/api',
 // correct when the separate dashboard container proxies /api to NestJS over
@@ -45,6 +50,7 @@ export interface SessionConfig {
 }
 
 export interface Session {
+  proxy?: SessionProxy;
   id: string;
   name: string;
   /** Team Leader that owns the Session, or null for an unassigned Admin-created Session. */
@@ -809,6 +815,62 @@ export interface HealthStatus {
   };
 }
 
+/** Phase 3 browser driver inventory. Availability is a host-filesystem probe, not a CDP test. */
+export interface BrowserConfigurationView {
+  type: string;
+  executablePath: string;
+  profileBasePath: string;
+}
+
+export interface BrowserDriver {
+  type: string;
+  displayName: string;
+  source: 'built-in' | 'installed';
+  available: boolean;
+  executablePath?: string;
+  reason?: string;
+  check: 'filesystem-only';
+}
+
+export interface BrowserProbeResult {
+  type: string;
+  available: boolean;
+  executablePath?: string;
+  reason?: string;
+  check: 'filesystem-only';
+}
+
+export interface BrowserSelection {
+  running: BrowserConfigurationView;
+  configured: BrowserConfigurationView;
+  pendingRestart: boolean;
+  envPinned: string[];
+  activation: 'restart-required';
+  blockedByPluginOverride: boolean;
+}
+
+export interface BrowserSwitchStatus {
+  phase: 'idle' | 'prepared' | 'restarting' | 'awaiting-verification' | 'verified' | 'rollback-prepared' | 'rollback-restarting' | 'rolled-back';
+  operationId?: string;
+  mode?: 'copy' | 'fresh';
+  previouslyReady?: string[];
+  readyNow?: string[];
+  previous?: BrowserConfigurationView;
+  target?: BrowserConfigurationView;
+}
+
+export interface BrowserInventory {
+  drivers: BrowserDriver[];
+  selection: BrowserSelection;
+  switch?: BrowserSwitchStatus;
+}
+
+export interface BrowserValidationRequest {
+  type: string;
+  executablePath?: string;
+  profileBasePath?: string;
+}
+
 export interface InfraStatus {
   // `builtIn` = OpenWA's own bundled container is actually running and backing this service (live),
   // not just the saved intent — falls back to the saved flag when Docker is unavailable. (#488)
@@ -822,6 +884,8 @@ export interface InfraStatus {
   engine: {
     type: string;
     headless: boolean;
+    browserType?: string;
+    browserPendingRestart?: boolean;
     // whatsapp-web.js only: the actual WhatsApp Web build in use (distinct from the library version)
     // and how it was chosen. (#488)
     webVersion?: string | null;
@@ -865,7 +929,15 @@ export interface SavedConfig {
     s3Endpoint: string;
     s3CredentialsSet: boolean;
   };
-  engine: { type: string; headless: boolean; sessionDataPath: string; browserArgs: string };
+  engine: {
+    type: string;
+    headless: boolean;
+    sessionDataPath: string;
+    browserArgs: string;
+    browserType?: string;
+    browserExecutablePath?: string;
+    browserProfileBasePath?: string;
+  };
 }
 
 export interface SaveConfigPayload {
@@ -907,6 +979,9 @@ export interface SaveConfigPayload {
     headless?: boolean;
     sessionDataPath?: string;
     browserArgs?: string;
+    browserType?: string;
+    browserExecutablePath?: string;
+    browserProfileBasePath?: string;
   };
 }
 
@@ -972,7 +1047,8 @@ async function handleErrorResponse<T>(response: Response): Promise<T> {
   // On a non-JSON body (e.g. a reverse-proxy 502/503 HTML page) fall through to `HTTP <status>`
   // rather than statusText: the status code is what the toast connection-lost de-dup matches on,
   // and statusText is empty over HTTP/2 anyway.
-  const error = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  const body: unknown = await response.json().catch(() => ({}));
+  const error = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {};
   // Carry the HTTP status on the Error (message unchanged, so the toast de-dup still matches) so
   // callers can tell apart a permission 403 from a real server 5xx instead of guessing from text.
   // Carry the machine `code` too: the gateway's stable codes (SESSION_LOGOUT_INCOMPLETE,
@@ -1006,6 +1082,9 @@ async function handleErrorResponse<T>(response: Response): Promise<T> {
   const retryAfterSeconds = error.retryAfterSeconds;
   if (typeof retryAfterSeconds === 'number' || retryAfterSeconds === null) {
     err.retryAfterSeconds = retryAfterSeconds;
+  } else {
+    const header = response.headers.get('Retry-After');
+    if (header && /^\d+$/.test(header) && Number.isSafeInteger(Number(header))) err.retryAfterSeconds = Number(header);
   }
 
   throw err;
@@ -1036,6 +1115,26 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   }
 
   return response.json();
+}
+
+/** Authenticated raw response for streamed or binary administrative APIs.
+ * The caller owns response consumption and cancellation. Keep keys in headers and
+ * reuse the existing API base URL and unauthorized-response handling.
+ */
+export async function requestResponse(endpoint: string, options: RequestInit = {}): Promise<Response> {
+  if (!endpoint.startsWith('/') || endpoint.startsWith('//') || endpoint.includes('\\')) {
+    throw new Error('Expected a relative API endpoint');
+  }
+  const headers = new Headers(options.headers);
+  const apiKey = getStoredApiKey();
+  if (apiKey) headers.set('X-API-Key', apiKey);
+  if (typeof options.body === 'string' && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  // Do not forward an administrative API key to a redirect target.
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, { ...options, headers, redirect: 'error' });
+  if (!response.ok) return handleErrorResponse<Response>(response);
+  return response;
 }
 
 /** Like {@link request} but returns the raw response text — e.g. a plugin's HTML config-UI bundle. */
@@ -1075,6 +1174,8 @@ async function requestBlob(endpoint: string): Promise<Blob> {
 // =============================================================================
 // Session API
 // =============================================================================
+
+export const proxyApi = createProxyClient(request);
 
 export const sessionApi = {
   list: () => request<Session[]>('/sessions'),
@@ -1655,7 +1756,32 @@ export const healthApi = {
   check: () => request<HealthStatus>('/health'),
 };
 
+/** Unified browser plugin routes share the regular authenticated request helper. */
+async function requestBrowserUpload(body: FormData, idempotencyKey: string | undefined,
+  options: BrowserUploadOptions): Promise<BrowserPluginInstallResult> {
+  const headers = new Headers();
+  const key = getStoredApiKey();
+  if (key) headers.set('X-API-Key', key);
+  if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);
+  const endpoint = `${API_BASE_URL}${BROWSER_PLUGIN_INSTALL_ENDPOINT}`;
+  const sameOrigin = typeof window !== 'undefined' && new URL(endpoint, window.location.href).origin === window.location.origin;
+  // XHR cannot prohibit redirects. Restrict progress transport to the normal same-origin deployment;
+  // split-origin deployments retain redirect:error and show indeterminate progress.
+  const response = sameOrigin && typeof XMLHttpRequest !== 'undefined'
+    ? await uploadBrowserMultipart(new URL(endpoint, window.location.href), window.location.origin, body, headers, options)
+    : await fetch(endpoint, { method: 'POST', body, headers, signal: options.signal, redirect: 'error' });
+  if (!response.ok) return handleErrorResponse<BrowserPluginInstallResult>(response);
+  return response.json();
+}
+export const browserPluginsApi = createBrowserPluginsClient(request, requestBrowserUpload);
+
 export const infraApi = {
+  getBrowsers: () => request<BrowserInventory>('/infra/browsers'),
+  validateBrowser: (config: BrowserValidationRequest) =>
+    request<BrowserProbeResult>('/infra/browsers/validate', {
+      method: 'POST',
+      body: JSON.stringify(config),
+    }),
   getStatus: () => request<InfraStatus>('/infra/status'),
   getConfig: () => request<SavedConfig>('/infra/config'),
   saveConfig: (config: SaveConfigPayload) =>

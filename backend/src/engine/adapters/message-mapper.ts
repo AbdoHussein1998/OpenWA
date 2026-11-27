@@ -78,8 +78,8 @@ export function buildIncomingMessageBase(msg: RawMessageFields): IncomingMessage
   const chatId = msg.fromMe ? msg.to : msg.from;
   const incoming: IncomingMessage = {
     // Read `$1` before giving up, as the send/ack/status paths do (#762/#765/#773). This runs on the
-    // LIVE inbound path (`onMessage`/`onMessageCreate`), so on a renamed build without the build-time
-    // backport every arriving message otherwise carries `id: undefined`. The empty sentinel means
+    // LIVE inbound path (`onMessage`/`onMessageCreate`), so a raw ID not normalized by the upstream
+    // library can still carry `$1` instead of `_serialized`. The empty sentinel means
     // "received, id unreadable" and is normalized to NULL where it is persisted — never to `''`, which
     // the non-partial (sessionId, waMessageId) unique index would collide the second such message on.
     id: readWid(msg.id) ?? '',

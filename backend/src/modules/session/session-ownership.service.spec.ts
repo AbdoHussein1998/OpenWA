@@ -2,6 +2,7 @@ import { DataSource, Repository } from 'typeorm';
 import { SessionOwnershipService } from './session-ownership.service';
 import { Session } from './entities/session.entity';
 import { SessionStatus } from './entities/session.entity';
+import { ProxyReconfigurationJob } from '../proxy/entities/proxy-reconfiguration-job.entity';
 
 /**
  * Run against a real in-memory database rather than a mocked repository, because the part that has
@@ -35,7 +36,7 @@ describe('SessionOwnershipService', () => {
     dataSource = new DataSource({
       type: 'better-sqlite3',
       database: ':memory:',
-      entities: [Session],
+      entities: [Session, ProxyReconfigurationJob],
       synchronize: true,
     });
     await dataSource.initialize();
@@ -47,7 +48,20 @@ describe('SessionOwnershipService', () => {
   });
 
   afterEach(async () => {
+    await dataSource.getRepository(ProxyReconfigurationJob).clear();
     await sessions.clear();
+  });
+
+  it('retains owner and blocks takeover when an unresolved retirement exists', async () => {
+    const row=await seed({nodeId:'node-a',leaseExpiresAt:new Date(Date.now()-1000)});
+    const jobs=dataSource.getRepository(ProxyReconfigurationJob);
+    const job=await jobs.save(jobs.create({operationId:'00000000-0000-4000-8000-000000000001',sessionId:row.id,
+      reason:'ADMIN_ASSIGN',action:'KEEP_STOPPED',status:'PENDING',desiredLifecycleGeneration:0,desiredProxyConfigVersion:0,retirementRequired:true}));
+    await expect(service('node-b').claim(row.id)).resolves.toBe(false);
+    await service('node-a').release(row.id);
+    expect((await sessions.findOneByOrFail({id:row.id})).nodeId).toBe('node-a');
+    await jobs.update(job.id,{retirementVerifiedAt:new Date(),status:'SUCCEEDED'});
+    await expect(service('node-b').claim(row.id)).resolves.toBe(true);
   });
 
   describe('claiming', () => {

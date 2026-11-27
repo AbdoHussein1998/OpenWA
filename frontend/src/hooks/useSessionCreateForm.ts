@@ -12,6 +12,7 @@ import {
   type Session,
 } from '../services/api';
 import { useToast } from './useToast';
+import { legacyProxyInputEnabled } from '../utils/proxyUi';
 
 export interface UseSessionCreateFormArgs {
   onCreated: (session: Session) => void;
@@ -33,8 +34,7 @@ const createEmptyInput = (): CreateSessionInput => ({
   config: {
     autoRejectCalls: false,
   },
-  proxyUrl: '',
-  proxyType: 'http',
+  ...(legacyProxyInputEnabled ? { proxyUrl: '', proxyType: 'http' as const } : {}),
 });
 
 function normalizeCreateInput(
@@ -61,7 +61,7 @@ function normalizeCreateInput(
     ...(config
       ? { config }
       : {}),
-    ...(proxyUrl
+    ...(legacyProxyInputEnabled && proxyUrl
       ? {
           proxyUrl,
           ...(input.proxyType

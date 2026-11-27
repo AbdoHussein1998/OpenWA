@@ -295,7 +295,7 @@ export class SessionController {
       'is launched, so no second connection to the account is opened.',
   })
   async start(@Param('sessionId', ParseUUIDPipe) id: string): Promise<SessionResponseDto> {
-    const session = await this.sessionService.start(id);
+    const session = await this.sessionService.start(id, 'USER_START');
     await this.auditService.logInfo(AuditAction.SESSION_STARTED, {
       sessionId: session.id,
       sessionName: session.name,

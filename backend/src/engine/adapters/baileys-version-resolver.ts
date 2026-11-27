@@ -24,6 +24,8 @@ export interface BaileysVersionResolverOptions {
 
 export interface ResolveOptions {
   dispatcher?: unknown;
+  /** A proxied socket uses a Node Agent, not an Undici dispatcher. No remote version lookups. */
+  offlineOnly?: boolean;
 }
 
 /**
@@ -51,14 +53,12 @@ export class BaileysVersionResolver {
       return envVersion;
     }
 
-    const waWebVersion = await this.resolveFromWaWeb(b, resolveOptions);
-    if (waWebVersion) {
-      return waWebVersion;
-    }
+    if (!resolveOptions.offlineOnly) {
+      const waWebVersion = await this.resolveFromWaWeb(b, resolveOptions);
+      if (waWebVersion) return waWebVersion;
 
-    const baileysVersion = await this.resolveFromBaileys(b, resolveOptions);
-    if (baileysVersion) {
-      return baileysVersion;
+      const baileysVersion = await this.resolveFromBaileys(b, resolveOptions);
+      if (baileysVersion) return baileysVersion;
     }
 
     const cachedVersion = this.resolveFromDiskCache();
@@ -67,7 +67,7 @@ export class BaileysVersionResolver {
     }
 
     this.options.logger.warn(
-      `All remote version endpoints and disk cache unavailable; using fallback WhatsApp Web version: ${DEFAULT_FALLBACK_WA_VERSION.join('.')}`,
+      `${resolveOptions.offlineOnly ? 'Remote version lookup disabled for proxy route; disk cache unavailable' : 'All remote version endpoints and disk cache unavailable'}; using fallback WhatsApp Web version: ${DEFAULT_FALLBACK_WA_VERSION.join('.')}`,
       { sessionId: this.options.sessionId },
     );
     return DEFAULT_FALLBACK_WA_VERSION;

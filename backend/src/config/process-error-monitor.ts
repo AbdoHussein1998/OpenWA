@@ -1,6 +1,7 @@
 /** Minimal structured-logger surface the monitor needs (satisfied by createLogger()'s result). */
 interface FatalLogger {
   error: (message: string, detail?: string) => void;
+  fatal?: (message: string, context?: Record<string, unknown>) => void;
 }
 
 /**
@@ -51,10 +52,9 @@ const PAGE_CONTEXT_LOST_REJECTION = /execution context was destroyed|window\.req
 export function registerUncaughtExceptionMonitor(logger: FatalLogger): void {
   process.on('uncaughtExceptionMonitor', (err: unknown, origin: string) => {
     try {
-      logger.error(
-        `Uncaught exception (${origin}) — process will exit`,
-        err instanceof Error ? err.stack : String(err),
-      );
+      const message = `Uncaught exception (${origin}) — process will exit`;
+      if (logger.fatal) logger.fatal(message, { error: err, reasonCode: 'UNCAUGHT_EXCEPTION' });
+      else logger.error(message, err instanceof Error ? err.stack : String(err));
     } catch {
       /* never mask the original fatal error */
     }

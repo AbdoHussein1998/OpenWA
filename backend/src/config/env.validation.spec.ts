@@ -2,6 +2,21 @@ import { validateEnv } from './env.validation';
 
 /** Regression locks for boot-time env validation (no silent coercion). */
 describe('validateEnv', () => {
+  it.each(['PROXY_ALLOCATION_ENABLED', 'PROXY_MUTATIONS_ENABLED', 'PROXY_NETWORK_EVIDENCE_ENABLED'])('keeps %s off until release gates', key => {
+    expect(() => validateEnv({ [key]: 'false' })).not.toThrow();
+    expect(() => validateEnv({ [key]: 'true' })).toThrow(key);
+    expect(() => validateEnv({ [key]: 'yes' })).toThrow(key);
+  });
+  it('enables only a configured registry and rejects insecure options without echoing secrets', () => {
+    const config = { PROXY_REGISTRY_ENABLED: 'true', PROXY_SECRET_ACTIVE_KEY_ID: 'fixture',
+      PROXY_SECRET_KEYS_JSON: JSON.stringify({fixture:Buffer.alloc(32,7).toString('base64')}),
+      PROXY_TEST_EGRESS_URL: 'https://egress.example/ip' };
+    expect(() => validateEnv(config)).not.toThrow();
+    expect(() => validateEnv({PROXY_REGISTRY_ENABLED:'true'})).toThrow('PROXY_REGISTRY_ENABLED');
+    expect(() => validateEnv({...config,DATABASE_LOGGING:'true'})).toThrow('DATABASE_LOGGING');
+    expect(() => validateEnv({...config,PROXY_TEST_EGRESS_URL:'http://egress.example/ip'})).toThrow('PROXY_TEST_EGRESS_URL');
+    expect(() => validateEnv({...config,PROXY_TEST_ALLOWED_INTERNAL_IPS:'169.254.169.254'})).toThrow('internal IP');
+  });
   it('passes the zero-config default (sqlite, no pg vars)', () => {
     expect(() => validateEnv({ DATABASE_TYPE: 'sqlite' })).not.toThrow();
     expect(() => validateEnv({})).not.toThrow();
@@ -383,9 +398,8 @@ describe('validateEnv', () => {
         DATABASE_PASSWORD: 'p',
       }),
     ).not.toThrow();
-    // SQLite is migration-managed only when synchronize is unset/false, but the combo is NOT breaking
-    // there (SQLite has no generated-column migration to drop), so it stays allowed.
-    expect(() => validateEnv({ DATABASE_TYPE: 'sqlite', DATABASE_SYNCHRONIZE: 'true' })).not.toThrow();
+    // Proxy FK/check constraints and the lock row are migration-owned on SQLite too.
+    expect(() => validateEnv({ DATABASE_TYPE: 'sqlite', DATABASE_SYNCHRONIZE: 'true' })).toThrow(/DATABASE_SYNCHRONIZE.*migrations/);
   });
 
   it('rejects a bare SQLite DATABASE_NAME (PG-name leak) that has no path separator or file extension', () => {

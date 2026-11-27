@@ -1,3 +1,4 @@
+import type { EffectiveNetworkConfig, RouteAdmissionCheck } from '../../network/effective-network-config';
 /**
  * Baileys Engine Plugin
  * Built-in engine plugin that wraps the @whiskeysockets/baileys library (minimal slice).
@@ -56,6 +57,8 @@ export class BaileysPlugin implements IEnginePlugin {
       authDir,
       proxyUrl,
       proxyType,
+      ...(config.network !== undefined ? { network: config.network as EffectiveNetworkConfig } : {}),
+      ...(config.assertRouteCurrent ? { assertRouteCurrent: config.assertRouteCurrent as RouteAdmissionCheck } : {}),
       messageStore: this.messageStore,
       lidMappingStore: this.lidMappingStore,
     });

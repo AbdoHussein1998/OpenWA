@@ -1,3 +1,4 @@
+import { DEFAULT_BROWSER_ID } from '../../engine/browser/browser-defaults';
 import {
   Controller,
   Get,
@@ -17,10 +18,14 @@ import { RequireRole, RequireUnscopedKey } from '../auth/decorators/auth.decorat
 import { ApiKeyRole } from '../auth/entities/api-key.entity';
 import { writeSecretFile } from '../../common/utils/secret-file';
 import { EngineFactory } from '../../engine/engine.factory';
+import { BrowserManager } from '../../engine/browser/browser.manager';
+import { PluginStorageService } from '../../core/plugins/plugin-storage.service';
+import { hasPersistedWwebjsBrowserOverride } from './infra-browser-plugin-override';
+import { InfraBrowserSwitchService } from './infra-browser-switch.service';
 import { DockerService, MANAGED_DOCKER_PROFILES } from '../docker';
 import { ShutdownService } from '../../common/services/shutdown.service';
 import { createLogger, LoggerService, LogLevel } from '../../common/services/logger.service';
-import { getRetentionDays, setRetentionDays } from '../../common/services/logging/logging-settings';
+import { getRetentionDays, setRetentionDays, getStorageLevel } from '../../common/services/logging/logging-settings';
 import { AuditService } from '../audit/audit.service';
 import { AuditAction } from '../audit/entities/audit-log.entity';
 import { SaveConfigDto } from './dto/save-config.dto';
@@ -83,8 +88,16 @@ interface SavedConfigResponse {
     s3Endpoint: string;
     s3CredentialsSet: boolean;
   };
-  engine: { type: string; headless: boolean; sessionDataPath: string; browserArgs: string };
-  logging: { retentionDays: number; consoleLevel: string; archiveLevel: 'trace' };
+  engine: {
+    type: string;
+    headless: boolean;
+    sessionDataPath: string;
+    browserArgs: string;
+    browserType: string;
+    browserExecutablePath: string;
+    browserProfileBasePath: string;
+  };
+  logging: { retentionDays: number; consoleLevel: string; archiveLevel: string };
 }
 
 @ApiTags('infrastructure')
@@ -107,6 +120,13 @@ export class InfraConfigController {
     // call site then makes emission a no-op there instead of forcing every test to wire a mock.
     @Optional()
     private readonly auditService?: AuditService,
+    // The global EngineModule supplies the registry; fallback in the section applier
+    // keeps older direct-construction tests compatible.
+    @Optional()
+    private readonly browserManager?: BrowserManager,
+    @Optional()
+    private readonly pluginStorage?: PluginStorageService,
+    @Optional() private readonly browserSwitch?: InfraBrowserSwitchService,
   ) {}
 
   @Get('config')
@@ -171,13 +191,17 @@ export class InfraConfigController {
       logging: {
         retentionDays: Number(effective('LOG_RETENTION_DAYS')) || 30,
         consoleLevel: effective('LOG_LEVEL') || 'info',
-        archiveLevel: 'trace',
+        archiveLevel: getStorageLevel(),
       },
       engine: {
         type: effective('ENGINE_TYPE') || 'whatsapp-web.js',
         headless: effective('PUPPETEER_HEADLESS') !== 'false',
         sessionDataPath: effective('SESSION_DATA_PATH') || '',
         browserArgs: effective('PUPPETEER_ARGS') || '',
+        browserType: effective('BROWSER_TYPE') || DEFAULT_BROWSER_ID,
+        browserExecutablePath: effective('BROWSER_EXECUTABLE_PATH') || '',
+        browserProfileBasePath: effective('BROWSER_PROFILE_BASE_PATH') ||
+          process.env.BRAVE_PROFILE_PATH || './data/brave-profiles',
       },
     };
   }
@@ -193,6 +217,7 @@ export class InfraConfigController {
   @ApiBody({ description: 'Configuration to save', type: SaveConfigDto })
   saveConfig(@Body() config: SaveConfigDto): { message: string; saved: boolean; envPath: string; profiles: string[] } {
     try {
+      this.browserSwitch?.assertConfigEditable(config);
       const profiles: string[] = [];
 
       // Merge into the existing saved config rather than rebuilding from scratch, so a
@@ -275,7 +300,17 @@ export class InfraConfigController {
     }
 
     if (config.engine) {
-      applyEngineSection(config.engine, existing, ctx, this.engineFactory);
+      if ((config.engine.browserType !== undefined ||
+           config.engine.browserExecutablePath !== undefined ||
+           config.engine.browserProfileBasePath !== undefined) &&
+          hasPersistedWwebjsBrowserOverride(this.pluginStorage)) {
+        throw new BadRequestException(
+          'WhatsApp Web.js has a persisted plugin-level browser override. ' +
+          'Remove its browser/brave/puppeteer.executablePath override in plugin settings ' +
+          'before saving Infrastructure browser settings.',
+        );
+      }
+      applyEngineSection(config.engine, existing, ctx, this.engineFactory, this.browserManager);
     }
     if (config.logging) {
       if (config.logging.retentionDays !== undefined) {
@@ -287,7 +322,7 @@ export class InfraConfigController {
         updates.LOG_RETENTION_DAYS = String(config.logging.retentionDays);
       }
       if (config.logging.consoleLevel !== undefined) updates.LOG_LEVEL = config.logging.consoleLevel;
-      // archiveLevel is intentionally immutable: it always captures the deepest emitted events.
+      // archiveLevel is environment-managed; the dashboard cannot change it.
     }
   }
 
@@ -296,7 +331,7 @@ export class InfraConfigController {
     // line break would write a second line and inject an arbitrary env var the operator never
     // set, so refuse any such value before writing anything.
     for (const [key, value] of Object.entries(updates)) {
-      if (/[\r\n]/.test(value)) {
+      if (/[\r\n\0]/.test(value)) {
         throw new BadRequestException(`Invalid configuration value for ${key}: line breaks are not allowed`);
       }
     }
@@ -419,6 +454,7 @@ export class InfraConfigController {
     orchestration?: object;
     removal?: object;
   }> {
+    this.browserSwitch?.assertLegacyRestartAllowed();
     this.logger.event(LogLevel.DEBUG, 'infra.request_restart.started', 'requestRestart', 'Infrastructure restart requested', {});
     const profiles = body?.profiles || [];
     const profilesToRemove = body?.profilesToRemove || [];

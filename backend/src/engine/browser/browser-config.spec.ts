@@ -36,12 +36,41 @@ describe('resolveBrowserSettings — shared plugin/fallback configuration', () =
     });
   });
 
+  it('selects Chromium without silently inheriting the Brave binary', () => {
+    const selected = resolveBrowserSettings({
+      browser: { type: 'chromium' },
+      brave: { executablePath: '/usr/bin/brave', profileBasePath: '/existing/profiles' },
+    }, defaults);
+    expect(selected).toEqual({
+      type: 'chromium', executablePath: undefined, profileBasePath: '/existing/profiles',
+      strictExecutablePath: false,
+    });
+  });
+
+  it('does not promote a cross-vendor legacy Puppeteer fallback to a Chromium override', () => {
+    const selected = resolveBrowserSettings({
+      browser: { type: 'chromium' },
+      brave: { executablePath: '/usr/bin/brave' },
+      puppeteer: { executablePath: '/usr/bin/google-chrome' },
+    }, defaults);
+    expect(selected.executablePath).toBeUndefined();
+    expect(selected.strictExecutablePath).toBe(false);
+  });
+
+  it('keeps explicit Chromium paths strict across config hops', () => {
+    const selected = resolveBrowserSettings({
+      browser: { type: 'chromium', executablePath: '/usr/bin/chromium' },
+    }, defaults);
+    expect(selected.strictExecutablePath).toBe(true);
+    expect(resolveBrowserSettings({ browser: selected }, defaults).strictExecutablePath).toBe(true);
+  });
+
   it('rejects a blank profile base path instead of resolving a profile under CWD', () => {
     expect(() => resolveBrowserSettings({ browser: { profileBasePath: '  ' } }, defaults))
       .toThrow(/profile base path/);
   });
 
-  it.each(['chrome', 'chromium', 'firefox', '', 42, {}])(
+  it.each(['chrome', 'firefox', '', 42, {}])(
     'fails closed on unregistered/invalid browser type %p', (type) => {
       expect(() => resolveBrowserSettings({ browser: { type } }, defaults)).toThrow(/Unsupported browser type/);
     },

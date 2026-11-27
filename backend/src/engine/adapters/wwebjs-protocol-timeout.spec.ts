@@ -7,7 +7,7 @@ import { Client } from 'whatsapp-web.js';
 import configuration, { MAX_TIMER_MS } from '../../config/configuration';
 import { validateEnv } from '../../config/env.validation';
 import { WhatsAppWebJsAdapter } from './whatsapp-web-js.adapter';
-import type { BraveProfileManager } from '../brave/brave-profile.manager';
+import type { BrowserProfileManager } from '../browser/browser-profile.manager';
 
 /**
  * The per-CDP-command budget handed to Puppeteer, and the one error it produces.
@@ -24,7 +24,7 @@ describe('whatsapp-web.js protocol timeout', () => {
   /**
    * This suite verifies protocol-timeout plumbing, not Brave process management.
    *
-   * The real BraveProfileManager performs OS-level process discovery during initialize()
+   * The real BrowserProfileManager performs OS-level process discovery during initialize()
    * (PowerShell/CIM on Windows), which turns this focused unit test into a slow integration
    * test and can exceed Jest's default 5-second per-test budget when several adapters are
    * initialized sequentially.
@@ -32,16 +32,15 @@ describe('whatsapp-web.js protocol timeout', () => {
    * Keep the lifecycle path intact, but replace those unrelated side effects with immediate
    * successful test doubles.
    */
-  const braveProfileManager = {
+  const browserProfileManager = {
     getProfilePath: jest.fn((sessionId: string) => `./data/brave-profiles/${sessionId}`),
     ensureProfile: jest.fn().mockResolvedValue(undefined),
     acquireProfileLease: jest.fn().mockResolvedValue(
       Object.assign(async () => undefined, { ownerToken: '00000000-0000-4000-8000-000000000001' }),
     ),
-    killOrphanedBraveProcesses: jest.fn().mockResolvedValue(undefined),
     assertNoConflictingBrowserProcesses: jest.fn().mockResolvedValue(undefined),
     removeStaleSingletonFiles: jest.fn().mockResolvedValue(undefined),
-  } as unknown as BraveProfileManager;
+  } as unknown as BrowserProfileManager;
 
   const launchedPuppeteerOptions = async (
     protocolTimeoutMs?: number,
@@ -60,7 +59,7 @@ describe('whatsapp-web.js protocol timeout', () => {
         executablePath: process.execPath,
       },
 
-      braveProfileManager,
+      browserProfileManager,
     });
 
     await adapter.initialize({});
@@ -238,7 +237,7 @@ describe('whatsapp-web.js protocol timeout', () => {
           executablePath: process.execPath,
         },
 
-        braveProfileManager,
+        browserProfileManager,
       });
 
       return (

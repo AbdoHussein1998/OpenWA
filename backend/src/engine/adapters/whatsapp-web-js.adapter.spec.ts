@@ -46,7 +46,7 @@ import { GroupNotFoundError } from '../../common/errors/group-not-found.error';
 import { LabelNotFoundError } from '../../common/errors/label-not-found.error';
 import { SsrfBlockedError } from '../../common/security/ssrf-guard';
 import { fetch as undiciFetch } from 'undici';
-import { BraveProfileManager } from '../brave/brave-profile.manager';
+import { BrowserProfileManager } from '../browser/browser-profile.manager';
 
 // Allowlisted hosts are PINNED to their DNS answer (ssrf-guard pins allowlisted hosts to their DNS answers), so the specs that exercise
 // the SSRF_ALLOWED_HOSTS escape-hatch need a deterministic resolver. Default answers are PUBLIC
@@ -82,9 +82,9 @@ const childProcess = jest.requireActual<typeof import('child_process')>('child_p
 
 type WwebjsTestConfig = ConstructorParameters<typeof WhatsAppWebJsAdapter>[0];
 
-function createTestBraveProfileManager(
+function createTestBrowserProfileManager(
   baseProfilePath = './data/test-brave-profiles',
-): BraveProfileManager {
+): BrowserProfileManager {
   const resolvedBase = path.resolve(baseProfilePath);
 
   const manager = {
@@ -95,22 +95,17 @@ function createTestBraveProfileManager(
     acquireProfileLease: jest.fn().mockResolvedValue(
       Object.assign(async () => undefined, { ownerToken: '00000000-0000-4000-8000-000000000001' }),
     ),
-    killOrphanedBraveProcesses: jest.fn().mockResolvedValue(undefined),
+    assertNoConflictingBrowserProcesses: jest.fn().mockResolvedValue(undefined),
     removeStaleSingletonFiles: jest.fn().mockResolvedValue(undefined),
     terminateOwnedBrowserTree: jest.fn().mockResolvedValue(undefined),
   };
-  // The new browser-neutral check delegates to the legacy mocked method so the
-  // existing order, failure and call-count assertions retain their meaning.
-  return Object.assign(manager, {
-    assertNoConflictingBrowserProcesses: (sessionId: string, logger: unknown) =>
-      manager.killOrphanedBraveProcesses(sessionId, logger),
-  }) as unknown as BraveProfileManager;
+  return manager as unknown as BrowserProfileManager;
 }
 
 function createWwebjsTestConfig(
   sessionId: string,
   puppeteer: WwebjsTestConfig['puppeteer'] = {},
-  braveProfileManager: BraveProfileManager = createTestBraveProfileManager(),
+  browserProfileManager: BrowserProfileManager = createTestBrowserProfileManager(),
 ): WwebjsTestConfig {
   return {
     sessionId,
@@ -125,16 +120,16 @@ function createWwebjsTestConfig(
       executablePath: process.execPath,
       profileBasePath: './data/test-brave-profiles',
     },
-    braveProfileManager,
+    browserProfileManager,
   };
 }
 
-function braveProfileManagerOf(adapter: WhatsAppWebJsAdapter): BraveProfileManager {
+function browserProfileManagerOf(adapter: WhatsAppWebJsAdapter): BrowserProfileManager {
   return (
     adapter as unknown as {
-      config: { braveProfileManager: BraveProfileManager };
+      config: { browserProfileManager: BrowserProfileManager };
     }
-  ).config.braveProfileManager;
+  ).config.browserProfileManager;
 }
 
 describe('wwebjsAckToDeliveryStatus (engine ack-int -> neutral DeliveryStatus boundary, #265)', () => {
@@ -316,7 +311,7 @@ describe('WhatsAppWebJsAdapter initialize() retry on a navigation-killed first i
     const onError = jest.fn();
 
     const adapter = newAdapter();
-    const manager = braveProfileManagerOf(adapter);
+    const manager = browserProfileManagerOf(adapter);
     const singletonCleanup = manager.removeStaleSingletonFiles as jest.Mock;
 
     await expect(adapter.initialize({ onError })).resolves.toBeUndefined();
@@ -1443,7 +1438,7 @@ describe('WhatsAppWebJsAdapter.forceDestroy (recover a wedged session, #351)', (
     const terminateOwnedBrowserTree = jest.fn().mockResolvedValue(undefined);
     const destroy = jest.fn().mockResolvedValue(undefined);
     const adapter = new WhatsAppWebJsAdapter(createWwebjsTestConfig(
-      'sess-1', {}, { terminateOwnedBrowserTree } as unknown as BraveProfileManager,
+      'sess-1', {}, { terminateOwnedBrowserTree } as unknown as BrowserProfileManager,
     ));
     setClient(adapter, { pupBrowser: { process: () => ({ pid: 12345 }) }, destroy });
 
@@ -1558,7 +1553,7 @@ describe('WhatsAppWebJsAdapter NoAuth/Brave logout profile semantics', () => {
 
   it('a WhatsApp-originated LOGOUT preserves the Brave profile and reports a disconnect', () => {
     const adapter = newAdapter();
-    const manager = braveProfileManagerOf(adapter);
+    const manager = browserProfileManagerOf(adapter);
     const deleteProfile = manager.deleteProfile as jest.Mock;
     const { client, onCredentialTeardownStarted, onDisconnected } = attach(adapter);
 
@@ -1582,7 +1577,7 @@ describe('WhatsAppWebJsAdapter NoAuth/Brave logout profile semantics', () => {
 
   it('deduplicates repeated LOGOUT events without deleting the persistent profile', () => {
     const adapter = newAdapter();
-    const manager = braveProfileManagerOf(adapter);
+    const manager = browserProfileManagerOf(adapter);
     const deleteProfile = manager.deleteProfile as jest.Mock;
     const { client, onDisconnected } = attach(adapter);
 
@@ -1606,7 +1601,7 @@ describe('WhatsAppWebJsAdapter NoAuth/Brave logout profile semantics', () => {
 
   it('keeps clearLocalAuth as a compatibility proxy, but it now deletes the Brave profile', async () => {
     const adapter = newAdapter();
-    const manager = braveProfileManagerOf(adapter);
+    const manager = browserProfileManagerOf(adapter);
     const deleteProfile = manager.deleteProfile as jest.Mock;
 
     await (
@@ -1878,7 +1873,7 @@ describe('WhatsAppWebJsAdapter ready reconciliation (#251/#273)', () => {
     });
     const onError = jest.fn();
     (adapter as unknown as { callbacks: unknown }).callbacks = { onReady, onStateChanged, onError };
-    const deleteProfile = braveProfileManagerOf(adapter).deleteProfile as jest.Mock;
+    const deleteProfile = browserProfileManagerOf(adapter).deleteProfile as jest.Mock;
 
     client.emit('authenticated');
     await jest.advanceTimersByTimeAsync(READY_RECONCILE_TIMEOUT_MS + 1_000);
@@ -2094,7 +2089,7 @@ describe('WhatsAppWebJsAdapter ready reconciliation (#251/#273)', () => {
       onStateChanged,
       onDisconnected,
     };
-    const deleteProfile = braveProfileManagerOf(adapter).deleteProfile as jest.Mock;
+    const deleteProfile = browserProfileManagerOf(adapter).deleteProfile as jest.Mock;
 
     client.emit('authenticated');
     const beforeDeadlineMs = READY_RECONCILE_TIMEOUT_MS - 10_000;
@@ -2415,7 +2410,7 @@ describe('WhatsAppWebJsAdapter ready reconciliation (#251/#273)', () => {
     jest.useFakeTimers();
 
     const adapter = newAdapter();
-    const deleteProfile = braveProfileManagerOf(adapter).deleteProfile as jest.Mock;
+    const deleteProfile = browserProfileManagerOf(adapter).deleteProfile as jest.Mock;
     const { client } = attachFakeClient(adapter, {
       getState: jest.fn().mockReturnValue(new Promise<never>(() => {})),
       destroy: jest.fn().mockResolvedValue(undefined),
@@ -2461,7 +2456,7 @@ describe('WhatsAppWebJsAdapter ready reconciliation (#251/#273)', () => {
   // could not tell an al-hakim self-heal apart from a WhatsApp-side logout or an untouched profile.
   it('records the Brave-profile deletion, naming the session and the directory removed', async () => {
     const adapter = newAdapter();
-    const manager = braveProfileManagerOf(adapter);
+    const manager = browserProfileManagerOf(adapter);
     const logger = (adapter as unknown as { logger: { warn: jest.Mock } }).logger;
     const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
@@ -2504,7 +2499,7 @@ describe('WhatsAppWebJsAdapter ready reconciliation (#251/#273)', () => {
 
   it('fails terminally on a second stuck-auth cycle (no QR -> timeout -> clear loop)', async () => {
     const adapter = newAdapter();
-    const deleteProfile = braveProfileManagerOf(adapter).deleteProfile as jest.Mock;
+    const deleteProfile = browserProfileManagerOf(adapter).deleteProfile as jest.Mock;
     const onError = jest.fn();
     (adapter as unknown as { callbacks: { onError?: jest.Mock } }).callbacks = { onError };
     const recover = (adapter as unknown as { recoverFromStuckAuth: () => Promise<void> }).recoverFromStuckAuth.bind(
@@ -2534,7 +2529,7 @@ describe('WhatsAppWebJsAdapter ready reconciliation (#251/#273)', () => {
 
     it('does NOT clear auth and goes terminal FAILED when the claim callback DENIES (budget already spent by an earlier generation)', async () => {
       const adapter = newAdapter();
-      const deleteProfile = braveProfileManagerOf(adapter).deleteProfile as jest.Mock;
+      const deleteProfile = browserProfileManagerOf(adapter).deleteProfile as jest.Mock;
       const onError = jest.fn();
       const onDisconnected = jest.fn();
       // The session denies: a prior generation already used the one-shot budget.
@@ -2560,7 +2555,7 @@ describe('WhatsAppWebJsAdapter ready reconciliation (#251/#273)', () => {
 
     it('clears auth and disconnects when the claim callback GRANTS (the recovery is allowed to proceed)', async () => {
       const adapter = newAdapter();
-      const deleteProfile = braveProfileManagerOf(adapter).deleteProfile as jest.Mock;
+      const deleteProfile = browserProfileManagerOf(adapter).deleteProfile as jest.Mock;
       const onDisconnected = jest.fn();
       (adapter as unknown as { callbacks: unknown }).callbacks = {
         onDisconnected,
@@ -2579,7 +2574,7 @@ describe('WhatsAppWebJsAdapter ready reconciliation (#251/#273)', () => {
 
     it('still grants only once via the fallback instance-local boolean when NO claim callback is supplied (standalone adapter use stays one-shot)', async () => {
       const adapter = newAdapter();
-      const deleteProfile = braveProfileManagerOf(adapter).deleteProfile as jest.Mock;
+      const deleteProfile = browserProfileManagerOf(adapter).deleteProfile as jest.Mock;
       const onError = jest.fn();
       // No claimStuckAuthRecovery callback — standalone adapter (no session lifecycle).
       (adapter as unknown as { callbacks: { onError?: jest.Mock } }).callbacks = { onError };
@@ -2597,7 +2592,7 @@ describe('WhatsAppWebJsAdapter ready reconciliation (#251/#273)', () => {
 
     it('treats a claim callback that THROWS as a denial (fail-closed: never wipe credentials on an unsettled claim)', async () => {
       const adapter = newAdapter();
-      const deleteProfile = braveProfileManagerOf(adapter).deleteProfile as jest.Mock;
+      const deleteProfile = browserProfileManagerOf(adapter).deleteProfile as jest.Mock;
       const onError = jest.fn();
       const onDisconnected = jest.fn();
       (adapter as unknown as { callbacks: unknown }).callbacks = {
@@ -5531,10 +5526,10 @@ describe('WhatsAppWebJsAdapter navigation re-inject grace (#1081)', () => {
 
 describe('WhatsAppWebJsAdapter Brave pre-launch cleanup', () => {
   const SESSION_ID = 'sess-singleton';
-  let manager: BraveProfileManager;
+  let manager: BrowserProfileManager;
 
   const newAdapter = (): WhatsAppWebJsAdapter => {
-    manager = createTestBraveProfileManager();
+    manager = createTestBrowserProfileManager();
     return new WhatsAppWebJsAdapter(createWwebjsTestConfig(SESSION_ID, {}, manager));
   };
 
@@ -5562,7 +5557,7 @@ describe('WhatsAppWebJsAdapter Brave pre-launch cleanup', () => {
     const order: string[] = [];
     const adapter = newAdapter();
 
-    (manager.killOrphanedBraveProcesses as jest.Mock).mockImplementation(() => {
+    (manager.assertNoConflictingBrowserProcesses as jest.Mock).mockImplementation(() => {
       order.push('orphan-verification');
       return Promise.resolve();
     });
@@ -5578,7 +5573,7 @@ describe('WhatsAppWebJsAdapter Brave pre-launch cleanup', () => {
     await adapter.initialize({});
 
     expect(manager.ensureProfile as jest.Mock).toHaveBeenCalledWith(SESSION_ID);
-    expect(manager.killOrphanedBraveProcesses as jest.Mock).toHaveBeenCalledWith(
+    expect(manager.assertNoConflictingBrowserProcesses as jest.Mock).toHaveBeenCalledWith(
       SESSION_ID,
       expect.anything(),
     );
@@ -5591,7 +5586,7 @@ describe('WhatsAppWebJsAdapter Brave pre-launch cleanup', () => {
 
   it('fails closed when process ownership cannot be verified before profile-lock cleanup', async () => {
     const adapter = newAdapter();
-    (manager.killOrphanedBraveProcesses as jest.Mock).mockRejectedValue(
+    (manager.assertNoConflictingBrowserProcesses as jest.Mock).mockRejectedValue(
       new Error('process enumeration unavailable'),
     );
 
@@ -5605,7 +5600,7 @@ describe('WhatsAppWebJsAdapter Brave pre-launch cleanup', () => {
 describe('WhatsAppWebJsAdapter Brave launch marker and pre-launch orchestration', () => {
   const SESSION_ID = 'sess-orphan';
 
-  let manager: BraveProfileManager;
+  let manager: BrowserProfileManager;
   let clientInitSpy: jest.SpyInstance;
   let savedWebVersion: string | undefined;
 
@@ -5613,7 +5608,7 @@ describe('WhatsAppWebJsAdapter Brave launch marker and pre-launch orchestration'
     sessionId = SESSION_ID,
     args?: string[],
   ): WhatsAppWebJsAdapter => {
-    manager = createTestBraveProfileManager();
+    manager = createTestBrowserProfileManager();
     return new WhatsAppWebJsAdapter(
       createWwebjsTestConfig(
         sessionId,
@@ -5675,13 +5670,13 @@ describe('WhatsAppWebJsAdapter Brave launch marker and pre-launch orchestration'
     expect(argsB).not.toContain('--al-hakim-session=sess-a');
   });
 
-  it('delegates orphan-process verification to BraveProfileManager before initialization', async () => {
+  it('delegates orphan-process verification to BrowserProfileManager before initialization', async () => {
     const adapter = newAdapter();
 
     await adapter.initialize({});
 
-    expect(manager.killOrphanedBraveProcesses as jest.Mock).toHaveBeenCalledTimes(1);
-    expect(manager.killOrphanedBraveProcesses as jest.Mock).toHaveBeenCalledWith(
+    expect(manager.assertNoConflictingBrowserProcesses as jest.Mock).toHaveBeenCalledTimes(1);
+    expect(manager.assertNoConflictingBrowserProcesses as jest.Mock).toHaveBeenCalledWith(
       SESSION_ID,
       expect.anything(),
     );
@@ -5692,7 +5687,7 @@ describe('WhatsAppWebJsAdapter Brave launch marker and pre-launch orchestration'
     const order: string[] = [];
     const adapter = newAdapter();
 
-    (manager.killOrphanedBraveProcesses as jest.Mock).mockImplementation(() => {
+    (manager.assertNoConflictingBrowserProcesses as jest.Mock).mockImplementation(() => {
       order.push('orphan-verification');
       return Promise.resolve();
     });

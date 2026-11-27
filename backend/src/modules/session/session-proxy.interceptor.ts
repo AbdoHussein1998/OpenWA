@@ -1,3 +1,5 @@
+import { lifecycleEvent } from '../../common/services/logging/log-lifecycle';
+import { LogLevel } from '../../common/services/logger.service';
 import {
   CallHandler,
   ConflictException,
@@ -148,12 +150,13 @@ export class SessionProxyInterceptor implements NestInterceptor {
     // mid-flight) is refused rather than run here — a stop() on this node would write DISCONNECTED
     // while the owner's engine stays up. A retry re-routes against fresh ownership data.
     if (request.headers[FORWARDED_HEADER]) {
+      lifecycleEvent(this.logger, LogLevel.WARN, 'session.routing.forward_refused', 'intercept', 'Already forwarded request refused by ownership fence', { sessionId, status: 'skipped', reasonCode: 'FORWARD_HOP_LIMIT' });
       throw new ConflictException(`Session ${sessionId} is running on another node`);
     }
 
     if (!owner.nodeUrl) return next.handle();
 
-    await this.forward(request, context.switchToHttp().getResponse<Response>(), owner.nodeId, owner.nodeUrl);
+    await this.forward(request, context.switchToHttp().getResponse<Response>(), owner.nodeId, owner.nodeUrl, sessionId);
     // The response has been written and ended here. Emit undefined rather than completing empty:
     // Nest resolves an interceptor's observable with `lastValueFrom`, which REJECTS on an empty one
     // (EmptyError) — every successful forward then travelled the unknown-exception path and logged
@@ -177,6 +180,7 @@ export class SessionProxyInterceptor implements NestInterceptor {
     response: Response,
     ownerNodeId: string,
     ownerNodeUrl: string,
+    sessionId: string,
   ): Promise<void> {
     const timeoutMs = this.configService?.get<number>('session.proxyTimeoutMs', 60_000) ?? 60_000;
 
@@ -197,6 +201,8 @@ export class SessionProxyInterceptor implements NestInterceptor {
       headers['x-forwarded-for'] = inboundChain ? `${inboundChain}, ${observedPeer}` : observedPeer;
     }
 
+    const startedAt = Date.now();
+    lifecycleEvent(this.logger, LogLevel.INFO, 'session.routing.forward_started', 'forward', 'Forwarding request to session owner', { sessionId, status: 'started' });
     const hasBody = !['GET', 'HEAD'].includes(request.method);
     try {
       // Inside the try: a NODE_URL that is not a usable absolute URL makes this throw, and that is
@@ -222,9 +228,11 @@ export class SessionProxyInterceptor implements NestInterceptor {
       const body = Buffer.from(await upstream.arrayBuffer());
       if (body.length > 0) response.send(body);
       else response.end();
+      lifecycleEvent(this.logger, LogLevel.INFO, 'session.routing.forward_returned', 'forward', 'Owner response relayed', { sessionId, statusCode: upstream.status, elapsedMs: Math.max(0, Date.now() - startedAt), status: 'succeeded' });
     } catch (error) {
+      lifecycleEvent(this.logger, LogLevel.WARN, 'session.routing.forward_failed', 'forward', 'Session owner forwarding failed', { sessionId, status: 'failed', reasonCode: 'OWNER_FORWARD_FAILED', elapsedMs: Math.max(0, Date.now() - startedAt) });
       this.logger.warn(`Forwarding to session owner '${ownerNodeId}' failed`, {
-        ownerNodeUrl,
+        sessionId,
         error: error instanceof Error ? error.message : String(error),
       });
       response.status(503).json({

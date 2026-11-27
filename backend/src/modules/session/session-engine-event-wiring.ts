@@ -1,3 +1,5 @@
+import { lifecycleEvent } from '../../common/services/logging/log-lifecycle';
+import { bindOperationalCallback, getOperationalLogContext, runWithLogOperation } from '../../common/services/logging/log-context';
 
 
 
@@ -40,6 +42,7 @@ import { SessionEngineLeafEvents } from './session-engine-leaf-events';
 export interface SessionEngineWiringHost {
   /** Liveness gate: true only while `engine` is still the live engine registered for `id`. */
   isLiveEngine(id: string, engine: IWhatsAppEngine): boolean;
+  isTrackedEngine?(engine: IWhatsAppEngine): boolean;
   /**
    * Ownership gate: true while this node may still speak for `id`. Orthogonal to isLiveEngine —
    * between a lapsed lease and the teardown the heartbeat schedules, isLiveEngine is still true
@@ -107,7 +110,9 @@ export class SessionEngineEventWiring {
     // One callback table is one concrete engine generation, so this is the narrowest reliable place
     // to create a connection-attempt correlation id. A reconnect builds a fresh table and therefore
     // gets a fresh attempt id automatically, while QR rotation within the same engine keeps the id.
-    const connectionAttemptId = randomUUID();
+    const scope = getOperationalLogContext();
+    const connectionAttemptId = scope?.sessionId === id ? scope.connectionAttemptId ?? randomUUID() : randomUUID();
+    const engineGenerationId = scope?.sessionId === id ? scope.engineGenerationId ?? randomUUID() : randomUUID();
     const connectionAttemptStartedAt = Date.now();
     const emittedConnectionStages = new Set<ConnectionStage>();
 
@@ -139,7 +144,10 @@ export class SessionEngineEventWiring {
       });
     };
 
-    return {
+    // Legacy historical message projection semantics remain unchanged. Tracked attempts cannot
+    // admit new message work after their local retirement fence (already-started writes are history).
+    const acceptsTrackedEvent = () => !host.isTrackedEngine?.(engine) || (host.isLiveEngine(id,engine) && host.ownsSession(id));
+    const callbacks: EngineEventCallbacks = {
       onQRCode: (qr: string): void => {
         if (!host.isLiveEngine(id, engine)) {
           this.logger.event(LogLevel.DEBUG, 'session.engine.callback_ignored', 'onQRCode',
@@ -198,10 +206,9 @@ export class SessionEngineEventWiring {
           elapsedMs: Math.max(0, Date.now() - connectionAttemptStartedAt),
         };
 
-        this.logger.debug(`Connection stage: ${event.stage}`, {
-          sessionId: id,
-          ...payload,
-          action: 'connection_stage',
+        lifecycleEvent(this.logger, LogLevel.INFO, 'session.engine.connection_stage', 'onConnectionStage', 'Engine connection stage observed', {
+          sessionId: id, connectionAttemptId, stage: event.stage, stageSource: event.source,
+          elapsedMs: payload.elapsedMs, action: 'connection_stage',
         });
         host.eventsGateway.emitSessionConnectionStage(id, payload);
       },
@@ -215,7 +222,7 @@ export class SessionEngineEventWiring {
           'Engine ready callback received', { sessionId: id, connectionAttemptId });
         host.handleEngineReady(id, engine, phone, pushName);
       },
-      onMessage: message => host.messages.handleInboundMessage(id, engine, message),
+      onMessage: message => { if (acceptsTrackedEvent()) host.messages.handleInboundMessage(id, engine, message); },
       onHistoryMessages: messages => {
         if (!host.isLiveEngine(id, engine)) return;
         // Persist for the chat view only; no dispatch (these predate the live session).
@@ -223,9 +230,9 @@ export class SessionEngineEventWiring {
           .persistHistoryMessages(id, messages)
           .catch(err => this.logger.error(`Failed to persist history messages for ${id}`, String(err)));
       },
-      onMessageCreate: message => host.messages.handleOwnSendEcho(id, engine, message),
-      onMessageAck: (messageId, status): void => host.messages.handleMessageAck(id, engine, messageId, status),
-      onMessageRevoked: message => host.messages.handleMessageRevoked(id, engine, message),
+      onMessageCreate: message => { if (acceptsTrackedEvent()) host.messages.handleOwnSendEcho(id, engine, message); },
+      onMessageAck: (messageId, status): void => { if (acceptsTrackedEvent()) host.messages.handleMessageAck(id, engine, messageId, status); },
+      onMessageRevoked: message => { if (acceptsTrackedEvent()) host.messages.handleMessageRevoked(id, engine, message); },
       onMessageReaction: event => {
         if (!host.isLiveEngine(id, engine)) return;
         if (!event.messageId) {
@@ -454,6 +461,16 @@ export class SessionEngineEventWiring {
       },
       claimStuckAuthRecovery: (): boolean => host.claimStuckAuthRecovery(id, engine),
     };
+    const independent = new Set(['onMessage', 'onMessageCreate', 'onMessageAck', 'onMessageRevoked',
+      'onMessageReaction', 'onMessageEdited', 'onGroupEvent', 'onCall', 'onHistoryMessages', 'onPresenceUpdate']);
+    return runWithLogOperation({ sessionId: id, connectionAttemptId, engineGenerationId }, () => {
+      // Preserve the callback table's exact signatures/return values; only its execution context changes.
+      for (const key of Object.keys(callbacks) as (keyof EngineEventCallbacks)[]) {
+        const callback = callbacks[key];
+        if (callback) Object.assign(callbacks, { [key]: bindOperationalCallback(callback, {}, independent.has(key), true) });
+      }
+      return callbacks;
+    });
   }
 }
 

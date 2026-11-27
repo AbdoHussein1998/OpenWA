@@ -3,10 +3,6 @@ import {
   BrowserTeardownTimeoutError,
   boundedBrowserOperation,
 } from './browser-teardown';
-import {
-  BraveTeardownTimeoutError,
-  boundedBrowserOperation as boundedLegacyOperation,
-} from '../brave/brave-browser-teardown';
 
 describe('Phase 3: browser-neutral teardown deadlines', () => {
   it('preserves the existing teardown budget constants', () => {
@@ -35,17 +31,17 @@ describe('Phase 3: browser-neutral teardown deadlines', () => {
     } finally { jest.useRealTimers(); }
   });
 
-  it('retains the legacy Brave timeout type and error name', async () => {
+  it('uses a single typed timeout for CDP operations', async () => {
     jest.useFakeTimers();
     try {
-      const pending = boundedLegacyOperation(() => new Promise<void>(() => undefined), 30, 'stalled CDP');
-      const assertion = expect(pending).rejects.toBeInstanceOf(BraveTeardownTimeoutError);
+      const pending = boundedBrowserOperation(() => new Promise<void>(() => undefined), 30, 'stalled CDP');
+      const assertion = expect(pending).rejects.toBeInstanceOf(BrowserTeardownTimeoutError);
       await jest.advanceTimersByTimeAsync(30);
       await assertion;
     } finally { jest.useRealTimers(); }
-    const legacy = new BraveTeardownTimeoutError('legacy', 10);
-    expect(legacy).toBeInstanceOf(BrowserTeardownTimeoutError);
-    expect(legacy.name).toBe('BraveTeardownTimeoutError');
+    const error = new BrowserTeardownTimeoutError('CDP', 10);
+    expect(error.operation).toBe('CDP');
+    expect(error.timeoutMs).toBe(10);
   });
 
   it('does not infer process termination after a deadline', async () => {

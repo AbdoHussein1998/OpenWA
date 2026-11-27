@@ -11,6 +11,8 @@ import configuration from './config/configuration';
 import { validateEnv } from './config/env.validation';
 import { createBootDataSource } from './database/pg-boot-migrations';
 import { loadDataEntities } from './database/data-entities';
+import { loadMigrationFiles } from './database/migration-files';
+import { ProxyAdministrationModule } from './modules/proxy/proxy-administration.module';
 import { SessionModule } from './modules/session/session.module';
 import { MessageModule } from './modules/message/message.module';
 import { TemplateModule } from './modules/template/template.module';
@@ -49,19 +51,7 @@ import { SearchModule } from './modules/search/search.module';
 import { SqlitePermissionsBoot } from './database/sqlite-file-permissions';
 
 import { TeamLeaderModule } from './modules/teamleader/teamleader.module';
-import { ApiKey } from './modules/auth/entities/api-key.entity';
-import { AuditLog } from './modules/audit/entities/audit-log.entity';
-import { ApplicationDailyLog, ApplicationDailyLogChunk } from './common/services/logging/application-daily-log.entity';
-import { TeamLeader } from './modules/teamleader/entities/team-leader.entity';
-import { Agent } from './modules/teamleader/entities/agent.entity';
-import { AgentTemplateSendUsage } from './modules/teamleader/entities/agent-template-send-usage.entity';
-
-// Normalize migration glob paths for TypeORM on Windows and Linux.
-// The data entities themselves are registered by class in loadDataEntities().
-const sourceGlob = (...segments: string[]): string =>
-  path.join(__dirname, ...segments).replace(/\\/g, '/');
-
-
+import { MAIN_ENTITIES } from './database/main-entities';
 
 // Only import QueueModule if explicitly enabled to avoid Redis connection errors
 const queueModules: Array<Type | DynamicModule> = [];
@@ -156,18 +146,10 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
           name: 'main',
           type: 'better-sqlite3' as const,
           database: configService.get<string>('database.database', './data/main.sqlite'),
-          entities: [
-            ApiKey,
-            AuditLog,
-            ApplicationDailyLog,
-            ApplicationDailyLogChunk,
-            TeamLeader,
-            Agent,
-            AgentTemplateSendUsage,
-          ],
+          entities: MAIN_ENTITIES,
           // Dedicated migrations dir for the main connection only (must NOT run the
           // data-connection migrations, which target session/webhook/message tables).
-          migrations: [sourceGlob('database', 'migrations-main', '*{.ts,.js}')],
+          migrations: loadMigrationFiles('main'),
           synchronize,
           migrationsRun: !synchronize,
           logging: configService.get<boolean>('database.logging', false),
@@ -188,7 +170,7 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
         const dbType = configService.get<'sqlite' | 'postgres'>('dataDatabase.type', 'sqlite');
         const baseConfig = {
           entities: loadDataEntities(),
-          migrations: [sourceGlob('database', 'migrations', '*{.ts,.js}')],
+          migrations: loadMigrationFiles('data'),
           logging: configService.get<boolean>('dataDatabase.logging', false),
         };
 
@@ -307,6 +289,7 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
     TeamLeaderModule,
     EngineModule,
     SessionModule,
+    ProxyAdministrationModule,
     MessageModule,
     TemplateModule,
     WebhookModule,

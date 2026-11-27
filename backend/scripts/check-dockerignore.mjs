@@ -4,20 +4,22 @@
  *
  * The Dockerfile's builder stage ends with `COPY . .`, so anything the .dockerignore does not
  * reject lands in the build context, the build cache, and a builder layer. This guard parses the
- * committed .dockerignore with Docker's own matching semantics (patterns anchored at the context
+ * committed .dockerignore files with Docker's matching semantics (patterns anchored at the context
  * root, Go filepath.Match wildcards plus `**`, a pattern matching everything under a matched
  * directory, last matching rule wins, `!` re-includes) and asserts two things:
  *
  *   1. Non-build / sensitive material (private working notes, VCS metadata, runtime data, local
  *      env files, agent/tool workspaces, dependency and build-output dirs) is rejected.
- *   2. Every input the multi-stage build actually needs (package manifests, src/,  the backport patcher, docker-entrypoint.sh, TS configs) still passes.
+ *   2. Every input the multi-stage build actually needs (package manifests, src/, the remaining dependency patchers, docker-entrypoint.sh, TS configs) still passes.
  *
  * Run locally: `npm run check:dockerignore`. Runs in CI (lint job).
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 const root = new URL('../', import.meta.url);
-const text = readFileSync(new URL('.dockerignore', root), 'utf8');
+// A Dockerfile-specific ignore file takes precedence over the root .dockerignore.
+// Check both independently so neither build context silently regresses.
+const ignoreFiles = ['.dockerignore', 'Dockerfile.dockerignore'];
 
 // Translate one .dockerignore pattern to a RegExp. `**/` matches zero or more leading segments,
 // `**` any run of characters, `*`/`?` stay within a segment, `[...]` classes pass through, and
@@ -57,13 +59,16 @@ function globToRegExp(pattern) {
 
 // Parse: drop blanks/comments, honor `!` negation, strip surrounding slashes (a trailing slash
 // only marks "this is a directory" — Docker ignores it when matching).
-const rules = [];
-for (const raw of text.split('\n')) {
-  const line = raw.trim();
-  if (!line || line.startsWith('#')) continue;
-  const negate = line.startsWith('!');
-  const pattern = (negate ? line.slice(1) : line).replace(/^\/+|\/+$/g, '');
-  if (pattern) rules.push({ pattern, negate, re: globToRegExp(pattern) });
+function parseRules(text) {
+  const rules = [];
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const negate = line.startsWith('!');
+    const pattern = (negate ? line.slice(1) : line).replace(/^\/+|\/+$/g, '');
+    if (pattern) rules.push({ pattern, negate, re: globToRegExp(pattern) });
+  }
+  return rules;
 }
 
 // Docker matches a pattern against the path AND every parent directory, so `data/` rejects
@@ -77,7 +82,7 @@ function matches(re, path) {
   }
 }
 
-function ignored(path) {
+function ignored(rules, path) {
   let result = false;
   for (const rule of rules) {
     if (matches(rule.re, path)) result = !rule.negate;
@@ -125,6 +130,11 @@ const mustReject = [
   'docs/superpowers/run.md',
   // IDE
   '.vscode/settings.json',
+  // Retired artifacts and local incremental-archive helpers
+  'package-lock.backup.json',
+  'openwa-option-a.patch',
+  'Deadcode_Phase_03_Remove_Obsolete_Files.ps1',
+  'DELETED_FILES.txt',
 ];
 
 // Must STILL reach the build context — the multi-stage build fails without any of these.
@@ -135,12 +145,14 @@ const mustKeep = [
   'tsconfig.json',
   'tsconfig.build.json',
   'src/main.ts',
-            'scripts/postinstall.js',
-  'scripts/patch-wwebjs-201832.js',
+  'scripts/postinstall.js',
   'scripts/patch-wwebjs-newsletter-preview.js',
   'scripts/patch-wwebjs-status.js',
   'scripts/patch-wwebjs-ready-sync.js',
-  'scripts/wwebjs-201832.patch',
+  'scripts/patch-wwebjs-participant-arity.js',
+  'scripts/patch-baileys-appstate.js',
+  'scripts/patch-baileys-newsletter-create.js',
+  'scripts/check-native-deps.js',
   'scripts/pgdg-ACCC4CF8.asc',
   'scripts/backup.sh',
   'scripts/restore.sh',
@@ -150,21 +162,35 @@ const mustKeep = [
 ];
 
 const errors = [];
-for (const path of mustReject) {
-  if (!ignored(path)) {
-    errors.push(`.dockerignore does not reject '${path}' — it would leak into the Docker build context/cache/layers.`);
+const summaries = [];
+for (const name of ignoreFiles) {
+  const file = new URL(name, root);
+  // This repository intentionally ships both files. Missing either is a regression.
+  if (!existsSync(file)) {
+    errors.push(`${name} is missing.`);
+    continue;
   }
-}
-for (const path of mustKeep) {
-  if (ignored(path)) {
-    errors.push(`.dockerignore rejects '${path}' — the Dockerfile build needs it in the context.`);
+  const rules = parseRules(readFileSync(file, 'utf8'));
+  const rejected = name === 'Dockerfile.dockerignore'
+    ? [...mustReject, 'frontend/src/main.ts']
+    : mustReject;
+  for (const path of rejected) {
+    if (!ignored(rules, path)) {
+      errors.push(`${name} does not reject '${path}' — it would leak into the Docker build context/cache/layers.`);
+    }
   }
+  for (const path of mustKeep) {
+    if (ignored(rules, path)) {
+      errors.push(`${name} rejects '${path}' — the Dockerfile build needs it in the context.`);
+    }
+  }
+  summaries.push(`${name}: ${rules.length} rules, ${rejected.length} rejected / ${mustKeep.length} kept paths asserted`);
 }
 
 if (errors.length) {
   console.error('\n✖ Docker-context check failed:');
   for (const e of errors) console.error(`  - ${e}`);
-  console.error('\nFix .dockerignore so non-build material stays out and build inputs stay in, then re-run `npm run check:dockerignore`.\n');
+  console.error('\nFix the ignore files so non-build material stays out and build inputs stay in, then re-run `npm run check:dockerignore`.\n');
   process.exit(1);
 }
-console.log(`✓ Docker-context check OK (${rules.length} .dockerignore rules, ${mustReject.length} rejected / ${mustKeep.length} kept paths asserted).`);
+for (const summary of summaries) console.log(`✓ Docker-context check OK (${summary}).`);

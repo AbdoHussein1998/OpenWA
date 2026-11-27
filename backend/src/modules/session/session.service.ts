@@ -1,3 +1,7 @@
+import type { ProxyRestartAdmission } from '../proxy/proxy-restart-admission';
+import type { SessionStartOrigin } from './session-start-origin';
+import { lifecycleEvent, observeLifecycle } from '../../common/services/logging/log-lifecycle';
+import { runWithLogOperation } from '../../common/services/logging/log-context';
 
 
 
@@ -9,6 +13,7 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  ServiceUnavailableException,
   BadRequestException,
   OnModuleDestroy,
   OnModuleInit,
@@ -65,6 +70,8 @@ import {
   resolveReconnectConfig,
 } from './session-engine-lifecycle.service';
 import { SessionOwnershipService } from './session-ownership.service';
+import { BrowserSwitchGate } from '../../engine/browser/browser-switch-gate';
+import { browserSwitchRestoreIds } from '../../engine/browser/compatibility/browser-switch-restore';
 
 import {
   paginate,
@@ -74,6 +81,11 @@ import {
 
 import { isUniqueViolation } from '../../common/utils/db-errors';
 import { resolveFeatureFlags } from '../../config/feature-flags';
+import { ProxyAssignmentService, assertCentralizedCreateInput } from '../proxy/proxy-assignment.service';
+import { withProxyMutationTransaction } from '../proxy/proxy-allocation-lock';
+import { ProxyReconfigurationJob } from '../proxy/entities/proxy-reconfiguration-job.entity';
+import { hasUnfinishedProxyDeletion } from '../proxy/proxy-operation.service';
+import { sessionCreatedHookPayload, sessionProxyProjection } from '../proxy/domain/session-proxy-projection';
 
 import {
   IWhatsAppEngine,
@@ -196,6 +208,8 @@ export class SessionService
     OnApplicationBootstrap,
     PluginSessionPort
 {
+  private readonly proxyLifecycleCommands = new Set<string>();
+  private readonly pendingStartAdmissions = new Map<string, number>();
   private readonly logger =
     createLogger(
       'SessionService',
@@ -282,6 +296,10 @@ export class SessionService
     @Optional()
     private readonly ownership?:
       SessionOwnershipService,
+    @Optional()
+    private readonly browserSwitchGate?: BrowserSwitchGate,
+    @Optional()
+    private readonly proxyAssignment?: ProxyAssignmentService,
   ) {}
 
   /**
@@ -295,6 +313,11 @@ export class SessionService
    */
   async onModuleInit():
     Promise<void> {
+    // Never reset an unresolved tracked runtime from a boot scan.
+    if (this.ownership?.strictMode) {
+      await this.ownership.recoverCrashPage?.();
+      return;
+    }
     const activeStatuses = [
       SessionStatus.READY,
       SessionStatus.INITIALIZING,
@@ -402,14 +425,6 @@ export class SessionService
     this.ownership
       ?.startHeartbeat();
 
-    if (
-      !resolveFeatureFlags(
-        this.configService,
-      ).autoStartSessions
-    ) {
-      return;
-    }
-
     // DETACHED, deliberately. Nest binds the HTTP listener only after every onApplicationBootstrap
     // hook has settled, and this loop's duration is unbounded: one engine initialization is at least
     // 60s (resolveEngineInitTimeoutMs) and there is a 2s throttle between sessions, so a host with
@@ -454,6 +469,14 @@ export class SessionService
   private async autoStartSessions():
     Promise<void> {
     this.logger.event(LogLevel.DEBUG, 'session.auto_start_sessions.started', 'autoStartSessions', 'Session auto-restore sweep started', {});
+    // An explicit unified activation has captured exact restart intent. Restore
+    // it even when ordinary startup is disabled, including pre-QR sessions.
+    // Resolve inside the detached sweep so corrupt journals cannot abort API boot.
+    const automaticRestoreIds = browserSwitchRestoreIds(undefined, true);
+    if (automaticRestoreIds !== null && this.configService?.get<string>('engine.type') !== 'whatsapp-web.js') return;
+    if (automaticRestoreIds === null && !resolveFeatureFlags(this.configService).autoStartSessions) return;
+    const restoreIds = automaticRestoreIds ?? browserSwitchRestoreIds();
+    if (restoreIds !== null && restoreIds.size === 0) return;
     // Restricted to sessions this node may claim. Without it every replica scans the same rows and
     // races to launch the same engines, which is a WhatsApp account being opened twice, not merely
     // duplicated work.
@@ -462,7 +485,7 @@ export class SessionService
         ?.claimableWhere() ??
       [{}];
 
-    const sessions =
+    const candidates =
       await this.sessionRepository.find(
         {
           where:
@@ -470,17 +493,15 @@ export class SessionService
               clause => ({
                 ...clause,
 
-                phone:
-                  Not(
-                    IsNull(),
-                  ),
-
-                status:
-                  SessionStatus.DISCONNECTED,
+                ...(automaticRestoreIds !== null
+                  ? { id: In([...automaticRestoreIds]) }
+                  : { phone: Not(IsNull()), status: SessionStatus.DISCONNECTED }),
               }),
             ),
         },
       );
+
+    const sessions = candidates.filter(session => session.lifecycleIntent !== 'STOP' && (restoreIds === null || restoreIds.has(session.id)));
 
     if (
       sessions.length === 0
@@ -489,7 +510,7 @@ export class SessionService
     }
 
     this.logger.log(
-      `Auto-starting ${sessions.length} previously authenticated session(s)`,
+      `Auto-starting ${sessions.length} ${automaticRestoreIds !== null ? 'captured' : 'previously authenticated'} session(s)`,
       {
         action:
           'auto_start',
@@ -506,6 +527,7 @@ export class SessionService
     ) {
       // A shutdown landing mid-run must not launch anything further: onModuleDestroy tears down what
       // exists, and a browser launched after that point is never destroyed.
+      if (this.browserSwitchGate?.draining) return;
       if (
         this.shuttingDown
       ) {
@@ -525,7 +547,7 @@ export class SessionService
 
       try {
         await this.start(
-          session.id,
+          session.id, automaticRestoreIds !== null ? 'ACTIVATION_RESTORE' : 'BOOT',
         );
 
         this.logger.log(
@@ -607,6 +629,13 @@ export class SessionService
       CreateSessionOptions = {},
   ): Promise<Session> {
     this.logger.event(LogLevel.DEBUG, 'session.create.started', 'create', 'Resource create started', {});
+    const flags = resolveFeatureFlags(this.configService);
+    if (flags.proxyAllocation) {
+      assertCentralizedCreateInput(dto);
+      if (!flags.proxyRegistry || !this.proxyAssignment) {
+        throw new ServiceUnavailableException({ code: 'PROXY_ALLOCATION_UNAVAILABLE' });
+      }
+    }
     // Check if session with same name exists.
     const existing =
       await this.sessionRepository
@@ -658,6 +687,8 @@ export class SessionService
             dto.proxyType ||
             null,
 
+          everStarted: false,
+
           status:
             SessionStatus.CREATED,
         },
@@ -672,14 +703,12 @@ export class SessionService
       Session;
 
     try {
-      saved =
-        await this.dataSource
-          .transaction(
-            async manager =>
-              manager.save(
-                session,
-              ),
-          );
+      // Existing transaction boundary: no nested transactions and no allocation from Start.
+      saved = flags.proxyAllocation
+        ? await this.proxyAssignment!.createNewSession(session)
+        : flags.proxyRegistry || flags.proxyMutations
+          ? await withProxyMutationTransaction(this.dataSource, manager => manager.save(session))
+          : await this.dataSource.transaction(manager => manager.save(session));
     } catch (err) {
       if (
         isUniqueViolation(
@@ -705,11 +734,15 @@ export class SessionService
       },
     );
 
+    lifecycleEvent(this.logger, LogLevel.INFO, 'session.created', 'create', 'Session row committed', {
+      sessionId: saved.id, status: 'succeeded', nextStatus: saved.status, proxyEnabled: sessionProxyProjection(saved).assigned,
+    });
+
     // Hooks run outside the DB transaction because they perform I/O.
     await this.hookManager
       .execute(
         'session:created',
-        saved,
+        sessionCreatedHookPayload(saved),
         {
           sessionId:
             saved.id,
@@ -1051,11 +1084,39 @@ export class SessionService
    * After that data-DB deletion succeeds, stale Agent assignments are
    * cleared from the separate main database.
    */
-  async delete(
-    id:
-      string,
-  ): Promise<void> {
+  delete(id: string): Promise<void> {
+    return runWithLogOperation({ sessionId: id }, () => observeLifecycle(this.logger, 'session.command.delete', 'delete',
+      () => this.runProxyLifecycleCommand(id, () => this.deleteScoped(id)), { sessionId: id }));
+  }
+
+  private async assertNoProxyRetirement(id: string): Promise<void> {
+    if(!this.proxyAssignment) return;
+    const count=await this.dataSource.getRepository(ProxyReconfigurationJob).countBy([
+      {sessionId:id,retirementRequired:true,retirementVerifiedAt:IsNull()},
+      {sessionId:id,action:'STOP_ONLY',retirementVerifiedAt:IsNull()},
+    ]);
+    if(count || await hasUnfinishedProxyDeletion(this.dataSource.manager,id)) throw new ConflictException({code:'PROXY_RETIREMENT_PENDING'});
+  }
+
+  private runProxyLifecycleCommand<T>(id: string, command: () => Promise<T>): Promise<T> {
+    if (!this.proxyAssignment && !this.ownership?.strictMode) return command();
+    if (this.proxyLifecycleCommands.has(id)) return Promise.reject(new ConflictException({code:'LIFECYCLE_BUSY'}));
+    this.proxyLifecycleCommands.add(id);
+    return command().finally(() => {
+      this.proxyLifecycleCommands.delete(id);
+    });
+  }
+
+  private async deleteScoped(id: string): Promise<void> {
     this.logger.event(LogLevel.DEBUG, 'session.delete.started', 'delete', 'Session delete service requested', {});
+    const strict = this.ownership?.strictMode === true;
+    const flags = resolveFeatureFlags(this.configService);
+    if ((this.engineLifecycle.hasRuntimeAttemptLedger() || flags.proxyRegistry || flags.proxyAllocation || flags.proxyMutations) &&
+        (this.pendingStartAdmissions.has(id) || this.engineLifecycle.isProxyLifecycleBusy(id)))
+      throw new ConflictException({code:'LIFECYCLE_BUSY'});
+    // Hold local admission through credential purge without holding a database transaction.
+    const release = !strict && (this.engineLifecycle.hasRuntimeAttemptLedger() || flags.proxyRegistry || flags.proxyAllocation || flags.proxyMutations)
+      ? this.browserSwitchGate?.reserveMaintenance() : undefined;
     // Set the tearing-down mark SYNCHRONOUSLY, before the ownership fence's awaited query. The
     // pre-initialize retirement race needs this mark visible to an in-flight start()'s
     // post-INITIALIZING check by the time that write settles; awaiting anything first — the fence's
@@ -1067,13 +1128,13 @@ export class SessionService
       );
 
     try {
-      if (
-        this.ownership
-      ) {
-        await this
-          .assertNotHeldElsewhere(
-            id,
-          );
+      if(this.proxyAssignment) await this.assertNoProxyRetirement(id);
+      if (strict) {
+        // Retire only a locally owned engine through the tracked STOP path. The durable
+        // deletion transaction revalidates ownerlessness and complete history afterward.
+        if (this.ownership!.owns(id)) await this.stopScoped(id,'USER_STOP');
+      } else if (this.ownership) {
+        await this.assertNotHeldElsewhere(id);
       }
 
       /**
@@ -1111,6 +1172,8 @@ export class SessionService
       );
 
       throw error;
+    } finally {
+      release?.();
     }
   }
 
@@ -1239,12 +1302,17 @@ export class SessionService
     }
   }
 
-  async start(
-    id:
-      string,
-  ):
-    Promise<Session> {
+  start(id: string, origin: SessionStartOrigin = 'INTERNAL'): Promise<Session> {
+    return runWithLogOperation({ sessionId: id }, () => observeLifecycle(this.logger, 'session.command.start', 'start', () => this.startScoped(id, origin), { sessionId: id }));
+  }
+
+  private async startScoped(id: string, origin: SessionStartOrigin): Promise<Session> {
+    if ((this.engineLifecycle.hasRuntimeAttemptLedger() || this.ownership?.strictMode) && this.proxyLifecycleCommands.has(id)) throw new ConflictException({code:'LIFECYCLE_BUSY'});
+    const releaseStart = this.browserSwitchGate?.reserveStart();
+    this.pendingStartAdmissions.set(id, (this.pendingStartAdmissions.get(id) ?? 0) + 1);
+    try {
     this.logger.event(LogLevel.DEBUG, 'session.start.started', 'start', 'Session start service requested', {});
+    if(this.proxyAssignment) await this.assertNoProxyRetirement(id);
     // Claimed before the engine is launched, never after: launching first and discovering the
     // session belongs elsewhere would already have opened a second connection to the account.
     if (
@@ -1268,9 +1336,12 @@ export class SessionService
     }
 
     try {
+      if (origin === 'USER_START' && this.engineLifecycle.prepareUserStart) {
+        await this.runProxyLifecycleCommand(id, () => this.engineLifecycle.prepareUserStart(id));
+      }
       return await this
         .startWithTransientRetry(
-          id,
+          id, origin,
         );
     } catch (error) {
       // A failed or refused start must not leave the claim pinned here — the heartbeat would renew
@@ -1283,6 +1354,12 @@ export class SessionService
         );
 
       throw error;
+    }
+    } finally {
+      const remaining = this.pendingStartAdmissions.get(id)! - 1;
+      if (remaining) this.pendingStartAdmissions.set(id, remaining);
+      else this.pendingStartAdmissions.delete(id);
+      releaseStart?.();
     }
   }
 
@@ -1301,13 +1378,16 @@ export class SessionService
   private async startWithTransientRetry(
     id:
       string,
+    origin: SessionStartOrigin,
   ):
     Promise<Session> {
+    const pendingFence = this.engineLifecycle.captureStartFence?.(id);
+    const originalFence = pendingFence ? await pendingFence : undefined;
     try {
       return await this
         .engineLifecycle
         .start(
-          id,
+          id, origin,
         );
     } catch (error) {
       if (
@@ -1361,19 +1441,21 @@ export class SessionService
         );
       }
 
+      if (originalFence) await this.engineLifecycle.assertStartFence(originalFence);
       return this
         .engineLifecycle
         .start(
-          id,
+          id, origin,
         );
     }
   }
 
-  async stop(
-    id:
-      string,
-  ):
-    Promise<Session> {
+  stop(id: string, origin: 'USER_STOP' | 'DRAIN' = 'USER_STOP'): Promise<Session> {
+    return runWithLogOperation({ sessionId: id }, () => observeLifecycle(this.logger, 'session.command.stop', 'stop',
+      () => this.runProxyLifecycleCommand(id, () => this.stopScoped(id, origin)), { sessionId: id }));
+  }
+
+  private async stopScoped(id: string, origin: 'USER_STOP' | 'DRAIN'): Promise<Session> {
     this.logger.event(LogLevel.DEBUG, 'session.stop.started', 'stop', 'Session stop service requested', {});
     // Synchronous stop-mark before the awaited fence — see delete() for why.
     this.engineLifecycle
@@ -1385,6 +1467,7 @@ export class SessionService
       Session;
 
     try {
+      if(this.proxyAssignment) await this.assertNoProxyRetirement(id);
       if (
         this.ownership
       ) {
@@ -1394,11 +1477,9 @@ export class SessionService
           );
       }
 
-      session =
-        await this.engineLifecycle
-          .stop(
-            id,
-          );
+      if (this.ownership?.strictMode && !this.ownership.owns(id) && !await this.ownership.claim(id))
+        throw new ConflictException({code:'SESSION_OWNERSHIP_UNVERIFIED'});
+      session = origin === 'DRAIN' ? await this.engineLifecycle.stop(id, origin) : await this.engineLifecycle.stop(id);
     } catch (error) {
       // Deliberately no release here, unlike logout()/forceKill(): this catch also carries the
       // foreign-node 409, where the claim is the peer's and a blanket release would delete it. The
@@ -1427,12 +1508,15 @@ export class SessionService
   }
 
   /** See SessionEngineLifecycle.logout() for the full unlink/502 contract. */
-  async logout(
-    id:
-      string,
-  ):
-    Promise<Session> {
+  logout(id: string): Promise<Session> {
+    return runWithLogOperation({ sessionId: id }, () => observeLifecycle(this.logger, 'session.command.logout', 'logout',
+      () => this.runProxyLifecycleCommand(id, () => this.logoutScoped(id)), { sessionId: id }));
+  }
+
+  private async logoutScoped(id: string): Promise<Session> {
     this.logger.event(LogLevel.DEBUG, 'session.logout.started', 'logout', 'Session logout service requested', {});
+    if (this.engines.has(id)) this.engineLifecycle.markStopping(id);
+    if(this.proxyAssignment) await this.assertNoProxyRetirement(id);
     try {
       const session =
         await this
@@ -1449,6 +1533,7 @@ export class SessionService
 
       return session;
     } catch (error) {
+      this.discardStopMarkForMissingSession(id, error);
       // The 502-incomplete path tears the engine down too, and a "not started" refusal never had
       // one — either way a claim that no longer covers an engine must not survive the call.
       await this
@@ -1460,12 +1545,15 @@ export class SessionService
     }
   }
 
-  async forceKill(
-    id:
-      string,
-  ):
-    Promise<Session> {
+  forceKill(id: string): Promise<Session> {
+    return runWithLogOperation({ sessionId: id }, () => observeLifecycle(this.logger, 'session.command.force_kill', 'forceKill',
+      () => this.runProxyLifecycleCommand(id, () => this.forceKillScoped(id)), { sessionId: id }));
+  }
+
+  private async forceKillScoped(id: string): Promise<Session> {
     this.logger.event(LogLevel.DEBUG, 'session.force_kill.started', 'forceKill', 'Session forced teardown service requested', {});
+    if (this.engines.has(id)) this.engineLifecycle.markStopping(id);
+    if(this.proxyAssignment) await this.assertNoProxyRetirement(id);
     try {
       const session =
         await this
@@ -1481,6 +1569,7 @@ export class SessionService
 
       return session;
     } catch (error) {
+      this.discardStopMarkForMissingSession(id, error);
       await this
         .releaseUnlessEngineActive(
           id,
@@ -2277,10 +2366,59 @@ export class SessionService
    * in `engines` yet but will register when start() completes). The infra import pre-flight uses this
    * to refuse a full-replace restore that would orphan a running engine.
    */
+  /** Includes pending reconnect and startup, not just registered engines. */
+  hasLocalProxyRuntime(id: string): boolean {
+    return this.pendingStartAdmissions.has(id) || this.engineLifecycle.isEngineActive(id);
+  }
+
+  isProxyLifecycleBusy(id: string): boolean {
+    return this.proxyLifecycleCommands.has(id) || this.pendingStartAdmissions.has(id) || this.engineLifecycle.isProxyLifecycleBusy(id);
+  }
+
+  /** Negative local safety check only; the job store must prove durable retirement. */
+  canReconcileIdleStop(id: string): boolean {
+    return !this.isProxyLifecycleBusy(id) && !this.hasLocalProxyRuntime(id);
+  }
+
+  async discardVerifiedProxyStopHandle(id: string, generation: number, version: number): Promise<void> {
+    if (this.isProxyLifecycleBusy(id)) return;
+    await this.runProxyLifecycleCommand(id, () => this.engineLifecycle.discardVerifiedProxyStopHandle(id,generation,version));
+  }
+
+  publishCommittedProxyStop(id: string, generation: number, version: number): Promise<void> {
+    return this.engineLifecycle.publishCommittedProxyStop(id,generation,version);
+  }
+
+  captureProxyStop(id: string) {
+    if (this.isProxyLifecycleBusy(id)) return;
+    const captured = this.engineLifecycle.captureProxyStop(id);
+    if (!captured) return;
+    return {
+      ...captured,
+      retire: () => this.runProxyLifecycleCommand(id, captured.retire),
+    };
+  }
+
+  /** Internal worker entry point, not a public Start or ownership takeover. The resolver
+   * independently verifies the exact job lease and durable predecessor before reserving I/O. */
+  async reconcileProxyRestart(id: string, admission: ProxyRestartAdmission): Promise<Session> {
+    if (!this.proxyAssignment || !this.ownership?.owns(id) || this.hasLocalProxyRuntime(id))
+      throw new ConflictException({code:'PROXY_RESTART_FENCED'});
+    const release = this.browserSwitchGate?.reserveStart();
+    try {
+      return await this.runProxyLifecycleCommand(id, async () => {
+        if (!this.ownership?.owns(id) || this.hasLocalProxyRuntime(id)) throw new ConflictException({code:'PROXY_RESTART_FENCED'});
+        // One attempt only; no transient retry or ordinary ownership claim can bypass the job.
+        const row = await this.engineLifecycle.start(id,'RECONCILE',admission);
+        await this.engineLifecycle.assertProxyReplacementCurrent(id,admission.replacementId);
+        return row;
+      });
+    } finally { release?.(); }
+  }
+
   getActiveSessionIds():
     string[] {
-    return this.engines
-      .activeIds();
+    return [...new Set([...this.engines.activeIds(), ...this.pendingStartAdmissions.keys()])];
   }
 
   /**

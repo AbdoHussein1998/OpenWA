@@ -1,5 +1,5 @@
 import { DataSource, DataSourceOptions } from 'typeorm';
-import * as path from 'path';
+import { loadMigrationFiles } from './migration-files';
 import { loadCliEnv } from './load-cli-env';
 import { sqliteDataMainPathCollision } from '../config/env.validation';
 import { loadDataEntities } from './data-entities';
@@ -14,14 +14,12 @@ if (sqlitePathCollision) {
 }
 
 const dbType = process.env.DATABASE_TYPE || 'sqlite';
-const sourceGlob = (...segments: string[]): string =>
-  path.join(__dirname, ...segments).replace(/\\/g, '/');
 
 // Register the very same data-owned entity classes as AppModule. This excludes
 // the main-owned auth/audit/teamleader entities and is independent of Windows
 // glob handling and the TypeORM version's entity file-discovery implementation.
 const dataEntities = loadDataEntities();
-const dataMigrations = [sourceGlob('migrations', '*{.ts,.js}')];
+const dataMigrations = loadMigrationFiles('data');
 
 const sqliteDataSourceOptions: DataSourceOptions = {
   type: 'better-sqlite3',

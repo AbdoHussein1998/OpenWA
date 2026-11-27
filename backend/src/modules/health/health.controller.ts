@@ -1,3 +1,6 @@
+import { createLogger } from '../../common/services/logger.service';
+import { dependencyObserver } from '../../common/services/logging/log-observability';
+import { performance } from 'node:perf_hooks';
 import { Controller, Get, Req, ServiceUnavailableException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { HealthCheckResponseDto, LivenessResponseDto, ReadinessResponseDto } from './dto/health-response.dto';
@@ -51,6 +54,8 @@ export class HealthController {
     this.authFailureAuditLimiter = new SlidingWindowLimiter(10, 60_000);
   }
 
+  private readonly mainObservation = dependencyObserver(createLogger('InfraReadiness'), 'mainDatabase');
+  private readonly dataObservation = dependencyObserver(createLogger('InfraReadiness'), 'dataDatabase');
   private readonly authFailureAuditLimiter: SlidingWindowLimiter;
 
   @Get()
@@ -124,8 +129,8 @@ export class HealthController {
     }
 
     const [main, data] = await Promise.all([
-      this.probeDatabase(this.mainDataSource),
-      this.probeDatabase(this.dataDataSource),
+      this.probeDatabase(this.mainDataSource, this.mainObservation),
+      this.probeDatabase(this.dataDataSource, this.dataObservation),
     ]);
 
     const details: Record<string, DependencyStatus> = {
@@ -141,11 +146,14 @@ export class HealthController {
     return { status: 'ok', details };
   }
 
-  private async probeDatabase(dataSource: DataSource): Promise<'up' | 'down'> {
+  private async probeDatabase(dataSource: DataSource, report: ReturnType<typeof dependencyObserver>): Promise<'up' | 'down'> {
+    const started = performance.now();
     try {
       await this.withTimeout(dataSource.query('SELECT 1'), READINESS_PROBE_TIMEOUT_MS);
+      report('up', undefined, performance.now() - started);
       return 'up';
     } catch {
+      report('down', 'READINESS_PROBE_FAILED', performance.now() - started);
       return 'down';
     }
   }

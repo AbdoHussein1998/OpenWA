@@ -97,7 +97,7 @@ describe('SessionTakeoverService', () => {
 
     await svc.sweep();
 
-    expect(start).toHaveBeenCalledWith('id-a');
+    expect(start).toHaveBeenCalledWith('id-a', 'ADOPTION');
     expect(reap).toHaveBeenCalledWith('id-a', expect.stringContaining('lapsed'));
   });
 

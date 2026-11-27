@@ -1,17 +1,17 @@
 import * as fs from 'fs/promises';
 import { constants as fsConstants } from 'fs';
 import * as path from 'path';
-import type { BrowserInterface, BrowserExecutableOptions } from '../interfaces/browser.interface';
+import type { ChromiumBrowserDriver, BrowserExecutableOptions } from '../interfaces/browser.interface';
 
 /**
  * Brave-specific executable discovery and identification.
  *
- * Phase 1 intentionally does NOT wire this into WwebjsLifecycle: the old
- * resolveBraveExecutable() remains active until Phase 4, so introducing the
- * new implementation cannot change production launch, profile or lock behavior.
+ * This built-in driver is selected through BrowserManager and used by the
+ * shared WwebjsLifecycle. It does not own process launch, locks or profiles.
  */
-export class BraveBrowser implements BrowserInterface {
+export class BraveBrowser implements ChromiumBrowserDriver {
   readonly type = 'brave' as const;
+  readonly displayName = 'Brave';
 
   /**
    * Preserve the current wwebjs-lifecycle.ts discovery order:
@@ -158,7 +158,7 @@ export class BraveBrowser implements BrowserInterface {
   }
 
   /**
-   * Mirrors the executable check from isSessionOwnedBraveRoot(). This is only
+   * Recognizes the Brave executable identity. This is only
    * a *candidate* match, not sufficient authorization for process termination.
    * Phase 2 will combine this with the existing exact marker/profile checks.
    */

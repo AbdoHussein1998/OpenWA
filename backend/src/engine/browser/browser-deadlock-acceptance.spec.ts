@@ -12,7 +12,7 @@ describe('Phase 8: per-session browser lock and deadlock acceptance', () => {
   beforeEach(async () => {
     base = await fs.mkdtemp(path.join(os.tmpdir(), 'browser-phase8-'));
     manager = new BrowserProfileManager(base);
-    (manager as unknown as { findSessionBravePids: () => Promise<number[]> }).findSessionBravePids =
+    (manager as unknown as { findSessionBrowserPids: () => Promise<number[]> }).findSessionBrowserPids =
       async () => [];
     (manager as unknown as { inspectAllProcessRecords: () => Promise<unknown[]> }).inspectAllProcessRecords =
       async () => [];
@@ -57,11 +57,11 @@ describe('Phase 8: per-session browser lock and deadlock acceptance', () => {
 
   it('a rejected process scan must never authorize lease release', async () => {
     const release = await manager.acquireProfileLease('account-a');
-    (manager as unknown as { findSessionBravePids: () => Promise<number[]> }).findSessionBravePids =
+    (manager as unknown as { findSessionBrowserPids: () => Promise<number[]> }).findSessionBrowserPids =
       async () => { throw Error('OS process enumeration timed out'); };
     await expect(release()).rejects.toThrow(/enumeration timed out/);
     await expect(manager.assertProfileUnlocked('account-a')).rejects.toThrow(/ownership lock/);
-    (manager as unknown as { findSessionBravePids: () => Promise<number[]> }).findSessionBravePids =
+    (manager as unknown as { findSessionBrowserPids: () => Promise<number[]> }).findSessionBrowserPids =
       async () => [];
     await release();
   });

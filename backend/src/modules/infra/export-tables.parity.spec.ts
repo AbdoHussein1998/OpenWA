@@ -34,6 +34,7 @@ const SRC_ROOT = join(__dirname, '..', '..');
 // app.module.ts (and src/database/data-source.ts for the migration CLI).
 const DATA_ENTITY_ROOTS = [
   'modules/session',
+  'modules/proxy',
   'modules/webhook',
   'modules/message',
   'modules/template',
@@ -334,5 +335,20 @@ describe('InfraDataService.exportData validates the registry against live entity
 
     expect(query).not.toHaveBeenCalled();
   });
+
+  it('blocks both backup directions before reading tables or stopping engines during proxy transition', async () => {
+    const query = jest.fn();
+    const ds = {
+      query,
+      entityMetadatas: [...registryTables(), 'proxies', 'proxy_operations', 'proxy_reconfiguration_jobs', 'session_runtime_attempts']
+        .map(tableName => ({ tableName })),
+    };
+    const service = build(ds);
+    for (const action of [() => service.exportData(), () => service.importData({ tables: {}, force: true, stopOrphans: true })]) {
+      await expect(action()).rejects.toMatchObject({ response: { code: 'PROXY_BACKUP_NOT_READY' } });
+    }
+    expect(query).not.toHaveBeenCalled();
+  });
+
 });
 

@@ -2,14 +2,18 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { EngineFactory } from './engine.factory';
+import { normalizeLegacyNetwork } from './network/effective-network-config';
 import { ConfigService } from '@nestjs/config';
 import { PluginLoaderService, PluginType } from '../core/plugins';
 import { BaileysMessageStoreService } from './adapters/baileys-message-store.service';
 import { LidMappingStoreService } from './identity/lid-mapping-store.service';
 import { WhatsAppWebJsAdapter } from './adapters/whatsapp-web-js.adapter';
 import { BrowserManager } from './browser/browser.manager';
+import { BrowserSelectionService } from './browser/browser-selection.service';
 import { BrowserProfileManager } from './browser/browser-profile.manager';
 import { WhatsAppWebJsPlugin } from './builtin/whatsapp-web-js';
+import { BrowserIsolatedVolumeAllocator } from './browser/runtime/browser-isolated-volume-allocator';
+import { BrowserInstalledProfileLeaseManager } from './browser/runtime/browser-installed-profile-lease';
 
 describe('EngineFactory', () => {
   const engineBlob = {
@@ -39,6 +43,29 @@ describe('EngineFactory', () => {
       lidsForPhone: jest.fn().mockReturnValue([]),
       remember: jest.fn().mockResolvedValue(undefined),
     }) as unknown as LidMappingStoreService;
+
+  it('reads the actual effective built-in provider without engine creation and fences registry generation changes', () => {
+    const registry = new BrowserManager();
+    const selection = new BrowserSelectionService(registry);
+    const plugin = new WhatsAppWebJsPlugin({ browser: { type: 'chromium' } }, undefined, registry, selection);
+    const create = jest.spyOn(plugin, 'createEngine');
+    const loader = { getPlugin: jest.fn().mockReturnValue({ instance: plugin }) } as unknown as PluginLoaderService;
+    const factory = new EngineFactory(buildConfigService(), loader, buildMessageStore(), buildLidStore(), registry, selection);
+    const snapshot = factory.readProxyAllocationRuntime();
+    expect(snapshot).toMatchObject({ engine: 'whatsapp-web.js', instance: plugin, runtimeKind: 'chromium-direct' });
+    expect(snapshot.key).toContain('chromium');
+    expect(create).not.toHaveBeenCalled();
+    registry.reloadInstalled();
+    expect(factory.readProxyAllocationRuntime().key).not.toBe(snapshot.key);
+  });
+
+  it('rejects unknown engine plugin routing rather than treating it as a verified built-in', () => {
+    const loader = { getPlugin: jest.fn().mockReturnValue({ instance: { type: PluginType.ENGINE, createEngine: jest.fn() } }) } as unknown as PluginLoaderService;
+    const factory = new EngineFactory(buildConfigService(), loader, buildMessageStore(), buildLidStore());
+    expect(() => factory.readProxyAllocationRuntime()).toThrow('PROXY_ENGINE_UNSUPPORTED');
+    expect(() => factory.create({ sessionId: 'sess-proxy', dbSessionId: 'db-proxy',
+      network: normalizeLegacyNetwork({ proxyUrl: 'http://fixture:8080' }) })).toThrow('PROXY_ROUTING_UNSUPPORTED');
+  });
 
   it('refuses to create an engine for an unsafe session name (path-traversal into the auth dir)', () => {
     const createEngine = jest.fn().mockReturnValue({});
@@ -70,6 +97,18 @@ describe('EngineFactory', () => {
       proxyUrl: 'http://p',
       proxyType: 'http',
     });
+  });
+
+  it('passes normalized route and admission check through the fallback adapter', () => {
+    const loader = { getPlugin: jest.fn().mockReturnValue(undefined) } as unknown as PluginLoaderService;
+    const factory = new EngineFactory(buildConfigService(), loader, buildMessageStore(), buildLidStore());
+    const network = normalizeLegacyNetwork({ proxyUrl: 'http://fixture:8080' });
+    const assertRouteCurrent = jest.fn().mockResolvedValue(undefined);
+    const adapter = factory.create({ sessionId: 'sess-normalized', dbSessionId: 'db-normalized', network, assertRouteCurrent });
+    const config = (adapter as unknown as { config: { network: unknown; assertRouteCurrent: unknown; proxy?: unknown } }).config;
+    expect(config.network).toBe(network);
+    expect(config.assertRouteCurrent).toBe(assertRouteCurrent);
+    expect(config.proxy).toBeUndefined();
   });
 
   it('registers the built-in engine with the opaque engine config blob (#219 guarantee moves to context.config)', async () => {
@@ -122,15 +161,27 @@ describe('EngineFactory', () => {
       enablePlugin: jest.fn().mockResolvedValue(undefined),
     } as unknown as PluginLoaderService;
     const browserManager = new BrowserManager();
-    const factory = new EngineFactory(buildConfigService(), pluginLoader, buildMessageStore(), buildLidStore(), browserManager);
+    const selectionService = new BrowserSelectionService(browserManager);
+    const factory = new EngineFactory(buildConfigService(), pluginLoader, buildMessageStore(), buildLidStore(),
+      browserManager, selectionService);
     await factory.onModuleInit();
     const wwjs = registerBuiltInPlugin.mock.calls.find(call => (call as [{ id: string }])[0].id === 'whatsapp-web.js')![1];
+    expect((wwjs as unknown as { browserManager: BrowserManager }).browserManager).toBe(browserManager);
+    expect((wwjs as unknown as { browserSelectionService: BrowserSelectionService }).browserSelectionService)
+      .toBe(selectionService);
     const adapter = wwjs.createEngine({ sessionId: 'sess-selected' }) as WhatsAppWebJsAdapter;
     const config = (adapter as unknown as { config: {
-      browserDriver: object; browserProfileManager: BrowserProfileManager; braveProfileManager: BrowserProfileManager;
+      browserDriver: object; browserRegistry: BrowserManager;
+      browserProfileManager: BrowserProfileManager;
     } }).config;
+    expect(config.browserRegistry).toBe(browserManager);
     expect(config.browserDriver).toBe(browserManager.getBrowser('brave'));
-    expect(config.browserProfileManager).toBe(config.braveProfileManager);
+    const matchers = (config.browserProfileManager as unknown as {
+      recognizedBrowsers: Array<{ type: string }>;
+    }).recognizedBrowsers;
+    expect(matchers.map(matcher => matcher.type)).toEqual(
+      browserManager.getAllProcessMatchers().map(matcher => matcher.type),
+    );
   });
 
   it('resolves the same Brave driver and profile root in direct fallback as in the plugin', () => {
@@ -144,15 +195,37 @@ describe('EngineFactory', () => {
     const adapter = factory.create({ sessionId: 'sess-fallback', dbSessionId: 'db-fallback' }) as WhatsAppWebJsAdapter;
     const config = (adapter as unknown as { config: {
       browser: { type: string; executablePath: string; profileBasePath: string };
-      browserDriver: object; browserProfileManager: BrowserProfileManager; braveProfileManager: BrowserProfileManager;
+      browserDriver: object; browserProfileManager: BrowserProfileManager;
     } }).config;
     expect(config.browser).toEqual({
       type: 'brave', executablePath: '/configured/browser', profileBasePath: '/persisted/profiles',
       strictExecutablePath: true,
     });
     expect(config.browserDriver).toBe(browserManager.getBrowser('brave'));
-    expect(config.browserProfileManager).toBe(config.braveProfileManager);
     expect(config.browserProfileManager.getProfilePath('sess-fallback')).toContain('/persisted/profiles/sess-fallback');
+  });
+
+  it('uses the Chromium driver in direct fallback, while keeping the existing profile root', () => {
+    const pluginLoader = { getPlugin: jest.fn().mockReturnValue(undefined) } as unknown as PluginLoaderService;
+    const browserManager = new BrowserManager();
+    const factory = new EngineFactory(buildConfigService({
+      'engine.browser.type': 'chromium',
+      'engine.browser.executablePath': '/usr/bin/chromium',
+      'engine.brave.executablePath': '/usr/bin/brave',
+      'engine.brave.profileBasePath': '/persisted/old-profile-root',
+    }), pluginLoader, buildMessageStore(), buildLidStore(), browserManager);
+    const adapter = factory.create({ sessionId: 'sess-chromium', dbSessionId: 'db-chromium' }) as WhatsAppWebJsAdapter;
+    const config = (adapter as unknown as { config: {
+      browser: { type: string; executablePath: string; profileBasePath: string; strictExecutablePath: boolean };
+      browserDriver: object; browserProfileManager: BrowserProfileManager;
+    } }).config;
+    expect(config.browser).toEqual({
+      type: 'chromium', executablePath: '/usr/bin/chromium',
+      profileBasePath: '/persisted/old-profile-root', strictExecutablePath: true,
+    });
+    expect(config.browserDriver).toBe(browserManager.getBrowser('chromium'));
+    expect(config.browserProfileManager.getProfilePath('sess-chromium'))
+      .toContain('/persisted/old-profile-root/sess-chromium');
   });
 
   it('fails closed when a fallback configuration selects an unregistered browser', () => {
@@ -361,6 +434,33 @@ describe('EngineFactory', () => {
       }
       expect(fs.existsSync(wwjsDir)).toBe(true);
       expect(fs.existsSync(baileysDir)).toBe(true);
+    });
+
+    it('purges managed historical volumes only after their exclusive leases are available', async () => {
+      const { factory, wwjsDir } = buildBothDirFactory('whatsapp-web.js');
+      const root = path.join(tmpRoot, 'managed');
+      const prior = process.env.BROWSER_PLUGIN_DURABLE_PROFILE_ROOT;
+      process.env.BROWSER_PLUGIN_DURABLE_PROFILE_ROOT = root;
+      const reference = { providerId: 'old-browser', version: '1.0.0', origin: 'installed-package' as const,
+        artifactSha256: 'a'.repeat(64) };
+      const allocator = new BrowserIsolatedVolumeAllocator(root);
+      const managed = allocator.allocate('alice', reference).storagePath!;
+      fs.mkdirSync(managed, { recursive: true });
+      fs.mkdirSync(wwjsDir, { recursive: true });
+      try {
+        const lease = await new BrowserInstalledProfileLeaseManager(allocator).acquire('alice', reference);
+        try {
+          await expect(factory.purgeSessionData('alice')).rejects.toThrow('MANAGED_PROFILE_LEASE_BUSY_OR_RECOVERY_REQUIRED');
+          expect(fs.existsSync(wwjsDir)).toBe(true);
+          expect(fs.existsSync(managed)).toBe(true);
+        } finally { await lease.releaseIfNoLaunch(); }
+        await factory.purgeSessionData('alice');
+        expect(fs.existsSync(wwjsDir)).toBe(false);
+        expect(fs.existsSync(managed)).toBe(false);
+      } finally {
+        if (prior === undefined) delete process.env.BROWSER_PLUGIN_DURABLE_PROFILE_ROOT;
+        else process.env.BROWSER_PLUGIN_DURABLE_PROFILE_ROOT = prior;
+      }
     });
 
     it('refuses to purge an unsafe session name (no rm on a traversal path)', async () => {

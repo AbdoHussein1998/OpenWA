@@ -33,8 +33,16 @@ const SESSION_UUID = 'sess-uuid-1';
 
 function createMockSession(overrides: Partial<Session> = {}): Session {
   return {
+    assignedProxyId: null,
+    proxyConfigVersion: 0,
+    lifecycleIntent: 'UNSPECIFIED',
+    lifecycleGeneration: 0,
+    everStarted: null,
+    legacyProxySecretRequired: false,
     id: SESSION_UUID,
     name: SESSION_NAME,
+    ownerTeamLeaderId: null,
+    targetPhone: null,
     status: SessionStatus.CREATED,
     phone: null,
     pushName: null,

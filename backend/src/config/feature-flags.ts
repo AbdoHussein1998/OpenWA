@@ -9,6 +9,9 @@ import { ConfigService } from '@nestjs/config';
 export interface FeatureFlags {
   /** Auto-start previously-authenticated sessions on boot. Opt-in — default OFF. */
   autoStartSessions: boolean;
+  proxyRegistry: boolean;
+  proxyAllocation: boolean;
+  proxyMutations: boolean;
   /** Persist + dispatch incoming disappearing-message-timer messages. Default ON. */
   storeEphemeralMessages: boolean;
   /** Inline @lid -> phone resolution for inbound privacy-id senders. Opt-in — default OFF. */
@@ -31,6 +34,9 @@ export interface FeatureFlags {
 export function computeFeatureFlags(env: NodeJS.ProcessEnv = process.env): FeatureFlags {
   return {
     autoStartSessions: env.AUTO_START_SESSIONS === 'true',
+    proxyRegistry: env.PROXY_REGISTRY_ENABLED === 'true',
+    proxyAllocation: env.PROXY_ALLOCATION_ENABLED === 'true',
+    proxyMutations: env.PROXY_MUTATIONS_ENABLED === 'true',
     storeEphemeralMessages: env.STORE_EPHEMERAL_MESSAGES !== 'false',
     resolveLidToPhone: env.RESOLVE_LID_TO_PHONE === 'true',
     simulateTyping: env.SIMULATE_TYPING !== 'false',

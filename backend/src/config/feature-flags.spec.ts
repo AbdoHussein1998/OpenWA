@@ -12,6 +12,9 @@ describe('feature-flags', () => {
       const flags = computeFeatureFlags({});
       expect(flags).toEqual<FeatureFlags>({
         autoStartSessions: false, // opt-in
+        proxyRegistry: false,
+        proxyAllocation: false,
+        proxyMutations: false,
         storeEphemeralMessages: true, // opt-out
         resolveLidToPhone: false, // opt-in
         simulateTyping: true, // opt-out

@@ -1,10 +1,22 @@
-import { Injectable, HttpException, HttpStatus, Optional } from '@nestjs/common';
+import { DurableSessionDeletion } from './durable-session-deletion';
+import type { ProxyRestartAdmission } from '../proxy/proxy-restart-admission';
+import { SessionRuntimeAttemptService, type RuntimeReservation } from '../proxy/session-runtime-attempt.service';
+import type { ProxyAllocationContext } from '../proxy/proxy-allocation-context.service';
+import type { SessionStartOrigin } from './session-start-origin';
+import { lifecycleEvent } from '../../common/services/logging/log-lifecycle';
+import { randomUUID } from 'node:crypto';
+import { bindOperationalCallback, getOperationalLogContext, runWithLogOperation, runWithLogRoot, type OperationalLogContext } from '../../common/services/logging/log-context';
+import { Injectable, ConflictException, HttpException, HttpStatus, Optional, ServiceUnavailableException } from '@nestjs/common';
+import { ProxyResolverService, RouteAttemptRetiredError, type ResolvedSessionRoute } from '../proxy/proxy-resolver.service';
+import { sessionProxyProjection } from '../proxy/domain/session-proxy-projection';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { Session, SessionStatus } from './entities/session.entity';
 import { EngineFactory } from '../../engine/engine.factory';
 import { EngineRegistry } from '../../engine/engine-registry.service';
+import { BaileysAdapter } from '../../engine/adapters/baileys.adapter';
+import { WhatsAppWebJsAdapter } from '../../engine/adapters/whatsapp-web-js.adapter';
 import { decideReconnect, clampNumber, type ReconnectAttemptState } from './reconnect-policy';
 import { SessionLivenessWatchdog } from './session-liveness-watchdog.service';
 import { MessageProjector } from './message-projector.service';
@@ -31,6 +43,7 @@ import { SessionEngineLeafEvents } from './session-engine-leaf-events';
 import { SessionEngineEventWiring, SessionEngineWiringHost } from './session-engine-event-wiring';
 import { SessionEngineControls } from './session-engine-controls';
 import { SessionOwnershipService, nodeOwnsSession } from './session-ownership.service';
+import { BrowserSwitchGate } from '../../engine/browser/browser-switch-gate';
 
 /**
  * Eager status-history reads are opt-in. On affected freshly paired whatsapp-web.js accounts,
@@ -167,6 +180,15 @@ export class SessionEngineLifecycle {
 
   // Reconnection state per session
   private reconnectStates: Map<string, ReconnectState> = new Map();
+  // Weak keys avoid retaining retired engines merely for diagnostics (watchdog can call directly).
+  private readonly engineLogScopes = new WeakMap<IWhatsAppEngine, Readonly<OperationalLogContext>>();
+  private readonly routeRetiredEngines = new WeakSet<IWhatsAppEngine>();
+  private readonly firstAdmittedEngines = new WeakSet<IWhatsAppEngine>();
+  private readonly trackedEngines = new WeakMap<IWhatsAppEngine, RuntimeReservation>();
+  private readonly trackedInitializations = new WeakMap<IWhatsAppEngine, Promise<void>>();
+  private readonly trackedRetirements = new WeakSet<IWhatsAppEngine>();
+  private readonly proxyReconnectInFlight = new Set<string>();
+  private readonly proxyStopAttempts = new Map<string, IWhatsAppEngine>();
 
   // The status de-dup map is OWNED by the broadcaster (its updateStatus reads/writes it); this
   // getter aliases that exact instance BY REFERENCE (the liveCalls precedent) so the spec's
@@ -259,6 +281,11 @@ export class SessionEngineLifecycle {
     // ownsSession() default below therefore has to be TRUE, not false.
     @Optional()
     private readonly ownership?: SessionOwnershipService,
+    @Optional()
+    private readonly browserSwitchGate?: BrowserSwitchGate,
+    // Optional only for historical direct-construction test harnesses.
+    @Optional() private readonly proxyResolver?: ProxyResolverService,
+    @Optional() private readonly runtimeAttempts?: SessionRuntimeAttemptService,
   ) {
     // The fence Maps are handed over BY REFERENCE: they stay lifecycle fields (specs poke them
     // through the lifecycle), while the fence logic operates on the same instances.
@@ -273,6 +300,7 @@ export class SessionEngineLifecycle {
       eventsGateway: this.eventsGateway,
       webhookService: this.webhookService,
       logger: this.logger,
+      ownership: this.ownership,
     });
     this.leafEvents = new SessionEngineLeafEvents({
       sessionRepository: this.sessionRepository,
@@ -290,6 +318,7 @@ export class SessionEngineLifecycle {
     // promise and add settlement hops the retirement-race specs assert against).
     this.wiringHost = {
       isLiveEngine: (id, engine) => this.isLiveEngine(id, engine),
+      isTrackedEngine: engine => this.trackedEngines.has(engine),
       ownsSession: id => this.ownsSession(id),
       handleEngineReady: (id, engine, phone, pushName) => this.handleEngineReady(id, engine, phone, pushName),
       handleEngineDisconnected: (id, engine, reason) => this.handleEngineDisconnected(id, engine, reason),
@@ -343,7 +372,7 @@ export class SessionEngineLifecycle {
       fences: this.fences,
       broadcaster: this.broadcaster,
       cancelReconnect: id => this.cancelReconnect(id),
-      initializeEngine: (id, session) => this.initializeEngine(id, session),
+      initializeEngine: (id, session, restart) => this.initializeEngine(id, session, restart),
       isSessionRetired: id => this.isSessionRetired(id),
       purgeAuthDirsIfDeleted: (id, name) => this.purgeAuthDirsIfDeleted(id, name),
       updateStatus: (id, status) => this.updateStatus(id, status),
@@ -351,6 +380,9 @@ export class SessionEngineLifecycle {
       reconnectStates: this.reconnectStates,
       stuckAuthRecoveryUsed: this.stuckAuthRecoveryUsed,
       initializingSessions: this.initializingSessions,
+      isTrackedEngine: engine => this.trackedEngines.has(engine),
+      retireTracked: (id, engine) => this.retireTrackedAndForget(id, engine),
+      hasRuntimeLedger: () => !!this.runtimeAttempts,
     });
   }
 
@@ -362,29 +394,92 @@ export class SessionEngineLifecycle {
   // NON-async: they return the unit's own promise object untouched, preserving the exact microtask
   // settlement profile the inline methods had (the Task-1 delegate rule above).
 
+  async prepareUserStart(id: string): Promise<void> {
+    if (this.proxyResolver && this.ownership?.owns(id) && !this.isEngineActive(id)) {
+      await this.proxyResolver.prepareUserStart(id, this.ownership.nodeId);
+    }
+  }
+
+  /** Preserve the original route generation across a bounded service-level retry. */
+  captureStartFence(id: string): Promise<ResolvedSessionRoute> | undefined {
+    return this.proxyResolver?.resolve(id);
+  }
+
+  async assertStartFence(expected: ResolvedSessionRoute): Promise<void> {
+    if (!this.proxyResolver) throw new RouteAttemptRetiredError();
+    await this.proxyResolver.assertCurrent(expected);
+    if (this.stoppingSessions.has(expected.sessionId) || !this.ownsSession(expected.sessionId)) throw new RouteAttemptRetiredError();
+  }
+
   /** Delegate: SessionEngineControls.start. */
-  start(id: string): Promise<Session> {
-    return this.controls.start(id);
+  start(id: string, origin: SessionStartOrigin = 'INTERNAL', restart?: ProxyRestartAdmission): Promise<Session> {
+    return runWithLogOperation({ sessionId: id }, () => restart ? this.controls.start(id, origin, restart) : this.controls.start(id, origin));
   }
 
   /** Delegate: SessionEngineControls.stop. */
-  stop(id: string): Promise<Session> {
-    return this.controls.stop(id);
+  stop(id: string, origin: 'USER_STOP' | 'DRAIN' = 'USER_STOP'): Promise<Session> {
+    return runWithLogOperation({ sessionId: id }, () => this.runtimeAttempts && this.ownership
+      ? this.stopWithRuntimeAttempts(id, origin) : this.controls.stop(id));
+  }
+
+  private async stopWithRuntimeAttempts(id: string, origin: 'USER_STOP' | 'DRAIN', fallback = () => this.controls.stop(id)): Promise<Session> {
+    this.markStopping(id);
+    if (this.ownership?.strictMode && !this.ownership.owns(id)) throw new RouteAttemptRetiredError();
+    const tracked = await this.runtimeAttempts!.requestStop(id, this.ownership!.nodeId, origin === 'USER_STOP');
+    if (!tracked) return fallback();
+    this.cancelReconnect(id);
+    const engine = this.engines.getRetained(id);
+    if (engine) {
+      if (!await this.retireTrackedAndForget(id, engine)) throw new RouteAttemptRetiredError();
+    } else {
+      await this.runtimeAttempts!.assertNoOpen(id);
+      if (origin === 'DRAIN' && this.initializingSessions.has(id)) throw new RouteAttemptRetiredError();
+    }
+    await this.broadcaster.awaitIdle(id, 10_000);
+    await this.updateStatus(id, SessionStatus.DISCONNECTED);
+    const row = await this.sessionRepository.findOneBy({id});
+    if (!row) throw new RouteAttemptRetiredError();
+    return row;
   }
 
   /** Delegate: SessionEngineControls.logout. */
   logout(id: string): Promise<Session> {
-    return this.controls.logout(id);
+    return runWithLogOperation({ sessionId: id }, async () => {
+      if (this.ownership?.strictMode) throw new ConflictException({code:'DURABLE_CREDENTIAL_PURGE_REQUIRED'});
+      // The legacy unlink/purge path cannot yet certify a tracked runtime. Never discard its obligation.
+      await this.runtimeAttempts?.assertNoOpen(id);
+      return this.controls.logout(id);
+    });
   }
 
   /** Delegate: SessionEngineControls.forceKill. */
   forceKill(id: string): Promise<Session> {
-    return this.controls.forceKill(id);
+    return runWithLogOperation({ sessionId: id }, async () => {
+      if (this.runtimeAttempts && this.ownership) {
+        return this.stopWithRuntimeAttempts(id, 'USER_STOP', () => this.controls.forceKill(id));
+      }
+      return this.controls.forceKill(id);
+    });
   }
+
+  private readonly durableDeletes = new Set<string>();
 
   /** Delegate: SessionEngineControls.delete. */
   delete(id: string): Promise<void> {
-    return this.controls.delete(id);
+    return runWithLogOperation({ sessionId: id }, async () => {
+      if (this.ownership?.strictMode) {
+        if (this.durableDeletes.has(id) || this.isEngineActive(id) || this.isProxyLifecycleBusy(id) || this.ownership.owns(id))
+          throw new ConflictException({code:'LIFECYCLE_BUSY'});
+        this.durableDeletes.add(id);
+        try { return await this.controls.delete(id,new DurableSessionDeletion(this.dataSource,this.ownership.nodeId)); }
+        finally { this.durableDeletes.delete(id); }
+      }
+      if (this.runtimeAttempts && this.ownership) {
+        await this.runtimeAttempts.requestStop(id, this.ownership.nodeId, true, true);
+        await this.runtimeAttempts.assertNoOpen(id);
+      }
+      return this.controls.delete(id);
+    });
   }
 
   /** Delegate: SessionEngineControls.shutdown. */
@@ -429,6 +524,12 @@ export class SessionEngineLifecycle {
 
   /** Delegate: SessionLifecycleFences.evictAndForceDestroy. */
   private evictAndForceDestroy(id: string, engine: IWhatsAppEngine): void {
+    if (this.trackedEngines.has(engine)) {
+      this.routeRetiredEngines.add(engine);
+      this.engines.quarantine(id,engine);
+      void this.retireTrackedAndForget(id, engine).catch(() => undefined);
+      return;
+    }
     this.fences.evictAndForceDestroy(id, engine);
   }
 
@@ -467,7 +568,7 @@ export class SessionEngineLifecycle {
    * "already starting/started" refusal never releases a session this node genuinely runs.
    */
   isEngineActive(id: string): boolean {
-    if (this.engines.has(id) || this.initializingSessions.has(id)) return true;
+    if (this.engines.has(id) || this.initializingSessions.has(id) || this.proxyStopAttempts.has(id)) return true;
     // Reconnect state counts only while an attempt is actually pending: a timer armed by
     // scheduleReconnect, or one that has fired and is running executeReconnect (which leaves the
     // spent handle in place and has already counted its attempt). The entry start() creates up
@@ -476,6 +577,160 @@ export class SessionEngineLifecycle {
     // this node forever.
     const reconnect = this.reconnectStates.get(id);
     return reconnect != null && (reconnect.timer !== null || reconnect.attempts > 0);
+  }
+
+  async assertProxyReplacementCurrent(id: string, replacementId: string): Promise<void> {
+    const engine = this.engines.get(id);
+    const reservation = engine && this.trackedEngines.get(engine);
+    if (!engine || !reservation || reservation.id !== replacementId || !this.runtimeAttempts ||
+        !this.isLiveEngine(id,engine) || this.initializingSessions.has(id) || this.stoppingSessions.has(id) ||
+        this.browserSwitchGate?.draining) throw new RouteAttemptRetiredError();
+    await this.runtimeAttempts.assertAdmitted(reservation);
+    if (!this.isLiveEngine(id,engine) || this.stoppingSessions.has(id)) throw new RouteAttemptRetiredError();
+  }
+
+  /** Retire only the exact local tracked attempt. Failure keeps the handle and ledger obligation. */
+  private captureTrackedRetirement(id: string, engine: IWhatsAppEngine) {
+    const attempt = this.trackedEngines.get(engine);
+    if (!attempt || !this.runtimeAttempts || !this.ownership?.owns(id) || !this.engines.isRetained(id,engine)) return;
+    const retirement = engine instanceof BaileysAdapter ? {
+      attemptId: `baileys:${attempt.id}`, retire: () => engine.retireTransport(),
+    } : engine instanceof WhatsAppWebJsAdapter ? engine.captureBrowserProxyRetirement() : undefined;
+    if (!retirement) return;
+    return {
+      attemptId: retirement.attemptId,
+      runtimeAttemptId: attempt.id,
+      retire: async () => {
+        if (this.trackedRetirements.has(engine) || !this.ownership?.owns(id) || !this.engines.isRetained(id,engine)) throw new RouteAttemptRetiredError();
+        this.trackedRetirements.add(engine);
+        this.routeRetiredEngines.add(engine);
+        this.engines.quarantine(id,engine);
+        try {
+          // No init may be admitted after the local route fence. A still-settling browser launch
+          // remains recovery-required; do not close a partial snapshot or fabricate proof.
+          const initializing = this.trackedInitializations.get(engine);
+          if (initializing) {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            try {
+              await Promise.race([initializing.catch(() => undefined), new Promise<never>((_,reject) => {
+                timer = setTimeout(() => reject(new RouteAttemptRetiredError()), 10_000);
+              })]);
+            } finally { clearTimeout(timer); }
+          }
+          await this.runtimeAttempts!.beginRetirement(attempt, retirement.attemptId);
+          await this.fences.awaitInitialStatus(id,engine);
+          await retirement.retire();
+          await this.awaitPendingTeardown(attempt.sessionName);
+          await this.broadcaster.awaitIdle(id,10_000);
+          if (!this.ownership?.owns(id) || !this.engines.isRetained(id,engine)) throw new RouteAttemptRetiredError();
+          await this.runtimeAttempts!.finishRetirement(attempt, retirement.attemptId);
+        } finally { this.trackedRetirements.delete(engine); }
+      },
+      forget: () => {
+        if (this.engines.deleteIfLive(id,engine)) {
+          this.watchdog.clear(id);
+          this.presence.clear(id);
+        }
+      },
+    };
+  }
+
+  private async retireTrackedAndForget(id: string, engine: IWhatsAppEngine): Promise<boolean> {
+    if (!this.trackedEngines.has(engine)) return false;
+    this.routeRetiredEngines.add(engine);
+    this.engines.quarantine(id,engine);
+    const captured = this.captureTrackedRetirement(id,engine);
+    if (!captured) {
+      // Lease loss revokes DB proof authority, not the duty to attempt local cleanup.
+      // Never commit retirement or forget the exact handle without proof. Do not race an
+      // existing retirement or an unsettled launch; Phase 14 must recover those externally.
+      if (this.ownership?.strictMode && !this.ownership.owns(id) && !this.trackedRetirements.has(engine) &&
+          !this.trackedInitializations.has(engine)) {
+        this.trackedRetirements.add(engine);
+        try {
+          await this.teardownEngineSafely(id,engine,e => e.forceDestroy(),'force-destroy');
+        } finally { this.trackedRetirements.delete(engine); }
+      }
+      throw new RouteAttemptRetiredError();
+    }
+    await captured.retire();
+    captured.forget();
+    return true;
+  }
+
+  hasRuntimeAttemptLedger(): boolean { return !!this.runtimeAttempts; }
+
+  isProxyLifecycleBusy(id: string): boolean {
+    return this.initializingSessions.has(id) || this.proxyReconnectInFlight.has(id);
+  }
+
+  /** An earlier close may have committed its ledger proof but failed job completion.
+   * Drop only the exact retained tracked handle, never infer death from registry absence. */
+  async discardVerifiedProxyStopHandle(id: string, generation: number, version: number): Promise<void> {
+    const engine = this.engines.getRetained(id);
+    const attempt = engine && this.trackedEngines.get(engine);
+    if (!engine || !attempt || !this.runtimeAttempts || !this.ownership?.owns(id) ||
+        this.isProxyLifecycleBusy(id) || this.trackedRetirements.has(engine) ||
+        !this.routeRetiredEngines.has(engine)) return;
+    const row = await this.sessionRepository.findOneBy({id,lifecycleIntent:'STOP',lifecycleGeneration:generation,proxyConfigVersion:version});
+    if (!row || !await this.runtimeAttempts.isVerifiedRetired(attempt) || !this.ownership.owns(id) ||
+        this.isProxyLifecycleBusy(id) || this.trackedRetirements.has(engine) || !this.engines.isRetained(id,engine)) return;
+    this.markStopping(id);
+    this.cancelReconnect(id);
+    if (this.engines.deleteIfLive(id,engine)) {
+      this.watchdog.clear(id);
+      this.presence.clear(id);
+    }
+  }
+
+  captureProxyStop(id: string) {
+    const engine = this.engines.getRetained(id);
+    if (engine && this.trackedEngines.has(engine)) {
+      if (this.initializingSessions.has(id) || this.browserSwitchGate?.draining) return;
+      const captured = this.captureTrackedRetirement(id,engine);
+      if (!captured) return;
+      return {...captured, retire: () => {
+        this.markStopping(id); this.cancelReconnect(id); return captured.retire();
+      }};
+    }
+    if (!engine || !this.firstAdmittedEngines.has(engine) || !this.ownership?.owns(id) ||
+        this.initializingSessions.has(id) || this.browserSwitchGate?.draining) return;
+    const generation = this.engineLogScopes.get(engine)?.engineGenerationId;
+    const retained = this.proxyStopAttempts.get(id);
+    if (!generation || (retained && retained !== engine)) return;
+    const retirement = engine instanceof BaileysAdapter ? {
+      attemptId: `baileys:${generation}`,
+      retire: () => engine.retireTransport(),
+    } : engine instanceof WhatsAppWebJsAdapter ? engine.captureBrowserProxyRetirement() : undefined;
+    if (!retirement) return;
+
+    const requireCurrent = () => {
+      if (!this.ownership?.owns(id) || !this.engines.isLive(id, engine) ||
+          this.initializingSessions.has(id) || this.browserSwitchGate?.draining) {
+        throw new RouteAttemptRetiredError();
+      }
+    };
+    return {
+      attemptId: retirement.attemptId,
+      runtimeAttemptId: undefined,
+      retire: async () => {
+        requireCurrent();
+        this.proxyStopAttempts.set(id, engine);
+        this.routeRetiredEngines.add(engine);
+        this.markStopping(id);
+        this.cancelReconnect(id);
+        await retirement.retire();
+        await this.broadcaster.awaitIdle(id, 10_000);
+        requireCurrent();
+      },
+      forget: () => {
+        if (this.proxyStopAttempts.get(id) === engine) this.proxyStopAttempts.delete(id);
+        if (this.engines.deleteIfLive(id, engine)) {
+          this.watchdog.clear(id);
+          this.presence.clear(id);
+        }
+      },
+    };
   }
 
   // --- Leaf-event delegates (SessionEngineLeafEvents) ------------------------------------------
@@ -499,7 +754,7 @@ export class SessionEngineLifecycle {
    * post-init guard does not cover.
    */
   private isLiveEngine(id: string, engine: IWhatsAppEngine): boolean {
-    return this.engines.isLive(id, engine);
+    return this.engines.isLive(id, engine) && !this.routeRetiredEngines.has(engine) && (!this.trackedEngines.has(engine) || this.ownsSession(id));
   }
 
   /**
@@ -529,20 +784,74 @@ export class SessionEngineLifecycle {
     return nodeOwnsSession(this.ownership, id);
   }
 
-  private async initializeEngine(id: string, session: Session): Promise<void> {
-    this.logger.event(LogLevel.DEBUG, 'session.engine.initialize_started', 'initializeEngine', 'Engine initialization started', { sessionId: id });
+  private initializeEngine(id: string, session: Session, restart?: ProxyRestartAdmission): Promise<void> {
+    return runWithLogOperation({ sessionId: id, engineGenerationId: restart?.replacementId ?? randomUUID(), connectionAttemptId: randomUUID() },
+      () => this.initializeEngineScoped(id, session, restart));
+  }
+
+  private async initializeEngineScoped(id: string, session: Session, restart?: ProxyRestartAdmission): Promise<void> {
+    if (restart && (!this.proxyResolver || !this.runtimeAttempts || !this.ownership)) throw new RouteAttemptRetiredError();
+    this.logger.event(LogLevel.INFO, 'session.engine.initialize_started', 'initializeEngine', 'Engine initialization started', { sessionId: id });
     this.logger.log(`Initializing engine for session: ${session.name}`, {
       sessionId: id,
       action: 'engine_init',
-      proxyEnabled: !!session.proxyUrl,
+      proxyEnabled: sessionProxyProjection(session).assigned,
     });
 
+    // Production injection resolves current persisted route; legacy standalone test
+    // constructions retain their old call shape, never permitting managed or STOP routes.
+    if (!this.proxyResolver && (session.assignedProxyId != null || session.legacyProxySecretRequired === true || session.lifecycleIntent === 'STOP')) {
+      throw new ServiceUnavailableException({ code: 'PROXY_RUNTIME_NOT_READY', message: 'Managed proxy runtime is not available' });
+    }
+    let route = this.proxyResolver ? await (restart ? this.proxyResolver.resolve(id,restart) : this.proxyResolver.resolve(id)) : undefined;
+    let reservation: RuntimeReservation | undefined;
+    let runtimeContext: ProxyAllocationContext | undefined;
+    let attempt: IWhatsAppEngine | undefined;
+    const assertRouteCurrent = route && this.proxyResolver ? async () => {
+      try {
+        await this.proxyResolver!.assertCurrent(route!);
+        if (reservation) await this.runtimeAttempts!.assertAdmitted(reservation);
+        if (runtimeContext) this.proxyResolver!.assertRuntimeSelection(runtimeContext);
+        if (this.stoppingSessions.has(id) || !this.ownsSession(id) || this.browserSwitchGate?.draining ||
+            (attempt && !this.isLiveEngine(id, attempt))) throw new RouteAttemptRetiredError();
+      } catch {
+        if (attempt) {
+          this.routeRetiredEngines.add(attempt);
+          if (reservation) this.engines.quarantine(id,attempt);
+        }
+        throw new RouteAttemptRetiredError();
+      }
+    } : undefined;
+    if (route && (route.sessionName !== session.name || route.proxyConfigVersion !== session.proxyConfigVersion ||
+        route.lifecycleGeneration !== session.lifecycleGeneration)) throw new RouteAttemptRetiredError();
+    if (assertRouteCurrent) await assertRouteCurrent();
+    // Persist admission before a factory or adapter can open I/O. Never-started proof depends on this.
+    let firstAdmission = false;
+    if (route && this.proxyResolver && this.ownership) {
+      if (this.runtimeAttempts) {
+        const admitted = await this.proxyResolver.admitRuntime(route,this.ownership.nodeId, restart?.replacementId ?? getOperationalLogContext()?.engineGenerationId ?? randomUUID());
+        firstAdmission = admitted.firstAdmission;
+        reservation = admitted.reservation;
+        runtimeContext = admitted.context;
+        route = admitted.route;
+      } else firstAdmission = await this.proxyResolver.recordLaunchAdmission(route,this.ownership.nodeId);
+      if (assertRouteCurrent) await assertRouteCurrent();
+    }
+    if (reservation && (this.stoppingSessions.has(id) || !this.ownsSession(id))) throw new RouteAttemptRetiredError();
     const engine = this.engineFactory.create({
       sessionId: session.name,
       dbSessionId: id,
-      proxyUrl: session.proxyUrl || undefined,
-      proxyType: session.proxyType || undefined,
+      ...(route ? { network: route.network, assertRouteCurrent } : {
+        proxyUrl: session.proxyUrl ?? undefined, proxyType: session.proxyType || undefined,
+      }),
     });
+    attempt = engine;
+    // A legacy reconnect could have evicted an earlier attempt without proving exit.
+    // Only a first admission has durable proof there was no predecessor.
+    if (reservation) this.trackedEngines.set(engine,reservation);
+    else if (firstAdmission) this.firstAdmittedEngines.add(engine);
+    const logScope = getOperationalLogContext();
+    if (logScope) this.engineLogScopes.set(engine, logScope);
     this.engines.set(id, engine);
     // Presence subscriptions live on the socket, so a fresh engine has none — whatever the previous
     // connection last reported is now unverifiable and would be served as if it were current.
@@ -588,20 +897,37 @@ export class SessionEngineLifecycle {
     // lookup, so nothing can swap the engine between them (a second, identical check used to sit
     // after the stop mark and could never disagree with this one).
     if (!this.isLiveEngine(id, engine)) {
+      this.logLifecycleSkip(id, 'session.engine.initialize_skipped', 'initializeEngine', 'STALE_ENGINE');
+      return;
+    }
+    if (this.browserSwitchGate?.draining) {
+      this.logLifecycleSkip(id, 'session.engine.initialize_skipped', 'initializeEngine', 'BROWSER_DRAINING');
       return;
     }
     if (this.stoppingSessions.has(id)) {
+      this.logLifecycleSkip(id, 'session.engine.initialize_skipped', 'initializeEngine', 'SESSION_STOPPING');
       return;
     }
+
+    if (assertRouteCurrent) await assertRouteCurrent();
 
     // The 17-callback table moved to SessionEngineEventWiring (session-engine-event-wiring.ts):
     // per-callback liveness gating (five callbacks are deliberately UNGATED), every nested call's
     // order, and the synchronous one-shot stuck-auth claim are preserved there, reaching the
     // lifecycle's live methods/state through the wiringHost built in the constructor.
     // `session.name` is handed over as the immutable snapshot onCredentialTeardownStarted keys on.
-    const initPromise = engine.initialize(
+    if (reservation && (this.stoppingSessions.has(id) || this.routeRetiredEngines.has(engine) || !this.engines.isLive(id,engine))) throw new RouteAttemptRetiredError();
+    let initPromise: Promise<void>;
+    try { initPromise = engine.initialize(
       this.eventWiring.buildCallbacks(id, engine, session.name, this.wiringHost, Boolean(session.phone)),
-    );
+    ); } catch (error) {
+      this.trackedInitializations.delete(engine);
+      throw error;
+    }
+    if (reservation) {
+      this.trackedInitializations.set(engine,initPromise);
+      void initPromise.then(() => this.trackedInitializations.delete(engine), () => this.trackedInitializations.delete(engine));
+    }
 
     // engine.initialize() launches Chromium and navigates to WhatsApp Web with no internal timeout:
     // whatsapp-web.js calls page.goto(..., { timeout: 0 }) and its web-version-cache fetch has none
@@ -627,7 +953,19 @@ export class SessionEngineLifecycle {
           initTimer = setTimeout(() => reject(new EngineInitTimeoutError(engineInitTimeoutMs)), engineInitTimeoutMs);
         }),
       ]);
+      if (reservation && !this.isLiveEngine(id,engine)) throw new RouteAttemptRetiredError();
+      if (assertRouteCurrent && this.engines.isLive(id, engine)) await assertRouteCurrent();
+      if (reservation) {
+        await this.runtimeAttempts!.activate(reservation);
+        if (assertRouteCurrent) await assertRouteCurrent();
+      }
+      lifecycleEvent(this.logger, LogLevel.INFO, 'session.engine.initialize_returned', 'initializeEngine',
+        'Engine initialize promise returned; readiness is reported separately', { sessionId: id, status: 'succeeded' });
     } catch (err) {
+      lifecycleEvent(this.logger, LogLevel.ERROR, 'session.engine.initialize_failed', 'initializeEngine', 'Engine initialize promise rejected', {
+        sessionId: id, status: 'failed', reasonCode: err instanceof EngineInitTimeoutError ? 'ENGINE_INIT_TIMEOUT' :
+          isAuthTimeoutRejection(err) ? 'ENGINE_AUTH_TIMEOUT' : 'ENGINE_INIT_REJECTED',
+      });
       if (err instanceof EngineInitTimeoutError) {
         this.logger.error(`Engine initialization timed out for session ${session.name}`, undefined, {
           sessionId: id,
@@ -645,6 +983,12 @@ export class SessionEngineLifecycle {
         // TRUE for the duration of the teardown await is the sole deterministic block on a concurrent
         // start() (start() clears stoppingSessions rather than rejecting on it), so delete-first would
         // open a start()-during-teardown orphan-engine window. Verified in the teardown-ordering audit.
+        if (reservation) {
+          this.routeRetiredEngines.add(engine);
+          this.engines.quarantine(id,engine);
+          // Keep the exact still-starting handle. A later local stop may retire it after settlement.
+          throw new RouteAttemptRetiredError();
+        }
         this.engines.delete(id);
         // Force-kill whatever got launched so a retry doesn't collide with an orphaned browser.
         // teardownEngineSafely is itself time-bound, so this can't wedge a second time.
@@ -676,7 +1020,6 @@ export class SessionEngineLifecycle {
 
   /** Engine callback body, lifted out of initializeEngine so the wiring table stays readable. */
   private handleEngineReady(id: string, engine: IWhatsAppEngine, phone: string, pushName: string): void {
-    this.logger.event(LogLevel.INFO, 'session.engine.ready', 'handleEngineReady', 'Engine ready observed', { sessionId: id });
     if (!this.isLiveEngine(id, engine)) {
       this.logger.debug('Dropped READY callback from a stale engine generation', {
         sessionId: id,
@@ -684,10 +1027,9 @@ export class SessionEngineLifecycle {
       });
       return;
     }
-    this.logger.log(`Session ready: ${phone}`, {
+    this.logger.event(LogLevel.INFO, 'session.engine.ready', 'handleEngineReady', 'Engine ready observed', { sessionId: id });
+    this.logger.log('Session ready', {
       sessionId: id,
-      phone,
-      pushName,
       action: 'ready',
     });
 
@@ -707,6 +1049,8 @@ export class SessionEngineLifecycle {
     // Reset reconnect attempts and clear any stale failure reason on success
     const reconnectState = this.reconnectStates.get(id);
     if (reconnectState) {
+      if (reconnectState.attempts > 0) lifecycleEvent(this.logger, LogLevel.INFO, 'session.reconnect.ready_observed', 'handleEngineReady',
+        'Engine READY observed after reconnect attempts', { sessionId: id, attempts: reconnectState.attempts, status: 'succeeded' });
       reconnectState.attempts = 0;
     }
     // A fresh READY stretch starts the watchdog's failure budget clean too.
@@ -796,7 +1140,17 @@ export class SessionEngineLifecycle {
    * belongs to a different engine, nor schedule a reconnect whose timer would later destroy the
    * replacement engine.
    */
-  async handleEngineDisconnected(id: string, engine: IWhatsAppEngine, reason: string): Promise<void> {
+  handleEngineDisconnected(id: string, engine: IWhatsAppEngine, reason: string): Promise<void> {
+    const active = getOperationalLogContext();
+    const captured = this.engineLogScopes.get(engine);
+    if (active?.sessionId === id && active.engineGenerationId && active.engineGenerationId === captured?.engineGenerationId) {
+      return this.handleEngineDisconnectedScoped(id, engine, reason);
+    }
+    return runWithLogRoot({ ...captured, sessionId: id, detached: true }, () =>
+      runWithLogOperation({}, () => this.handleEngineDisconnectedScoped(id, engine, reason)));
+  }
+
+  private async handleEngineDisconnectedScoped(id: string, engine: IWhatsAppEngine, reason: string): Promise<void> {
     this.logger.event(LogLevel.WARN, 'session.engine.disconnected', 'handleEngineDisconnected', 'Engine disconnected observed', { sessionId: id, observedReason: reason, actorType: 'unknown' });
     // Entry fence: the caller already checked liveness, but the gap between that check and this
     // call site is enough for a stop()/reconnect to swap the engine. Re-verify before doing work.
@@ -820,6 +1174,8 @@ export class SessionEngineLifecycle {
     // or change the persisted status — otherwise a stale disconnect would (e.g.) clobber a
     // replacement engine that is already READY.
     if (!this.isLiveEngine(id, engine)) return;
+
+    lifecycleEvent(this.logger, LogLevel.WARN, 'session.engine.disconnection_confirmed', 'handleEngineDisconnected', 'Disconnection observed for live engine', { sessionId: id });
 
     this.logger.warn(`Session disconnected: ${reason}`, {
       sessionId: id,
@@ -849,7 +1205,10 @@ export class SessionEngineLifecycle {
       // self-heal until the owner's next READY, the same reason the exhausted-reconnect FAILED write
       // is fenced. Fire-and-forget: no await may sit between the identity fences above and below.
       if (this.ownsSession(id)) {
-        void this.sessionRepository.update(id, { phone: null }).catch((err: unknown) =>
+        const write = this.ownership?.strictMode
+          ? this.ownership.writeStrictStatus(this.ownership.captureStrictLease(id),{phone:null},false)
+          : this.sessionRepository.update(id, { phone: null });
+        void write.catch((err: unknown) =>
           this.logger.warn('Failed to clear phone after a terminal unlink', {
             sessionId: id,
             error: String(err),
@@ -896,19 +1255,30 @@ export class SessionEngineLifecycle {
     // otherwise schedule a reconnect that races the shutdown teardown and could orphan a browser.
     // Leaving the session DISCONNECTED is the correct end state — a later start()/auto-restore
     // re-initializes it cleanly.
+    if (this.browserSwitchGate?.draining) {
+      this.logLifecycleSkip(id, 'session.reconnect.skipped', 'scheduleReconnect', 'BROWSER_DRAINING');
+      return;
+    }
     if (this.shutdownService?.isShuttingDown()) {
+      this.logLifecycleSkip(id, 'session.reconnect.skipped', 'scheduleReconnect', 'SHUTDOWN');
       this.logger.log(`Skipping reconnect during shutdown for session: ${session.name}`, { sessionId: id });
       return;
     }
 
     const state = this.reconnectStates.get(id);
-    if (!state) return;
+    if (!state) {
+      this.logLifecycleSkip(id, 'session.reconnect.skipped', 'scheduleReconnect', 'NO_RECONNECT_STATE');
+      return;
+    }
 
     // All the backoff rules (stability reset, budget, exponential delay, loop cadence) live in the
     // pure policy; this method only applies the effects the decision calls for.
     const decision = decideReconnect(state);
 
     if (decision.kind === 'exhausted') {
+      lifecycleEvent(this.logger, LogLevel.ERROR, 'session.reconnect.exhausted', 'scheduleReconnect', 'Reconnect budget exhausted', {
+        sessionId: id, attempts: state.attempts, status: 'failed', reasonCode: 'RECONNECT_EXHAUSTED',
+      });
       this.logger.error(`Max reconnect attempts reached for session: ${session.name}`, undefined, {
         sessionId: id,
         attempts: state.attempts,
@@ -931,7 +1301,7 @@ export class SessionEngineLifecycle {
       // path (the same rationale: leaving the engine in the map wedges the session). The engine may
       // already be gone in the executeReconnect-catch path (it evicts the half-built engine before
       // scheduling a reconnect), so guard on its presence — evictAndForceDestroy takes a non-null engine.
-      const deadEngine = this.engines.get(id);
+      const deadEngine = this.engines.getRetained(id);
       if (deadEngine) {
         this.evictAndForceDestroy(id, deadEngine);
       }
@@ -975,9 +1345,12 @@ export class SessionEngineLifecycle {
     // Clear any timer a prior scheduleReconnect left pending so two back-to-back disconnects
     // don't stack two timers (which would run executeReconnect twice and double-init the engine).
     if (state.timer) clearTimeout(state.timer);
-    state.timer = setTimeout(() => {
-      void this.executeReconnect(id, session, state);
-    }, delay);
+    lifecycleEvent(this.logger, LogLevel.INFO, 'session.reconnect.scheduled', 'scheduleReconnect', 'Reconnect timer scheduled', {
+      sessionId: id, attempt: decision.attempt, delayMs: delay, status: 'succeeded',
+    });
+    state.timer = setTimeout(bindOperationalCallback(() => {
+      void runWithLogOperation({ sessionId: id }, () => this.executeReconnect(id, session, state));
+    }, { sessionId: id }), delay);
   }
 
   /**
@@ -991,7 +1364,8 @@ export class SessionEngineLifecycle {
     if (this.stoppingSessions.has(id)) {
       return true;
     }
-    return (await this.sessionRepository.findOne({ where: { id } })) == null;
+    const row = await this.sessionRepository.findOne({ where: { id } });
+    return row == null || row.lifecycleIntent === 'STOP';
   }
 
   /**
@@ -1021,18 +1395,23 @@ export class SessionEngineLifecycle {
   }
 
   private async executeReconnect(id: string, session: Session, state: ReconnectState): Promise<void> {
-    this.logger.event(LogLevel.DEBUG, 'session.reconnect.attempt_started', 'executeReconnect', 'Reconnect attempt started', { sessionId: id });
     // The session may have been stopped/deleted before this fired — don't resurrect it.
-    if (this.stoppingSessions.has(id)) {
+    if (this.stoppingSessions.has(id) || this.reconnectStates.get(id) !== state || !this.ownsSession(id)) {
+      this.logLifecycleSkip(id, 'session.reconnect.skipped', 'executeReconnect', 'SESSION_RETIRED_OR_SUPERSEDED');
       return;
     }
+    this.logger.event(LogLevel.INFO, 'session.reconnect.attempt_started', 'executeReconnect', 'Reconnect attempt started', { sessionId: id, attempt: state.attempts, status: 'started' });
+    const releaseReconnect = this.browserSwitchGate?.reserveStart();
+    this.proxyReconnectInFlight.add(id);
+    let attemptedInitialization = false;
+    try {
     try {
       // Clean up old engine. Time-bound the teardown: a wedged Chromium (the common reconnect
       // trigger) makes destroy() hang, and a raw await here would stall the reconnect forever —
       // the session would never re-init nor reach FAILED. teardownEngineSafely always resolves
       // (after 10s on a hang), so reconnection proceeds either way.
-      const oldEngine = this.engines.get(id);
-      if (oldEngine) {
+      const oldEngine = this.engines.getRetained(id);
+      if (oldEngine && !(this.trackedEngines.has(oldEngine) && await this.retireTrackedAndForget(id,oldEngine))) {
         const destroyed = await this.teardownEngineSafely(id, oldEngine, e => e.destroy(), 'destroy');
         if (!destroyed) {
           // A timed-out destroy() leaves the wedged Chromium process alive (the raced promise never
@@ -1052,8 +1431,26 @@ export class SessionEngineLifecycle {
       // engine was created, so there is nothing to evict and no dir to purge).
       await this.awaitPendingTeardown(session.name);
 
-      // Re-initialize
-      await this.initializeEngine(id, session);
+      // The timer captured a row before its backoff. Read current routing immediately
+      // before engine creation, never allocate or silently substitute a route.
+      const freshSession = await this.sessionRepository.findOne({ where: { id } });
+      if (!freshSession || freshSession.name !== session.name || this.stoppingSessions.has(id) ||
+          this.reconnectStates.get(id) !== state || !this.ownsSession(id) || this.engines.getRetained(id)) {
+        // Do not leave a dormant reconnect timer pinning a deleted session.
+        if (!freshSession && this.reconnectStates.get(id) === state) this.cancelReconnect(id);
+        this.logLifecycleSkip(id, 'session.reconnect.skipped', 'executeReconnect', 'SESSION_RETIRED_OR_SUPERSEDED');
+        return;
+      }
+      if (freshSession.lifecycleIntent === 'STOP' || (this.proxyResolver && (freshSession.lifecycleGeneration !== session.lifecycleGeneration || freshSession.proxyConfigVersion !== session.proxyConfigVersion))) {
+        this.cancelReconnect(id);
+        return;
+      }
+      if (this.browserSwitchGate?.draining) {
+        this.logLifecycleSkip(id, 'session.reconnect.skipped', 'executeReconnect', 'BROWSER_DRAINING');
+        return;
+      }
+      attemptedInitialization = true;
+      await this.initializeEngine(id, freshSession);
 
       // A stop()/delete() may have run while we awaited init — if so, tear down the engine we just
       // registered so it isn't orphaned (the session is meant to be down). delete() clears its
@@ -1069,10 +1466,13 @@ export class SessionEngineLifecycle {
         retired = false;
       }
       if (retired) {
-        const resurrected = this.engines.get(id);
+        this.logLifecycleSkip(id, 'session.reconnect.skipped', 'executeReconnect', 'SESSION_RETIRED');
+        const resurrected = this.engines.getRetained(id);
         if (resurrected) {
-          await this.teardownEngineSafely(id, resurrected, e => e.destroy(), 'destroy');
-          this.engines.deleteIfLive(id, resurrected);
+          if (!(this.trackedEngines.has(resurrected) && await this.retireTrackedAndForget(id,resurrected))) {
+            await this.teardownEngineSafely(id, resurrected, e => e.destroy(), 'destroy');
+            this.engines.deleteIfLive(id, resurrected);
+          }
         }
         // Same start/delete window as start()'s post-init guard: this re-init re-created auth dirs
         // delete() had already purged — purge again so no credentials outlive the row.
@@ -1080,6 +1480,9 @@ export class SessionEngineLifecycle {
         return;
       }
     } catch (error: unknown) {
+      lifecycleEvent(this.logger, LogLevel.ERROR, 'session.reconnect.attempt_failed', 'executeReconnect', 'Reconnect attempt rejected', {
+        sessionId: id, attempt: state.attempts, status: 'failed', reasonCode: 'RECONNECT_ATTEMPT_FAILED',
+      });
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       this.logger.error(`Reconnect attempt ${state.attempts} failed`, errorMessage, {
         sessionId: id,
@@ -1089,13 +1492,27 @@ export class SessionEngineLifecycle {
       // re-init leaves a half-built engine behind. Evict + reap it: otherwise a reconnect that later
       // exhausts its attempts strands an orphaned Chromium holding a concurrency slot, and the next
       // start() sees the session as "already started".
-      const halfBuilt = this.engines.get(id);
+      if (this.reconnectStates.get(id) !== state || this.stoppingSessions.has(id) || !this.ownsSession(id)) return;
+      const halfBuilt = this.engines.getRetained(id);
+      if (halfBuilt && !attemptedInitialization) return; // A newer start owns the slot.
       if (halfBuilt) {
         this.evictAndForceDestroy(id, halfBuilt);
       }
+      // Never reuse a stale generation for another automatic attempt.
+      if (error instanceof RouteAttemptRetiredError) { this.cancelReconnect(id); return; }
       // Schedule another attempt
       this.scheduleReconnect(id, session);
     }
+    } finally {
+      this.proxyReconnectInFlight.delete(id);
+      releaseReconnect?.();
+    }
+  }
+
+  private logLifecycleSkip(id: string, eventType: string, operation: string, reasonCode: string): void {
+    lifecycleEvent(this.logger, LogLevel.INFO, eventType, operation, 'Lifecycle operation skipped', {
+      sessionId: id, status: 'skipped', reasonCode,
+    });
   }
 
   private cancelReconnect(id: string): void {
@@ -1111,6 +1528,10 @@ export class SessionEngineLifecycle {
   // Deliberately NON-async: callers (initializeEngine's pending-initial-status fence above all)
   // must await the broadcaster's own promise object, keeping the exact settlement profile the
   // inline method had — an async wrapper would add adoption hops the retirement-race specs catch.
+  publishCommittedProxyStop(id: string, generation: number, version: number): Promise<void> {
+    return this.broadcaster.publishCommittedStop(id,generation,version);
+  }
+
   updateStatus(id: string, status: SessionStatus): Promise<void> {
     return this.broadcaster.updateStatus(id, status);
   }
