@@ -2,7 +2,7 @@ import type { DataSource, EntityManager, QueryRunner, TableColumn } from 'typeor
 import { EXPORT_TABLES } from './export-tables';
 import { withProxyMutationTransaction } from '../proxy/proxy-allocation-lock';
 import { configuredNetwork } from '../proxy/proxy-configuration.policy';
-import { encryptProxySecret } from '../proxy/proxy-secret.service';
+import { decryptProxySecret, encryptProxySecret } from '../proxy/proxy-secret.service';
 import type { ProxyKeyring } from '../proxy/proxy-secret.service';
 import type { NetworkProxyProtocol, ProxyAuthentication } from '../../engine/network/effective-network-config';
 import { ARCHIVE_TABLE, BACKUP_VERSION, LIVE_HISTORY, MAX_INT, archiveHistory, bool, integer, object, portableRow,
@@ -59,10 +59,30 @@ async function withOfflineTransaction<T>(source: DataSource, confirmation: strin
     return work(manager,runner);
   });
 }
-async function schema(source: DataSource, runner: QueryRunner): Promise<Map<string,TableColumn[]>> {
-  const result = new Map<string,TableColumn[]>();
+type BackupColumn = Pick<TableColumn, 'name' | 'type' | 'isNullable'>;
+
+async function schema(source: DataSource, runner: QueryRunner): Promise<Map<string, BackupColumn[]>> {
+  const result = new Map<string, BackupColumn[]>();
   for (const t of ALL_TABLES) {
-    const table = await runner.getTable(source.options.type === 'postgres' ? `${source.options.schema ?? 'public'}.${t}` : t);
+    if (source.options.type === 'postgres') {
+      // The migration-owned search column has no TypeORM metadata row. Reading
+      // the catalog also keeps the portable contract independent of sync metadata.
+      const columns: Array<BackupColumn & { generated: string; identity: string }> = await runner.query(
+        `SELECT column_name AS name, data_type AS type, is_nullable = 'YES' AS "isNullable",
+                is_generated AS generated, is_identity AS identity
+           FROM information_schema.columns
+          WHERE table_schema = $1 AND table_name = $2 ORDER BY ordinal_position`,
+        [source.options.schema ?? 'public', t],
+      );
+      requireBackup(columns.length, 'PROXY_BACKUP_SCHEMA_MISSING');
+      const portable = columns.filter(c => !(t === 'messages' && c.name === 'body_ts' &&
+        c.generated === 'ALWAYS' && c.type === 'tsvector'));
+      requireBackup(portable.every(c => c.generated === 'NEVER' && c.identity === 'NO'),
+        'PROXY_BACKUP_SCHEMA_GENERATED_COLUMN');
+      result.set(t, portable);
+      continue;
+    }
+    const table = await runner.getTable(t);
     requireBackup(table,'PROXY_BACKUP_SCHEMA_MISSING');
     const columns = table.columns.filter(c => !(t === 'messages' && c.name === 'body_ts'));
     // Unknown generated columns require an explicit portable policy.
@@ -71,18 +91,18 @@ async function schema(source: DataSource, runner: QueryRunner): Promise<Map<stri
   }
   return result;
 }
-function assertColumns(row: Row, columns: TableColumn[]): void {
+function assertColumns(row: Row, columns: BackupColumn[]): void {
   requireBackup(exactKeys(row,columns.map(c=>c.name)), 'PROXY_BACKUP_COLUMN_DRIFT');
   requireBackup(columns.every(c => row[c.name] !== null || c.isNullable),'PROXY_BACKUP_NULL_COLUMN');
 }
-function portableValue(value: unknown, column: TableColumn, postgres: boolean): unknown {
+function portableValue(value: unknown, column: BackupColumn, postgres: boolean): unknown {
   requireBackup(scalar(value));
   if (value === null) return null;
   if (column.type === 'boolean' || column.type === 'bool') return postgres ? bool(value) : Number(bool(value));
   if (typeof value === 'boolean') throw new Error('PROXY_BACKUP_COLUMN_TYPE');
   return value;
 }
-async function insertRow(source: DataSource,manager: EntityManager,table: string,columns: TableColumn[],row: Row): Promise<void> {
+async function insertRow(source: DataSource,manager: EntityManager,table: string,columns: BackupColumn[],row: Row): Promise<void> {
   assertColumns(row,columns);
   const postgres = source.options.type === 'postgres';
   const names = columns.map(c => quote(c.name));
@@ -162,8 +182,47 @@ export async function restorePortableBackup(source: DataSource,confirmation: str
   });
 }
 
+export interface PortableProxySecret {
+  readonly version: 1;
+  readonly kind: 'managed-proxy-credential';
+  readonly proxyId: string;
+  readonly scheme: NetworkProxyProtocol;
+  readonly host: string;
+  readonly port: number;
+  readonly configRevision: number;
+  readonly auth: ProxyAuthentication;
+}
+
+export async function exportPortableProxySecret(source: DataSource, confirmation: string, id: string,
+  ring: ProxyKeyring): Promise<PortableProxySecret> {
+  requireBackup(uuid(id));
+  return withOfflineTransaction(source, confirmation, async manager => {
+    await checkQuiescent(source, manager);
+    const bind = source.options.type === 'postgres' ? '$1' : '?';
+    const [proxy]: Row[] = await manager.query(`SELECT * FROM ${tableName(source, 'proxies')} WHERE id=${bind}`, [id]);
+    requireBackup(proxy?.authMethod === 'username-password' && !bool(proxy.secretRequired) &&
+      typeof proxy.secretEncrypted === 'string' && integer(proxy.configRevision), 'PROXY_BACKUP_PROXY_SECRET_UNAVAILABLE');
+    const auth = decryptProxySecret(ring, id, proxy.secretEncrypted);
+    const route = configuredNetwork(proxy.scheme as NetworkProxyProtocol, proxy.host as string, proxy.port as number, auth);
+    return { version: 1, kind: 'managed-proxy-credential', proxyId: id, scheme: route.protocol,
+      host: route.host, port: route.port, configRevision: proxy.configRevision, auth };
+  });
+}
+
+export function validatePortableProxySecret(input: unknown): PortableProxySecret {
+  requireBackup(object(input) && exactKeys(input,
+    ['version', 'kind', 'proxyId', 'scheme', 'host', 'port', 'configRevision', 'auth']) &&
+    input.version === 1 && input.kind === 'managed-proxy-credential' && uuid(input.proxyId) &&
+    integer(input.configRevision) && object(input.auth) && exactKeys(input.auth, ['username','password']),
+    'PROXY_BACKUP_PROXY_SECRET_INVALID');
+  const secret = input as unknown as PortableProxySecret;
+  configuredNetwork(secret.scheme, secret.host, secret.port, secret.auth);
+  return secret;
+}
+
 /** Offline credential re-provisioning for a redacted managed proxy only. Never clears STOP or creates a route. */
-export async function reprovisionPortableProxy(source: DataSource,confirmation: string,id: string,auth: ProxyAuthentication,ring: ProxyKeyring): Promise<void> {
+export async function reprovisionPortableProxy(source: DataSource,confirmation: string,id: string,auth: ProxyAuthentication,
+  ring: ProxyKeyring, expected?: PortableProxySecret): Promise<void> {
   requireBackup(uuid(id) && object(auth) && exactKeys(auth,['username','password']));
   await withOfflineTransaction(source,confirmation,async manager=>{
     await checkQuiescent(source,manager);
@@ -172,6 +231,8 @@ export async function reprovisionPortableProxy(source: DataSource,confirmation: 
     const p=proxies[0];
     requireBackup(p && p.authMethod==='username-password' && bool(p.secretRequired) && p.secretEncrypted===null && integer(p.configRevision) && p.configRevision<MAX_INT);
     configuredNetwork(p.scheme as NetworkProxyProtocol,p.host as string,p.port as number,auth);
+    if (expected) requireBackup(expected.proxyId === id && p.scheme === expected.scheme && p.host === expected.host &&
+      p.port === expected.port && p.configRevision === expected.configRevision, 'PROXY_BACKUP_PROXY_SECRET_ROUTE_MISMATCH');
     const sessions: Row[]=await manager.query(`SELECT * FROM ${tableName(source,'sessions')} WHERE "assignedProxyId"=${bind(1)}`,[id]);
     requireBackup(sessions.every(s=>s.lifecycleIntent==='STOP' && integer(s.proxyConfigVersion) && s.proxyConfigVersion<MAX_INT && integer(s.lifecycleGeneration) && s.lifecycleGeneration<MAX_INT),'PROXY_BACKUP_RUNTIME_NOT_QUIESCENT');
     const envelope=encryptProxySecret(ring,id,auth);

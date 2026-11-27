@@ -133,6 +133,9 @@ export function validateEnv(config: EnvConfig): EnvConfig {
   if (typeof rawNodeEnv === 'string' && rawNodeEnv !== '' && !nodeEnvAllowed.includes(rawNodeEnv)) {
     errors.push(`NODE_ENV must be one of ${nodeEnvAllowed.map(v => `"${v}"`).join(', ')} (got "${rawNodeEnv}")`);
   }
+  if (rawNodeEnv === 'production' && config.MAIN_DATABASE_SYNCHRONIZE === 'true') {
+    errors.push('MAIN_DATABASE_SYNCHRONIZE=true is not allowed in production. Run the main migrations instead.');
+  }
 
   if (dbType !== 'postgres' && config['DATABASE_SYNCHRONIZE'] === 'true') {
     errors.push('DATABASE_SYNCHRONIZE=true is not allowed with the managed proxy data schema. Set DATABASE_SYNCHRONIZE=false and run migrations.');
@@ -445,9 +448,6 @@ export function validateEnv(config: EnvConfig): EnvConfig {
     // `!== 'false'`, so a typo keeps the SECURE value — but it is still not the flag the operator set,
     // and it is only meaningful alongside DATABASE_SSL above.
     'DATABASE_SSL_REJECT_UNAUTHORIZED',
-    // `!== 'false'`, so a typo keeps synchronize ON — and app.module.ts derives `migrationsRun` from
-    // its negation, so the main connection's migration ledger silently never advances for an operator
-    // who deliberately opted into migration-managed api_keys/audit_logs.
     'MAIN_DATABASE_SYNCHRONIZE',
     // Read with `=== 'true'` by the plugin ingress gate: a typo turns an intentional
     // `ALLOW_UNSIGNED_INGRESS=true` back off, and a route the operator meant to open stops loading.

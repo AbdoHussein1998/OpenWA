@@ -72,6 +72,11 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ ENGINE_TYPE: 'baileys' })).not.toThrow();
   });
 
+  it('refuses main schema synchronization in production', () => {
+    expect(() => validateEnv({ NODE_ENV: 'production', MAIN_DATABASE_SYNCHRONIZE: 'true' }))
+      .toThrow(/MAIN_DATABASE_SYNCHRONIZE=true/);
+  });
+
   it('rejects a STORAGE_TYPE typo instead of silently falling back to local', () => {
     expect(() => validateEnv({ STORAGE_TYPE: 'ss' })).toThrow(/STORAGE_TYPE/);
     expect(() => validateEnv({ STORAGE_TYPE: 'local' })).not.toThrow();

@@ -138,10 +138,8 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => {
-        // Default ON for zero-config first boot. When disabled
-        // (MAIN_DATABASE_SYNCHRONIZE=false), the main-owned migrations create the
-        // api_keys/audit_logs schema instead — never both at once.
-        const synchronize = configService.get<boolean>('database.synchronize', true);
+        // Main-owned migrations manage the main SQLite schema by default.
+        const synchronize = configService.get<boolean>('database.synchronize', false);
         return {
           name: 'main',
           type: 'better-sqlite3' as const,

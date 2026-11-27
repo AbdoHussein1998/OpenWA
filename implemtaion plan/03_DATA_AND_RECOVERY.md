@@ -39,4 +39,4 @@ Retain durable reservation and normal flow. After G2 verified retirement, define
 
 ## G3 completion
 
-Provide real migration evidence, restore/deletion failure-injection results, storage and encryption runbook, migration ledger and actual docs. If storage/backup policy unknown, retain offline restricted behavior and mark feature blocked. Agent 4 independently verifies live recovery. See [architecture](docs/data-recovery/architecture.md), [workflow](docs/data-recovery/workflow.md), [classes](docs/data-recovery/classes.md).
+Provide real migration evidence, restore/deletion failure-injection results, storage and encryption runbook, migration ledger and actual docs. If storage/backup policy unknown, retain offline restricted behavior and mark feature blocked. Agent 4 independently verifies live recovery. See [architecture](../backend/docs/data-recovery/architecture.md), [workflow](../backend/docs/data-recovery/workflow.md), [classes](../backend/docs/data-recovery/classes.md).
