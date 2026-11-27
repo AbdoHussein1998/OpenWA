@@ -54,4 +54,4 @@ Search imports, DI tokens, runtime registration, feature checks, env defaults, m
 
 Run engine/session/proxy regressions, engine inventory parity and contract tests under real Nest DI. Compile backend. Test both global selections independently and mock third engine. Reconcile all downstream callers, including infra/browser switch, network evidence and auth cleanup. Verify existing HTTP DTO/event shapes and no per-session selection. Update docs triplet with actual symbols. Freeze G1 before agents consume contracts; if full integration deferred, clearly identify scaffolding/unsupported outcomes. At G3 no duplicate orchestrator, no factory concrete provider imports except composition root, no core `instanceof` engine branches for lifecycle. Submit changed-files manifest, test commands/results, dependency requests and reviewed commit.
 
-Docs: [architecture](docs/engine/architecture.md), [workflow](docs/engine/workflow.md), [classes](docs/engine/classes.md).
+Docs are in [architecture](../backend/docs/engine/architecture.md), [workflow](../backend/docs/engine/workflow.md), and [classes](../backend/docs/engine/classes.md).

@@ -119,9 +119,45 @@ Replace proposed names with final source symbols. Remove obsolete references. Ke
 
 | Workstream | Phases | Status | Commit / evidence | Blocking dependencies |
 |---|---|---|---|---|
-| Architecture | 1.1–1.7 | NOT STARTED | — | G0 |
+| Architecture | 1.1–1.7 | IMPLEMENTED, ACCEPTANCE OPEN | `170fa1cb32bf7848830906b7a644992003bc3e3d`, [Plan 01 evidence](#plan-01-evidence) | Missing readiness archive and current inventory fixture. Baseline regression failures. |
 | Runtime/network | 2.1–2.4 | NOT STARTED | — | G1 (implementation) |
 | Data/recovery | 3.1–3.3 | NOT STARTED | — | G1/G2 for recovery |
 | Production | 4.1–4.7 | NOT STARTED | — | G0 for early work; G3 final |
 
 Per phase: record changed/new/deleted files, contract versions, migration IDs, commands and evidence, decisions, blockers, rollback impact, documentation updates and next action. Agent 0 maintains this ledger. Start by issuing Plan 01 to Agent 1, Plan 02 analysis-only to Agent 2, Plan 03 schema phase to Agent 3, and Plan 04 early build/frontend tasks to Agent 4.
+
+### Plan 01 evidence
+
+The user requested sequential implementation with approval before each subsequent plan. Plan 01 is on `feature/engine-architecture`, based on `803f7f66865123f2622bab28750f212ef8adddef` from `new-style`. The implementation revision is `engine-provider-v1`. The file manifest is available with `git show --name-status --format= 170fa1cb`. No migrations were added.
+
+| Phase | Result |
+| --- | --- |
+| 1.1 | Provider, route, retirement and auth reservation contracts added. The catalog validates registration and global selection at bootstrap. |
+| 1.2 | Existing built-in plugins supply adapter creation, feature metadata and read-only runtime identity. A third provider is exercised through Nest DI. |
+| 1.3 | The factory delegates through the catalog and exits on unavailable selection. Auth cleanup checks registered namespaces, including the inactive provider's persisted config and historical managed browser namespaces. |
+| 1.4 | The existing lifecycle owner and registry retain ordering, quarantine and durable fences. The lifecycle verifies exact local retirement before committing or forgetting a tracked handle. |
+| 1.5 | Both adapters expose the local retirement port. Cross-process recovery and OS-level exclusive ownership still require runtime containment evidence. |
+| 1.6 | Removed the factory's concrete adapter fallback and the lifecycle's concrete retirement type checks. Kept the browser subsystem and plugin loader entry point. |
+| 1.7 | Backend build, focused contracts and lifecycle tests passed. Broader acceptance remains open. Source documentation is under [backend/docs/engine](../backend/docs/engine/architecture.md). |
+
+The tracked baseline and installed lockfile were used. The matching readiness patch, checksum ledger and standalone frontend archive were unavailable. The adjacent archive hashes were measured as follows.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `backend.zip` | `B7956B7F7572439093CC07DE9EE52F540D80152F128C1A0ACA4ED099EEFE7C99` |
+| `OpenWA.zip` | `34A1AD96EF9A4E249EA734A21A2C5AD72C6384F87399686619D31B3541D1294E` |
+
+The Windows test host used Node 24.21.0, npm 12.0.2, whatsapp-web.js 1.34.8, Baileys 7.0.0-rc14 and TypeORM 1.1.3. The installed SQLite native binding loaded. The Docker Linux daemon was unavailable. The broad Windows lane did not exercise a live WhatsApp account, installed browser artifact or external proxy.
+
+Commands below run from `backend`. The Jest commands also used `--json --outputFile=<local result file>`. Detailed output lives under `%TEMP%\openwa-plan01-*.log` and `%TEMP%\openwa-plan01-*.json`.
+
+| Command | Result |
+| --- | --- |
+| `npm run build` | Exit 0 on `170fa1cb`. Baseline exited 1 on a NodeNext import in the offline backup CLI. The implementation fixes the CLI's CommonJS module loading. |
+| `node node_modules/jest/bin/jest.js --testPathIgnorePatterns='/node_modules/' --runTestsByPath src/engine/engine.factory.spec.ts src/engine/engine-registry.service.spec.ts src/engine/engine-parity.spec.ts src/engine/builtin/whatsapp-web-js/index.spec.ts src/engine/builtin/baileys/index.spec.ts src/config/env.validation.spec.ts src/modules/proxy/proxy-allocation.integration.spec.ts --runInBand --silent` | Exit 0 on `170fa1cb`. 219 passed in 7 suites. See `final` logs. |
+| `node node_modules/jest/bin/jest.js --runTestsByPath src/modules/session/session.service.spec.ts --testNamePattern='captures and fences\|retire\|race\|logout\|delete\|start\|stale' --runInBand --silent` | Exit 0 on the Plan 01 lifecycle implementation. 139 passed, 203 filtered out. See `session-retirement` logs. |
+| `node node_modules/jest/bin/jest.js --testPathIgnorePatterns='/node_modules/\|browser-v3-upload-spool\.spec\.ts$' --testPathPatterns='src/(engine\|modules/(session\|proxy\|infra)\|config/env.validation)' --runInBand --silent` | Exit 1 on both revisions. `170fa1cb` had 3,522 passing and 152 failing tests. Baseline `803f7f66` had 3,524 passing and 156 failing tests. All 152 implementation failures matched failing baseline test names and paths. The full initial run aborted on an unhandled stream error in `browser-v3-upload-spool.spec.ts`, so the comparison excluded that one file. See `baseline-matched` and `final-broad` logs. |
+
+Inventory parity reported 9 failures because `backend/docs/29-engine-capability-matrix.md` is missing in both checkouts. The archived copy describes earlier library releases. The remaining broad failures include Windows symlink restrictions and existing browser, session, and infra regressions.
+
+Rollback can use the prior deployed artifact and existing credential roots. Provider configuration and schema remain compatible. G1 acceptance awaits resolution or explicit disposition of the baseline failures and missing evidence. Plan 02 requires the user's approval to start.
