@@ -12,7 +12,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { applyGlobalValidation } from './../src/config/app-validation';
-import { AuthService } from './../src/modules/auth/auth.service';
+import { createTestApiKey } from './fixtures/create-test-api-key';
 import { ApiKeyRole } from './../src/modules/auth/entities/api-key.entity';
 import { Session } from './../src/modules/session/entities/session.entity';
 import { WebhookService } from './../src/modules/webhook/webhook.service';
@@ -92,9 +92,8 @@ describe('Webhooks (e2e)', () => {
     sessionRepo = app.get(getRepositoryToken(Session, 'data'));
 
     // Mint real keys so the suite doesn't depend on seed/DB state; ADMIN covers the OPERATOR routes.
-    const authService = app.get(AuthService);
-    apiKey = (await authService.createApiKey({ name: 'e2e-admin', role: ApiKeyRole.ADMIN })).rawKey;
-    viewerKey = (await authService.createApiKey({ name: 'e2e-viewer', role: ApiKeyRole.VIEWER })).rawKey;
+    apiKey = (await createTestApiKey(app, { name: 'e2e-admin', role: ApiKeyRole.ADMIN })).rawKey;
+    viewerKey = (await createTestApiKey(app, { name: 'e2e-viewer', role: ApiKeyRole.VIEWER })).rawKey;
 
     received = [];
     receiver = http.createServer((req, res) => {

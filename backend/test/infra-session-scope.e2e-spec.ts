@@ -9,7 +9,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { applyGlobalValidation } from './../src/config/app-validation';
-import { AuthService } from './../src/modules/auth/auth.service';
+import { createTestApiKey } from './fixtures/create-test-api-key';
 import { ApiKeyRole } from './../src/modules/auth/entities/api-key.entity';
 import { Session } from './../src/modules/session/entities/session.entity';
 
@@ -33,11 +33,10 @@ describe('Infrastructure routes reject session-scoped keys (e2e)', () => {
     const sessionRepo: Repository<Session> = app.get(getRepositoryToken(Session, 'data'));
     const sessA = await sessionRepo.save(sessionRepo.create({ name: `e2e-infra-scope-${Date.now()}` }));
 
-    const authService = app.get(AuthService);
     scopedKey = (
-      await authService.createApiKey({ name: 'e2e-infra-scoped', role: ApiKeyRole.ADMIN, allowedSessions: [sessA.id] })
+      await createTestApiKey(app, { name: 'e2e-infra-scoped', role: ApiKeyRole.ADMIN, allowedSessions: [sessA.id] })
     ).rawKey;
-    adminKey = (await authService.createApiKey({ name: 'e2e-infra-admin', role: ApiKeyRole.ADMIN })).rawKey;
+    adminKey = (await createTestApiKey(app, { name: 'e2e-infra-admin', role: ApiKeyRole.ADMIN })).rawKey;
   });
 
   afterAll(async () => {

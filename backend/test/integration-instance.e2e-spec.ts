@@ -15,7 +15,7 @@ import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { applyGlobalValidation } from '../src/config/app-validation';
 import { PluginLoaderService } from '../src/core/plugins/plugin-loader.service';
-import { AuthService } from '../src/modules/auth/auth.service';
+import { createTestApiKey } from './fixtures/create-test-api-key';
 import { ApiKeyRole } from '../src/modules/auth/entities/api-key.entity';
 import { IntegrationDeliveryFailure } from '../src/modules/integration/entities/integration-delivery-failure.entity';
 
@@ -250,9 +250,8 @@ describe('IntegrationInstanceController (e2e)', () => {
     let scopedKey: string; // ADMIN, allowedSessions: ['sess-1']
 
     beforeAll(async () => {
-      const authService = app.get(AuthService);
       scopedKey = (
-        await authService.createApiKey({ name: 'e2e-scoped-int', role: ApiKeyRole.ADMIN, allowedSessions: ['sess-1'] })
+        await createTestApiKey(app, { name: 'e2e-scoped-int', role: ApiKeyRole.ADMIN, allowedSessions: ['sess-1'] })
       ).rawKey;
       // Fixtures created with the unrestricted key: one instance inside the fence, one outside, one global.
       const mk = (instanceId: string, body: Record<string, unknown>) =>
@@ -362,9 +361,8 @@ describe('IntegrationInstanceController (e2e)', () => {
     let currentRowId: string;
 
     beforeAll(async () => {
-      const authService = app.get(AuthService);
       scopedCurrentKey = (
-        await authService.createApiKey({
+        await createTestApiKey(app, {
           name: 'e2e-redrive-sess-current',
           role: ApiKeyRole.ADMIN,
           allowedSessions: ['sess-current'],

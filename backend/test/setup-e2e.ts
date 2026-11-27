@@ -21,7 +21,6 @@
 // Restoring parallelism means giving each worker its own data root, not just its own database.
 import { join } from 'path';
 import { tmpdir } from 'os';
-import { rmSync } from 'fs';
 import { Server } from 'http';
 import { NestApplication } from '@nestjs/core';
 
@@ -117,19 +116,17 @@ for (const [key, name] of [
 process.env.DATABASE_TYPE = 'sqlite';
 // Isolate the e2e data DB to a throwaway temp file so suites never pollute the developer's
 // ./data/openwa.sqlite. e2e creates sessions/webhooks and doesn't self-clean, so without this they
-// pile up across runs. Start each run from a fresh file.
-const e2eDataDb = join(tmpdir(), `openwa-e2e-${process.pid}.sqlite`);
-rmSync(e2eDataDb, { force: true });
+// pile up across runs. A unique file per suite also lets the next suite start if a test
+// fails before closing its database handle.
+const e2eDataDb = join(tmpdir(), `openwa-e2e-${e2eRunId}.sqlite`);
 process.env.DATABASE_NAME = e2eDataDb;
 // Likewise isolate the auth/audit (main) DB, so e2e api-keys don't accumulate in ./data/main.sqlite.
-const e2eMainDb = join(tmpdir(), `openwa-e2e-main-${process.pid}.sqlite`);
-rmSync(e2eMainDb, { force: true });
+const e2eMainDb = join(tmpdir(), `openwa-e2e-main-${e2eRunId}.sqlite`);
 process.env.MAIN_DATABASE_NAME = e2eMainDb;
 // The bootstrap key file is written on first boot (no keys yet — which every e2e run is) and unlinked
 // when that key is revoked or deleted. Without a lever it resolves under the repo root, so an e2e run
 // rewrote the DEVELOPER'S ./data/.api-key. Point it at the same throwaway temp dir as the databases.
-const e2eKeyFile = join(tmpdir(), `openwa-e2e-key-${process.pid}`);
-rmSync(e2eKeyFile, { force: true });
+const e2eKeyFile = join(tmpdir(), `openwa-e2e-key-${e2eRunId}`);
 process.env.BOOTSTRAP_KEY_FILE = e2eKeyFile;
 process.env.QUEUE_ENABLED = 'false';
 // Likewise force Redis off per suite: queue-on.e2e-spec.ts flips REDIS_ENABLED=true at module

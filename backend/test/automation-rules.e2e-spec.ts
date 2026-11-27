@@ -9,7 +9,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { applyGlobalValidation } from './../src/config/app-validation';
-import { AuthService } from './../src/modules/auth/auth.service';
+import { createTestApiKey } from './fixtures/create-test-api-key';
 import { ApiKeyRole } from './../src/modules/auth/entities/api-key.entity';
 import { Session } from './../src/modules/session/entities/session.entity';
 import { AutomationRule } from './../src/modules/automation/entities/automation-rule.entity';
@@ -55,9 +55,8 @@ describe('Automation rules (e2e)', () => {
     await app.init();
 
     sessionRepo = app.get(getRepositoryToken(Session, 'data'));
-    const authService = app.get(AuthService);
-    apiKey = (await authService.createApiKey({ name: 'e2e-automation-admin', role: ApiKeyRole.ADMIN })).rawKey;
-    viewerKey = (await authService.createApiKey({ name: 'e2e-automation-viewer', role: ApiKeyRole.VIEWER })).rawKey;
+    apiKey = (await createTestApiKey(app, { name: 'e2e-automation-admin', role: ApiKeyRole.ADMIN })).rawKey;
+    viewerKey = (await createTestApiKey(app, { name: 'e2e-automation-viewer', role: ApiKeyRole.VIEWER })).rawKey;
   });
 
   afterAll(async () => {

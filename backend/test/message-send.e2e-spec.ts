@@ -9,7 +9,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { applyGlobalValidation } from './../src/config/app-validation';
-import { AuthService } from './../src/modules/auth/auth.service';
+import { createTestApiKey } from './fixtures/create-test-api-key';
 import { ApiKeyRole } from './../src/modules/auth/entities/api-key.entity';
 import { Session } from './../src/modules/session/entities/session.entity';
 import { EngineRegistry } from './../src/engine/engine-registry.service';
@@ -62,7 +62,7 @@ describe('Message send endpoints (e2e)', () => {
     sessionId = (await sessionRepo.save(sessionRepo.create({ name: `e2e-send-${Date.now()}` }))).id;
 
     app.get(EngineRegistry).set(sessionId, engine as unknown as IWhatsAppEngine);
-    operatorKey = (await app.get(AuthService).createApiKey({ name: 'e2e-send', role: ApiKeyRole.OPERATOR })).rawKey;
+    operatorKey = (await createTestApiKey(app, { name: 'e2e-send', role: ApiKeyRole.OPERATOR })).rawKey;
   });
 
   afterAll(async () => {

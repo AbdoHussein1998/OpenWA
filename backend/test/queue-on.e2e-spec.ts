@@ -55,7 +55,7 @@ import { PluginInstance } from '../src/modules/integration/entities/plugin-insta
 import { IngressEvent } from '../src/modules/integration/entities/ingress-event.entity';
 import { QUEUE_NAMES } from '../src/modules/queue/queue-names';
 import { IngressJobData } from '../src/modules/queue/processors/ingress.processor';
-import { AuthService } from '../src/modules/auth/auth.service';
+import { createTestApiKey } from './fixtures/create-test-api-key';
 import { ApiKeyRole } from '../src/modules/auth/entities/api-key.entity';
 import { Session } from '../src/modules/session/entities/session.entity';
 import { WebhookService } from '../src/modules/webhook/webhook.service';
@@ -195,7 +195,7 @@ describeQueueOn('Queued dispatch paths (e2e, QUEUE_ENABLED=true)', () => {
     eventRepo = app.get<Repository<IngressEvent>>(getRepositoryToken(IngressEvent, 'data'));
     webhookService = app.get(WebhookService);
     sessionRepo = app.get(getRepositoryToken(Session, 'data'));
-    apiKey = (await app.get(AuthService).createApiKey({ name: 'e2e-queue-on', role: ApiKeyRole.ADMIN })).rawKey;
+    apiKey = (await createTestApiKey(app, { name: 'e2e-queue-on', role: ApiKeyRole.ADMIN })).rawKey;
 
     received = [];
     receiver = http.createServer((req, res) => {

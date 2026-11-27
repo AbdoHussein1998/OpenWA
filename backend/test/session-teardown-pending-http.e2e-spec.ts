@@ -7,7 +7,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { applyGlobalValidation } from './../src/config/app-validation';
-import { AuthService } from './../src/modules/auth/auth.service';
+import { createTestApiKey } from './fixtures/create-test-api-key';
 import { ApiKeyRole } from './../src/modules/auth/entities/api-key.entity';
 import { SessionService } from './../src/modules/session/session.service';
 
@@ -63,8 +63,7 @@ describe('Session name-scoped teardown fence: 409 code survives HTTP serializati
     applyGlobalValidation(app);
     await app.init();
 
-    const authService = app.get(AuthService);
-    adminKey = (await authService.createApiKey({ name: 'e2e-teardown-admin', role: ApiKeyRole.ADMIN })).rawKey;
+    adminKey = (await createTestApiKey(app, { name: 'e2e-teardown-admin', role: ApiKeyRole.ADMIN })).rawKey;
     // A ParseUUIDPipe-valid session id for the route param; the overridden findOne() ignores it but the
     // pipe still validates the shape before the handler runs.
     sessionId = '00000000-0000-4000-8000-000000000000';

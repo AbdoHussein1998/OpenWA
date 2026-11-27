@@ -8,7 +8,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { applyGlobalValidation } from './../src/config/app-validation';
-import { AuthService } from './../src/modules/auth/auth.service';
+import { createTestApiKey } from './fixtures/create-test-api-key';
 import { ApiKeyRole } from './../src/modules/auth/entities/api-key.entity';
 import { renderHttpRequestMetrics, resetHttpRequestMetrics } from './../src/common/metrics/request-metrics';
 
@@ -53,8 +53,7 @@ describe('App smoke (e2e)', () => {
   });
 
   it('GET /api/health withholds the version without credentials, discloses it to a valid key', async () => {
-    const authService = app.get(AuthService);
-    const { rawKey } = await authService.createApiKey({ name: 'e2e-health', role: ApiKeyRole.VIEWER });
+    const { rawKey } = await createTestApiKey(app, { name: 'e2e-health', role: ApiKeyRole.VIEWER });
 
     await request(app.getHttpServer())
       .get('/api/health')
@@ -130,9 +129,8 @@ describe('App RED metrics (e2e)', () => {
     applyGlobalValidation(app);
     await app.init();
 
-    const authService = app.get(AuthService);
-    adminKey = (await authService.createApiKey({ name: 'e2e-red-admin', role: ApiKeyRole.ADMIN })).rawKey;
-    viewerKey = (await authService.createApiKey({ name: 'e2e-red-viewer', role: ApiKeyRole.VIEWER })).rawKey;
+    adminKey = (await createTestApiKey(app, { name: 'e2e-red-admin', role: ApiKeyRole.ADMIN })).rawKey;
+    viewerKey = (await createTestApiKey(app, { name: 'e2e-red-viewer', role: ApiKeyRole.VIEWER })).rawKey;
 
     // The store is process-wide; count only this suite's requests from here on.
     resetHttpRequestMetrics();

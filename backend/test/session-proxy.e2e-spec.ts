@@ -11,7 +11,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { applyGlobalValidation } from './../src/config/app-validation';
-import { AuthService } from './../src/modules/auth/auth.service';
+import { createTestApiKey } from './fixtures/create-test-api-key';
 import { ApiKeyRole } from './../src/modules/auth/entities/api-key.entity';
 import { Session, SessionStatus } from './../src/modules/session/entities/session.entity';
 
@@ -52,8 +52,7 @@ describe('Session request forwarding (e2e)', () => {
     await app.init();
 
     sessions = app.get(getRepositoryToken(Session, 'data'));
-    const authService = app.get(AuthService);
-    apiKey = (await authService.createApiKey({ name: 'e2e-proxy-admin', role: ApiKeyRole.ADMIN })).rawKey;
+    apiKey = (await createTestApiKey(app, { name: 'e2e-proxy-admin', role: ApiKeyRole.ADMIN })).rawKey;
   });
 
   afterAll(async () => {

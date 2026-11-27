@@ -9,7 +9,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { applyGlobalValidation } from './../src/config/app-validation';
-import { AuthService } from './../src/modules/auth/auth.service';
+import { createTestApiKey } from './fixtures/create-test-api-key';
 import { ApiKeyRole } from './../src/modules/auth/entities/api-key.entity';
 import { Session } from './../src/modules/session/entities/session.entity';
 
@@ -36,14 +36,13 @@ describe('Global read and create routes reject session-scoped keys (e2e)', () =>
     const a = await sessionRepo.save(sessionRepo.create({ name: `e2e-global-scope-${Date.now()}` }));
     scopedSessionId = a.id;
 
-    const authService = app.get(AuthService);
     scopedAdminKey = (
-      await authService.createApiKey({ name: 'e2e-global-scoped', role: ApiKeyRole.ADMIN, allowedSessions: [a.id] })
+      await createTestApiKey(app, { name: 'e2e-global-scoped', role: ApiKeyRole.ADMIN, allowedSessions: [a.id] })
     ).rawKey;
     scopedOperatorKey = (
-      await authService.createApiKey({ name: 'e2e-global-op', role: ApiKeyRole.OPERATOR, allowedSessions: [a.id] })
+      await createTestApiKey(app, { name: 'e2e-global-op', role: ApiKeyRole.OPERATOR, allowedSessions: [a.id] })
     ).rawKey;
-    adminKey = (await authService.createApiKey({ name: 'e2e-global-admin', role: ApiKeyRole.ADMIN })).rawKey;
+    adminKey = (await createTestApiKey(app, { name: 'e2e-global-admin', role: ApiKeyRole.ADMIN })).rawKey;
   });
 
   afterAll(async () => {

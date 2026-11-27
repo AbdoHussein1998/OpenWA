@@ -9,7 +9,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { applyGlobalValidation } from './../src/config/app-validation';
-import { AuthService } from './../src/modules/auth/auth.service';
+import { createTestApiKey } from './fixtures/create-test-api-key';
 import { ApiKey, ApiKeyRole } from './../src/modules/auth/entities/api-key.entity';
 import { Session } from './../src/modules/session/entities/session.entity';
 import { AuditLog, AuditAction, AuditSeverity } from './../src/modules/audit/entities/audit-log.entity';
@@ -62,12 +62,11 @@ describe('Session-scoped query endpoints (e2e)', () => {
       );
     }
 
-    const authService = app.get(AuthService);
     scopedKey = (
-      await authService.createApiKey({ name: 'e2e-scoped', role: ApiKeyRole.ADMIN, allowedSessions: [sessA] })
+      await createTestApiKey(app, { name: 'e2e-scoped', role: ApiKeyRole.ADMIN, allowedSessions: [sessA] })
     ).rawKey;
-    adminKey = (await authService.createApiKey({ name: 'e2e-admin', role: ApiKeyRole.ADMIN })).rawKey;
-    throwawayId = (await authService.createApiKey({ name: 'e2e-throwaway', role: ApiKeyRole.VIEWER })).apiKey.id;
+    adminKey = (await createTestApiKey(app, { name: 'e2e-admin', role: ApiKeyRole.ADMIN })).rawKey;
+    throwawayId = (await createTestApiKey(app, { name: 'e2e-throwaway', role: ApiKeyRole.VIEWER })).apiKey.id;
   });
 
   afterAll(async () => {
@@ -231,8 +230,7 @@ describe('Session-scoped query endpoints (e2e)', () => {
     let soleAdminId: string;
 
     beforeEach(async () => {
-      const authService = app.get(AuthService);
-      const created = await authService.createApiKey({ name: 'e2e-sole-admin', role: ApiKeyRole.ADMIN });
+      const created = await createTestApiKey(app, { name: 'e2e-sole-admin', role: ApiKeyRole.ADMIN });
       soleAdminKey = created.rawKey;
       soleAdminId = created.apiKey.id;
 
@@ -280,8 +278,7 @@ describe('Session-scoped query endpoints (e2e)', () => {
     });
 
     it('still allows the mutation once another unscoped admin exists', async () => {
-      const authService = app.get(AuthService);
-      const second = await authService.createApiKey({ name: 'e2e-second-admin', role: ApiKeyRole.ADMIN });
+      const second = await createTestApiKey(app, { name: 'e2e-second-admin', role: ApiKeyRole.ADMIN });
 
       await request(app.getHttpServer())
         .put(`/api/auth/api-keys/${soleAdminId}`)
