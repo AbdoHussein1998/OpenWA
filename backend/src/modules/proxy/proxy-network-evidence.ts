@@ -7,7 +7,7 @@ import { publicAddress } from './proxy-configuration.policy';
 
 const MAX_BYTES = 128 * 1024;
 const MAX_VALIDITY_MS = 24 * 60 * 60 * 1000;
-const VERIFIER = 'alhakim-network-v1';
+const VERIFIER = 'alhakim-network-v2';
 const sha256 = (value: string | Buffer): string => createHash('sha256').update(value).digest('hex');
 const digest = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const exact = (value: unknown, keys: readonly string[]): value is Record<string, unknown> =>
@@ -25,6 +25,7 @@ export interface NetworkEvidenceSettings {
   readonly publicKey: KeyObject;
   readonly fileSha256: string;
   readonly deploymentSha256: string;
+  readonly observerSha256: string;
 }
 /** A deployment-owned trust root, not package metadata or an HTTP input. */
 export function parseNetworkEvidenceSettings(env: Record<string, unknown>): NetworkEvidenceSettings {
@@ -32,10 +33,12 @@ export function parseNetworkEvidenceSettings(env: Record<string, unknown>): Netw
     const file = env.PROXY_NETWORK_EVIDENCE_FILE;
     const fileSha256 = env.PROXY_NETWORK_EVIDENCE_SHA256;
     const deploymentSha256 = env.PROXY_NETWORK_DEPLOYMENT_SHA256;
-    if (typeof file !== 'string' || !isAbsolute(file) || file.includes('\0') || !digest(fileSha256) || !digest(deploymentSha256)) throw invalid();
+    const observerSha256 = env.PROXY_NETWORK_OBSERVER_SHA256;
+    if (typeof file !== 'string' || !isAbsolute(file) || file.includes('\0') ||
+        !digest(fileSha256) || !digest(deploymentSha256) || !digest(observerSha256)) throw invalid();
     const publicKey = createPublicKey({ key: base64(env.PROXY_NETWORK_EVIDENCE_PUBLIC_KEY), format: 'der', type: 'spki' });
     if (publicKey.asymmetricKeyType !== 'ed25519') throw invalid();
-    return { file, publicKey, fileSha256, deploymentSha256 };
+    return { file, publicKey, fileSha256, deploymentSha256, observerSha256 };
   } catch { throw invalid(); }
 }
 export interface EvidenceRuntime {
@@ -53,10 +56,10 @@ export function evidenceRuntimeIdentity(runtime: EvidenceRuntime, deploymentSha2
     const library: unknown = JSON.parse(runtime.key);
     if (!exact(library, ['name','version']) || library.name !== '@whiskeysockets/baileys' ||
         typeof library.version !== 'string' || !/^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$/.test(library.version)) return;
-    // Phase 16 invalidates pre-hardening runtime identities; an omitted media payload
-    // is NOT a passing mediaDownload canary. The release gate remains closed.
-    return sha256(JSON.stringify([VERIFIER, 'phase16-media-route-fence', deploymentSha256, runtime.engine, library.name, library.version,
-      process.platform, process.arch, process.version, process.versions.openssl,
+    // The deployment pin binds the image, including proxy libraries and host policy.
+    return sha256(JSON.stringify([VERIFIER, 'baileys-node-agent-and-fetch-dispatcher', deploymentSha256,
+      runtime.engine, library.name, library.version, process.platform, process.arch, process.version,
+      process.versions.openssl, process.versions.undici ?? '',
       process.env.BAILEYS_WA_VERSION ?? '', process.env.BAILEYS_SYNC_FULL_HISTORY ?? '',
       process.env.BAILEYS_BROWSER_NAME ?? '', process.env.BAILEYS_MARK_ONLINE_ON_CONNECT ?? '',
       process.env.MEDIA_DOWNLOAD_ENABLED ?? '', process.env.NODE_USE_ENV_PROXY ?? '', process.env.NODE_OPTIONS ?? '']));
@@ -66,9 +69,8 @@ export function evidenceRuntimeIdentity(runtime: EvidenceRuntime, deploymentSha2
  * enforcement. No credential values (or password-derived hashes) enter evidence. */
 export function evidenceRouteIdentity(network: ProxyNetworkConfig): string | undefined {
   if (isIP(network.host) !== 4 || !publicAddress(network.host) ||
-      !['http','https','socks4','socks5'].includes(network.protocol) ||
-      !Number.isSafeInteger(network.port) || network.port < 1 || network.port > 65535 ||
-      (network.protocol === 'socks4' && network.authentication)) return;
+      !['http','https'].includes(network.protocol) ||
+      !Number.isSafeInteger(network.port) || network.port < 1 || network.port > 65535) return;
   return sha256(JSON.stringify([network.protocol, network.host, network.port,
     network.authentication ? 'username-password' : 'none']));
 }
@@ -76,13 +78,26 @@ interface EvidenceEntry {
   readonly routeSha256: string;
   readonly checkedAtMs: number;
   readonly expiresAtMs: number;
+  readonly observationsSha256: string;
 }
 export interface NetworkEvidenceSnapshot {
   readonly fileSha256: string;
   readonly runtimeSha256: string;
   readonly entries: ReadonlyMap<string, EvidenceEntry>;
 }
-const checks = ['websocket','mediaUpload','mediaDownload','auxiliaryRequests','proxyUnavailable','authenticationFailure','directEgressBlocked'] as const;
+const checks = ['websocket', 'mediaUpload', 'mediaDownload', 'mediaRetry', 'auxiliaryRequests',
+  'proxyUnavailable', 'authenticationFailure', 'directEgressBlocked', 'directControl'] as const;
+const observationKeys = ['proxyConnections', 'proxiedOriginRequests', 'directOriginRequests',
+  'unexpectedDnsRequests', 'unexpectedIpv6Requests'] as const;
+
+function validObservations(value: unknown): boolean {
+  if (!exact(value, observationKeys)) return false;
+  const { proxyConnections, proxiedOriginRequests, directOriginRequests,
+    unexpectedDnsRequests, unexpectedIpv6Requests } = value;
+  return typeof proxyConnections === 'number' && Number.isSafeInteger(proxyConnections) && proxyConnections > 0 &&
+    typeof proxiedOriginRequests === 'number' && Number.isSafeInteger(proxiedOriginRequests) && proxiedOriginRequests > 0 &&
+    directOriginRequests === 0 && unexpectedDnsRequests === 0 && unexpectedIpv6Requests === 0;
+}
 /** Authenticate the exact signed payload bytes before parsing them. Do not accept a
  * declared capability, a generic proxy probe, or an unsigned successful result. */
 export function verifyNetworkEvidence(bytes: Buffer, settings: NetworkEvidenceSettings, runtimeSha256: string): NetworkEvidenceSnapshot {
@@ -94,18 +109,22 @@ export function verifyNetworkEvidence(bytes: Buffer, settings: NetworkEvidenceSe
     const signature = base64(envelope.signature);
     if (signature.length !== 64 || !verify(null, payload, settings.publicKey, signature)) throw invalid();
     const report: unknown = JSON.parse(payload.toString('utf8'));
-    if (!exact(report, ['schemaVersion','verifierVersion','deploymentSha256','runtimeSha256','entries']) ||
-        report.schemaVersion !== 1 || report.verifierVersion !== VERIFIER ||
+    if (!exact(report, ['schemaVersion','verifierVersion','deploymentSha256','runtimeSha256','observerSha256','entries']) ||
+        report.schemaVersion !== 2 || report.verifierVersion !== VERIFIER || report.observerSha256 !== settings.observerSha256 ||
         report.deploymentSha256 !== settings.deploymentSha256 || report.runtimeSha256 !== runtimeSha256 ||
         !Array.isArray(report.entries) || report.entries.length < 1 || report.entries.length > 256) throw invalid();
     const entries = new Map<string, EvidenceEntry>();
     for (const entry of report.entries) {
-      if (!exact(entry,['routeSha256','checkedAtMs','expiresAtMs','checks']) || !digest(entry.routeSha256) ||
+      if (!exact(entry,['routeSha256','checkedAtMs','expiresAtMs','checks','observations','observationsSha256']) ||
+          !digest(entry.routeSha256) || !digest(entry.observationsSha256) || !validObservations(entry.observations) ||
           typeof entry.checkedAtMs !== 'number' || !Number.isSafeInteger(entry.checkedAtMs) || entry.checkedAtMs < 0 ||
           typeof entry.expiresAtMs !== 'number' || !Number.isSafeInteger(entry.expiresAtMs) ||
           entry.expiresAtMs <= entry.checkedAtMs || entry.expiresAtMs - entry.checkedAtMs > MAX_VALIDITY_MS ||
           !exact(entry.checks, checks) || !checks.every(key => (entry.checks as Record<string,unknown>)[key] === true) || entries.has(entry.routeSha256)) throw invalid();
-      entries.set(entry.routeSha256, Object.freeze({routeSha256:entry.routeSha256,checkedAtMs:entry.checkedAtMs,expiresAtMs:entry.expiresAtMs}));
+      entries.set(entry.routeSha256, Object.freeze({
+        routeSha256: entry.routeSha256, checkedAtMs: entry.checkedAtMs, expiresAtMs: entry.expiresAtMs,
+        observationsSha256: entry.observationsSha256,
+      }));
     }
     return {fileSha256:settings.fileSha256,runtimeSha256,entries};
   } catch { throw invalid(); }

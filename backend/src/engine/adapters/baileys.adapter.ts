@@ -12,7 +12,7 @@ import { BaileysGroups } from './baileys-groups';
 import { BaileysHistory, toUnixSeconds } from './baileys-history';
 import { type BaileysEngineHost } from './baileys-host';
 import { BaileysLifecycle } from './baileys-lifecycle';
-import { allowsStandaloneBaileysMediaDownload } from '../network/effective-network-config';
+import { allowsDirectEngineFetch, allowsStandaloneBaileysMediaDownload } from '../network/effective-network-config';
 import { BaileysMessaging } from './baileys-messaging';
 import { BaileysStatus } from './baileys-status';
 import {
@@ -132,6 +132,7 @@ export class BaileysAdapter implements IWhatsAppEngine {
       getSocket: () => this.sock!,
       getSocketOrNull: () => this.sock,
       allowsStandaloneMediaDownload: () => allowsStandaloneBaileysMediaDownload(this.config),
+      allowsPublicUrlFetch: () => allowsDirectEngineFetch(this.config),
       logger: this.logger,
       toNeutralJid: jid => this.sessionStore.toNeutralJid(jid),
       normalizedSelfJid: () => this.normalizedSelfJid(),

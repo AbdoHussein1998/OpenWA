@@ -249,6 +249,8 @@ export class BrowserManagedCdpProbeHarness {
       birth = { pid: inspected.pid, birthId: inspected.birthId, commandLine: inspected.commandLine };
       if (!this.inspector.inspectGroup(birth.pid).some(member => member.pid === birth!.pid))
         refuse('PROCESS_GROUP_NOT_ISOLATED');
+      if (!this.inspector.inspectSession(birth.pid).some(member => member.pid === birth!.pid))
+        refuse('PROCESS_SESSION_NOT_ISOLATED');
       const deadline = Date.now() + startupTimeoutMs;
       const filename = this.bootstrap.endpointFile(profilePath);
       while (Date.now() < deadline) {
@@ -294,7 +296,7 @@ export class BrowserManagedCdpProbeHarness {
         connection: { mode: 'cdp', browserWSEndpoint: endpoint },
         ownership: { sessionId: identity.sessionId, ownerToken: identity.ownerToken, browserPid: birth.pid },
         isAlive: async () => !!this.inspector.assertIdentical(birth!) ||
-          this.inspector.inspectGroup(birth!.pid).length > 0,
+          this.inspector.inspectSession(birth!.pid).length > 0,
         stop: async () => {
           await options.lease.assertCurrent();
           this.inspector.assertIdentical(birth!);
@@ -335,13 +337,13 @@ export class BrowserManagedCdpProbeHarness {
           if (status.trackedProcessCount === 0 && !status.containerRunning) break;
           await sleep(100);
         }
-        if (this.inspector.inspectGroup(birth!.pid).length > 0)
+        if (this.inspector.inspectSession(birth!.pid).length > 0)
           refuse('RUNTIME_ORPHANED_PROCESS_GROUP');
         await supervisor!.verifyStoppedAndDispose(owner!);
         await this.removeKnownChromeSingletonSymlinks(profilePath);
         if (options.persistentProfilePath) this.removeVerifiedCdpPortFile(profilePath);
         await scratch.releaseAfterVerifiedStop(async () => !this.inspector.assertIdentical(birth!) &&
-          this.inspector.inspectGroup(birth!.pid).length === 0);
+          this.inspector.inspectSession(birth!.pid).length === 0);
       };
       const stopAndVerify = () => {
         if (!stopPromise) stopPromise = doStop().catch(error => { stopPromise = undefined; throw error; });
@@ -371,11 +373,11 @@ export class BrowserManagedCdpProbeHarness {
       // Keep scratch and the external lease for operator reconciliation, even
       // if our first /proc sample failed or the root exited before attestation.
       if (!child || (birth && !this.inspector.assertBirth(birth) &&
-          this.inspector.inspectGroup(birth.pid).length === 0)) {
+          this.inspector.inspectSession(birth.pid).length === 0)) {
         try {
           await this.removeKnownChromeSingletonSymlinks(profilePath);
           await scratch.releaseAfterVerifiedStop(async () => !child ||
-            !!birth && !this.inspector.assertIdentical(birth) && this.inspector.inspectGroup(birth.pid).length === 0);
+            !!birth && !this.inspector.assertIdentical(birth) && this.inspector.inspectSession(birth.pid).length === 0);
         }
         catch { /* never mask the primary failure */ }
       }

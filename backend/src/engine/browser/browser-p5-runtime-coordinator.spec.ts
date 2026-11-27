@@ -51,6 +51,24 @@ describe('P5 direct launch coordinator', () => {
       .rejects.toMatchObject({ code: 'PROXY_AUTHENTICATION_UNSUPPORTED' });
   });
 
+  it('removes inherited proxy settings from the child environment only', async () => {
+    const original = process.env.HTTP_PROXY;
+    process.env.HTTP_PROXY = 'http://fixture.invalid:8080';
+    try {
+      const network = normalizeLegacyNetwork({ proxyUrl: 'http://proxy:8080' });
+      const launch = await coordinator(makeDriver()).prepareDirectLaunch({ ...input, network });
+      expect(launch.puppeteer.env).toBeDefined();
+      expect(launch.puppeteer.env).not.toHaveProperty('HTTP_PROXY');
+      expect(process.env.HTTP_PROXY).toBe('http://fixture.invalid:8080');
+      await expect(coordinator(makeDriver()).prepareDirectLaunch({
+        ...input, network, configuredArgs: ['--host-resolver-rules=MAP * 127.0.0.1'],
+      })).rejects.toMatchObject({ code: 'PROXY_ROUTING_UNSUPPORTED' });
+    } finally {
+      if (original === undefined) delete process.env.HTTP_PROXY;
+      else process.env.HTTP_PROXY = original;
+    }
+  });
+
   it('preserves the legacy Puppeteer options, strict executable provenance and ownership flags', async () => {
     const driver = makeDriver();
     const launch = await coordinator(driver).prepareDirectLaunch(input);

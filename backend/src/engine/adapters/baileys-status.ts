@@ -9,6 +9,7 @@ import { resolveMediaBuffer } from './baileys-messaging';
  * delegate never touches lifecycle state directly.
  */
 export interface BaileysStatusHost {
+  allowsPublicUrlFetch?(): boolean;
   ensureReady(): void;
   /** Post-ensureReady socket handle — call host.ensureReady() first. */
   getSocket(): WASocket;
@@ -48,7 +49,7 @@ export class BaileysStatus {
     options: StatusPostOptions,
   ): Promise<StatusResult> {
     this.host.ensureReady();
-    const { data, mimetype } = await resolveMediaBuffer(media);
+    const { data, mimetype } = await resolveMediaBuffer(media, this.host.allowsPublicUrlFetch?.());
     // A voice status carries no caption: WhatsApp has nowhere to render one on a status voice note,
     // and `ptt` is what makes it a voice note rather than an audio file. Baileys reads that same flag
     // to decide a status may take a background colour, so the colour `postStatus` already forwards
@@ -99,6 +100,7 @@ export class BaileysStatus {
       statusJidList,
       backgroundColor: options.backgroundColor,
       font: options.font,
+      ...(this.host.allowsPublicUrlFetch?.() === false && { getUrlInfo: async () => undefined }),
     });
     return this.toStatusResult(sent);
   }

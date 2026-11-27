@@ -6,6 +6,8 @@ import { LogLevel } from '../../common/services/logger.service';
 import * as path from 'path';
 import * as fs from 'fs';
 import type { Agent } from 'https';
+import type { Dispatcher } from 'undici';
+import { createBaileysFetchDispatcher } from '../network/baileys-fetch-dispatcher';
 import * as qrcode from 'qrcode';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import { SocksProxyAgent } from 'socks-proxy-agent';
@@ -43,6 +45,8 @@ const BAILEYS_RETIREMENT_TIMEOUT_MS = 10_000;
 interface BaileysTransport {
   ended: boolean;
   agent?: Agent;
+  dispatcher?: Dispatcher;
+  closing?: Promise<void>;
   socketCreated: boolean;
 }
 
@@ -55,7 +59,7 @@ const SOCKET_EVENTS = [
 
 /**
  * Build the Node-layer agent for a session egress proxy (#859). Both the WhatsApp WebSocket
- * (`agent`) and media up/downloads (`fetchAgent`) ride it; credentials stay in the URL and are
+ * (`agent`) and Node HTTPS media uploads (`fetchAgent`) ride it; credentials stay in the URL and are
  * authenticated on the socket itself, so none of the Chromium CDP auth timing the wwjs engine is
  * exposed to applies here. The scheme set matches the create-session DTO validator; anything else
  * (a pre-validation DB row) throws, failing the session closed rather than silently going direct.
@@ -69,8 +73,9 @@ export function createProxyAgent(proxyUrl: string, proxyType?: NetworkProxyProto
 function createProxyAgentFromNetwork(network: ProxyNetworkConfig): Agent {
   try {
     const url = proxyAgentUrl(network);
-    return network.protocol === 'http' || network.protocol === 'https'
-      ? new HttpsProxyAgent(url) : new SocksProxyAgent(url);
+    if (network.protocol === 'http' || network.protocol === 'https') return new HttpsProxyAgent(url);
+    // Resolve WhatsApp destinations at the SOCKS5 proxy instead of using local DNS.
+    return new SocksProxyAgent(network.protocol === 'socks5' ? url.replace(/^socks5:/, 'socks5h:') : url);
   } catch {
     throw new NetworkConfigurationError('PROXY_AGENT_CREATION_FAILED');
   }
@@ -149,6 +154,7 @@ export class BaileysLifecycle {
   private readonly versionResolver: BaileysVersionResolver;
   private pendingConnect?: Promise<void>;
   private readonly transports = new Map<WASocket, BaileysTransport>();
+  private untrackedSocketCreation = false;
   private readonly pendingCredentialWrites = new Set<Promise<void>>();
   private retirement?: Promise<void>;
   private reconnectAttempts = 0;
@@ -220,17 +226,19 @@ export class BaileysLifecycle {
 
   private async connectInner(): Promise<void> {
     if (this.intentionalClose) return;
+    if (this.untrackedSocketCreation) throw new Error('BAILEYS_TRANSPORT_UNVERIFIED');
     if (this.host.config.assertRouteCurrent) await this.host.config.assertRouteCurrent();
     if (this.intentionalClose) return;
     this.setStatus(EngineStatus.INITIALIZING);
     // Build the egress proxy agent BEFORE any auth-state I/O so an unusable proxy value fails the
     // session (engine_error) instead of silently connecting direct (#859).
-    let proxyAgent: Agent | undefined;
+    const transport: BaileysTransport = { ended: false, socketCreated: false };
     try {
       const network = resolveEngineNetwork({ network: this.host.config.network, proxyUrl: this.host.config.proxyUrl,
         proxyType: this.host.config.proxyType });
       if (network.mode === 'proxy') {
-        proxyAgent = createProxyAgentFromNetwork(network);
+        transport.dispatcher = createBaileysFetchDispatcher(network);
+        transport.agent = createProxyAgentFromNetwork(network);
         lifecycleEvent(this.host.logger, LogLevel.INFO, 'engine.proxy.configuration_prepared', 'connect',
           'Baileys proxy agent constructed; connectivity not verified', { sessionId: this.host.config.sessionId,
             engineType: 'baileys', proxyScheme: network.protocol, proxyEnabled: true, status: 'succeeded' });
@@ -241,18 +249,21 @@ export class BaileysLifecycle {
         });
       }
     } catch (error) {
+      await transport.dispatcher?.destroy().catch(() => undefined);
       lifecycleEvent(this.host.logger, LogLevel.WARN, 'engine.proxy.configuration_refused', 'connect', 'Baileys proxy configuration refused', {
         sessionId: this.host.config.sessionId, engineType: 'baileys', proxyScheme: proxyScheme(this.host.config.proxyUrl ?? ''),
         status: 'failed', reasonCode: error instanceof NetworkConfigurationError ? error.code : 'PROXY_AGENT_CREATION_FAILED',
       });
       throw error;
     }
-    const transport: BaileysTransport = { ended: false, agent: proxyAgent, socketCreated: false };
     try {
       await this.openSocket(transport);
     } finally {
       // Once a socket is created, its transport owns the agent until it ends.
-      if (!transport.socketCreated) proxyAgent?.destroy();
+      if (!transport.socketCreated) {
+        transport.agent?.destroy();
+        await transport.dispatcher?.destroy();
+      }
     }
   }
 
@@ -301,14 +312,22 @@ export class BaileysLifecycle {
 
     if (this.host.config.assertRouteCurrent) await this.host.config.assertRouteCurrent();
     if (this.intentionalClose) return;
+    // Baileys rc14 types options as the standard RequestInit, which does not
+    // declare Node Fetch's dispatcher extension. The installed runtime forwards it.
+    const requestOptions: (RequestInit & { dispatcher: Dispatcher }) | undefined =
+      transport.dispatcher && { dispatcher: transport.dispatcher };
+    // rc14 opens the WebSocket within the constructor. A throw before it
+    // returns can leave a launch without a handle, so retain the obligation.
+    this.untrackedSocketCreation = true;
     const sock = b.default({
       auth: state,
       version,
       browser: BAILEYS_BROWSER,
       printQRInTerminal: false,
-      // Session egress proxy (#859): the WS and media transfers share one agent; undefined = direct.
+      // WS/uploads consume a Node agent. Fetch uses a distinct dispatcher.
       agent: proxyAgent,
       fetchAgent: proxyAgent,
+      ...(requestOptions && { options: requestOptions }),
       // Enable the initial sync. Baileys defaults `shouldSyncHistoryMessage` to `() => !!syncFullHistory`,
       // so leaving both unset disables ALL history + app-state sync - no contacts, chats, recent history,
       // or lid->phone mappings ever arrive (the address-book app-state sync only runs once history sync is
@@ -341,9 +360,10 @@ export class BaileysLifecycle {
     this.sock = sock;
     transport.socketCreated = true;
     this.transports.set(sock, transport);
-    sock.registerSocketEndHandler?.(() => {
+    this.untrackedSocketCreation = false;
+    sock.registerSocketEndHandler?.(async () => {
       transport.ended = true;
-      this.releaseClosedTransport(sock, transport);
+      await this.releaseClosedTransport(sock, transport);
     });
 
     sock.ev.on(
@@ -674,10 +694,17 @@ export class BaileysLifecycle {
     return Promise.resolve();
   }
 
-  private releaseClosedTransport(sock: WASocket, transport: BaileysTransport): void {
+  private async releaseClosedTransport(sock: WASocket, transport: BaileysTransport): Promise<void> {
     if (this.transports.get(sock) !== transport || !transport.ended || sock.ws.isClosed !== true) return;
-    transport.agent?.destroy();
-    this.transports.delete(sock);
+    transport.closing ??= (async () => {
+      transport.agent?.destroy();
+      await transport.dispatcher?.destroy();
+      if (this.transports.get(sock) === transport) this.transports.delete(sock);
+    })().catch(error => {
+      transport.closing = undefined;
+      throw error;
+    });
+    await transport.closing;
   }
 
   /**
@@ -718,9 +745,9 @@ export class BaileysLifecycle {
     for (const [sock, transport] of this.transports) {
       for (const event of SOCKET_EVENTS) sock.ev.removeAllListeners(event);
       if (!transport.ended) await sock.end(undefined);
-      this.releaseClosedTransport(sock, transport);
+      await this.releaseClosedTransport(sock, transport);
     }
-    if (this.transports.size) throw new Error('BAILEYS_TRANSPORT_UNVERIFIED');
+    if (this.transports.size || this.untrackedSocketCreation) throw new Error('BAILEYS_TRANSPORT_UNVERIFIED');
     await Promise.all(this.pendingCredentialWrites);
     // The caller owns durable state and notifications after its ownership recheck.
     this.setStatus(EngineStatus.DISCONNECTED, false);

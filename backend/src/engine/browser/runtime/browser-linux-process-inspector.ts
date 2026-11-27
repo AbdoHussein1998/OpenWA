@@ -10,10 +10,12 @@ export class BrowserNativeOwnershipError extends Error {
 function denied(code: string): never { throw new BrowserNativeOwnershipError(code); }
 
 /**
- * Linux-only process identity: start ticks from /proc/PID/stat (field 22) plus
- * unmodified cmdline. PID reuse or unreadable procfs never authorizes killing.
+ * Linux-only process identity includes boot, PID namespace, and start ticks
+ * from /proc/PID/stat (field 22), alongside the observed command line.
  */
 export class BrowserLinuxProcessInspector {
+  private namespaceIdentity?: string;
+
   private requireLinux(): void {
     if (process.platform !== 'linux') denied('RUNTIME_OS_INSPECTION_UNSUPPORTED');
   }
@@ -46,7 +48,16 @@ export class BrowserLinuxProcessInspector {
     if (cmd!.length > 256 * 1024 || cmd!.length < 1) denied('PROCESS_INVENTORY_UNAVAILABLE');
     const commandLine = cmd!.toString('utf8').split('\0').filter(Boolean).join(' ');
     if (!commandLine) denied('PROCESS_INVENTORY_UNAVAILABLE');
-    return { pid, parentPid: Number(fields[1]), birthId: fields[19], commandLine };
+    if (!this.namespaceIdentity) {
+      try {
+        const bootId = fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+        const pidNamespace = fs.readlinkSync('/proc/self/ns/pid');
+        if (!/^[\da-f-]{36}$/.test(bootId) || !/^pid:\[\d+\]$/.test(pidNamespace))
+          denied('PROCESS_INVENTORY_UNAVAILABLE');
+        this.namespaceIdentity = `${bootId}:${pidNamespace}`;
+      } catch { denied('PROCESS_INVENTORY_UNAVAILABLE'); }
+    }
+    return { pid, parentPid: Number(fields[1]), birthId: `${this.namespaceIdentity}:${fields[19]}`, commandLine };
   }
 
   inventory(): BrowserProcessInventory {
@@ -82,8 +93,18 @@ export class BrowserLinuxProcessInspector {
   /** A dedicated setsid() process group survives launcher death and lets the
    * probe detect still-running orphan workers before releasing scratch. */
   inspectGroup(processGroupId: number): BrowserInspectedProcess[] {
+    return this.inspectProcessMembership(processGroupId, 2);
+  }
+
+  /** Observe workers moved to another process group within the original OS
+   * session. This is an extra stop fence, with no authority to signal them. */
+  inspectSession(sessionId: number): BrowserInspectedProcess[] {
+    return this.inspectProcessMembership(sessionId, 3);
+  }
+
+  private inspectProcessMembership(id: number, field: 2 | 3): BrowserInspectedProcess[] {
     this.requireLinux();
-    if (!Number.isSafeInteger(processGroupId) || processGroupId < 1)
+    if (!Number.isSafeInteger(id) || id < 1)
       denied('PROCESS_GROUP_INVALID');
     let entries: string[];
     try { entries = fs.readdirSync('/proc').filter(name => /^\d+$/.test(name)); }
@@ -100,8 +121,8 @@ export class BrowserLinuxProcessInspector {
       const end = stat!.lastIndexOf(')');
       if (end < 1) denied('PROCESS_INVENTORY_UNAVAILABLE');
       const fields = stat!.slice(end + 2).trim().split(/\s+/);
-      if (fields.length < 20 || !/^\d+$/.test(fields[2])) denied('PROCESS_INVENTORY_UNAVAILABLE');
-      if (Number(fields[2]) === processGroupId && fields[0] !== 'Z' && fields[0] !== 'X') {
+      if (fields.length < 20 || !/^\d+$/.test(fields[field])) denied('PROCESS_INVENTORY_UNAVAILABLE');
+      if (Number(fields[field]) === id && fields[0] !== 'Z' && fields[0] !== 'X') {
         const info = this.inspect(pid);
         if (info) members.push(info);
       }

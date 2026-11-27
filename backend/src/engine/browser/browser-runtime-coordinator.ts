@@ -24,6 +24,7 @@ export interface DirectPuppeteerLaunchOptions {
   userDataDir: string;
   executablePath: string;
   protocolTimeout?: number;
+  env?: NodeJS.ProcessEnv;
 }
 
 /** Input is produced only after the caller has acquired the session profile lease. */
@@ -195,12 +196,12 @@ export class BrowserRuntimeCoordinator {
     // An explicit direct route must not inherit a machine-level system proxy.
     // For proxied sessions, remove Chromium's implicit loopback bypass and
     // disable QUIC. These flags are defense in depth, NOT host egress proof.
-    const proxyHardeningFlag = /^(?:--?|\/)(?:enable-quic|disable-quic|force-webrtc-ip-handling-policy)(?:=|$)/i;
+    const proxyHardeningFlag = /^(?:--?|\/)(?:enable-quic|disable-quic|force-webrtc-ip-handling-policy|host-resolver-rules|host-rules|enable-background-networking)(?:=|$)/i;
     if (network.mode === 'proxy' && [...input.configuredArgs, ...prepared.vendorArgs].some(arg => proxyHardeningFlag.test(arg)))
       throw new NetworkConfigurationError('PROXY_ROUTING_UNSUPPORTED');
     const configuredArgs = network.mode === 'proxy'
       ? [...input.configuredArgs, `--proxy-server=${proxyServer(network)}`, '--proxy-bypass-list=<-loopback>',
-        '--disable-quic', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp']
+        '--disable-quic', '--disable-background-networking', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp']
       : input.network ? [...input.configuredArgs, '--no-proxy-server'] : input.configuredArgs;
     const args = createBrowserLaunchArgs(
       input.sessionId,
@@ -231,6 +232,8 @@ export class BrowserRuntimeCoordinator {
         handleSIGHUP: false,
         userDataDir: input.profilePath,
         executablePath: prepared.executablePath,
+        ...(input.network && { env: Object.fromEntries(Object.entries(process.env)
+          .filter(([name]) => !/^(?:http|https|all|no|ftp)_proxy$/i.test(name))) }),
         ...(protocolTimeout !== undefined ? { protocolTimeout } : {}),
       },
     };

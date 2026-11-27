@@ -43,4 +43,4 @@ Extend provider descriptor into canonical runtime fingerprint: engine/library ex
 
 ## G2 completion
 
-Source tests plus actual controlled Docker engine canaries; store redacted observations, exact artifact and dependency fingerprints, policy and command results. If isolation cannot be implemented on current V3 host, mark blocked, do not enable. Submit runtime proof contract, required migration/deploy changes and docs. Agent 4 independently repeats live acceptance. See [architecture](docs/runtime-network/architecture.md), [workflow](docs/runtime-network/workflow.md), [classes](docs/runtime-network/classes.md).
+Source tests plus actual controlled Docker engine canaries; store redacted observations, exact artifact and dependency fingerprints, policy and command results. If isolation cannot be implemented on current V3 host, mark blocked, do not enable. Submit runtime proof contract, required migration/deploy changes and docs. Agent 4 independently repeats live acceptance. See [architecture](../backend/docs/runtime-network/architecture.md), [workflow](../backend/docs/runtime-network/workflow.md), [classes](../backend/docs/runtime-network/classes.md).

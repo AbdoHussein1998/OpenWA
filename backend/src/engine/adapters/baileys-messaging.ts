@@ -32,6 +32,7 @@ import { BAILEYS_QUERY_BUDGET_MS, withQueryDeadline } from './baileys-query-dead
  * delegate never touches lifecycle state directly.
  */
 export interface BaileysMessagingHost {
+  allowsPublicUrlFetch?(): boolean;
   ensureReady(): void;
   /** Post-ensureReady socket handle — call host.ensureReady() first. */
   getSocket(): WASocket;
@@ -113,11 +114,12 @@ async function toWebpSticker(data: Buffer, mimetype: string): Promise<Buffer> {
 }
 
 /** Resolve a MediaInput's data (Buffer | base64 string | http(s) URL) to bytes + mimetype. */
-export async function resolveMediaBuffer(media: MediaInput): Promise<{ data: Buffer; mimetype: string }> {
+export async function resolveMediaBuffer(media: MediaInput, allowRemoteFetch = true): Promise<{ data: Buffer; mimetype: string }> {
   if (Buffer.isBuffer(media.data)) {
     return { data: media.data, mimetype: media.mimetype };
   }
   if (/^https?:\/\//i.test(media.data)) {
+    if (!allowRemoteFetch) throw new BadRequestException('URL media is unavailable for this proxy route. Supply file bytes.');
     const fetched = await loadRemoteMediaBuffer(media.data);
     // A generic placeholder mimetype (buildMediaInput's 'application/octet-stream' default when the
     // caller supplied none) carries no real signal — defer to the fetched response content-type,
@@ -159,7 +161,7 @@ export class BaileysMessaging {
     // not only when a preview was asked for.
     const options = {
       ...(this.withEphemeral(jid) ?? {}),
-      getUrlInfo: (text: string) => generateSafeLinkPreview(text),
+      getUrlInfo: (text: string) => this.getUrlPreview(text),
       // Merged rather than assigned: getUrlInfo above must survive, or the library's own vulnerable
       // preview generator becomes reachable again on quoted sends only.
       ...((await this.quoteOption(sendOptions?.quotedMessageId)) ?? {}),
@@ -294,7 +296,7 @@ export class BaileysMessaging {
 
   async sendImageMessage(chatId: string, media: MediaInput): Promise<MessageResult> {
     this.host.ensureReady();
-    const { data, mimetype } = await resolveMediaBuffer(media);
+    const { data, mimetype } = await resolveMediaBuffer(media, this.host.allowsPublicUrlFetch?.());
     return this.sendContent(
       chatId,
       {
@@ -309,7 +311,7 @@ export class BaileysMessaging {
 
   async sendVideoMessage(chatId: string, media: MediaInput): Promise<MessageResult> {
     this.host.ensureReady();
-    const { data, mimetype } = await resolveMediaBuffer(media);
+    const { data, mimetype } = await resolveMediaBuffer(media, this.host.allowsPublicUrlFetch?.());
     return this.sendContent(
       chatId,
       {
@@ -324,7 +326,7 @@ export class BaileysMessaging {
 
   async sendAudioMessage(chatId: string, media: MediaInput): Promise<MessageResult> {
     this.host.ensureReady();
-    const { data, mimetype } = await resolveMediaBuffer(media);
+    const { data, mimetype } = await resolveMediaBuffer(media, this.host.allowsPublicUrlFetch?.());
     return this.sendContent(
       chatId,
       // Audio carries no caption, so a mention here tags the recipient through contextInfo without
@@ -338,7 +340,7 @@ export class BaileysMessaging {
 
   async sendDocumentMessage(chatId: string, media: MediaInput): Promise<MessageResult> {
     this.host.ensureReady();
-    const { data, mimetype } = await resolveMediaBuffer(media);
+    const { data, mimetype } = await resolveMediaBuffer(media, this.host.allowsPublicUrlFetch?.());
     return this.sendContent(
       chatId,
       {
@@ -376,7 +378,7 @@ export class BaileysMessaging {
 
   async sendStickerMessage(chatId: string, media: MediaInput): Promise<MessageResult> {
     this.host.ensureReady();
-    const { data, mimetype } = await resolveMediaBuffer(media);
+    const { data, mimetype } = await resolveMediaBuffer(media, this.host.allowsPublicUrlFetch?.());
     // A sticker has neither text nor caption, but stickerMessage carries a contextInfo like every
     // other content type, so a mention still tags the participant. The route accepts the field
     // (send-sticker shares SendMediaMessageDto) and docs/06 lists it among the media sends that
@@ -597,7 +599,12 @@ export class BaileysMessaging {
    */
   private previewSafeOptions(content: AnyMessageContent, options?: MiscMessageGenerationOptions) {
     if (!('text' in content)) return options;
-    return { ...(options ?? {}), getUrlInfo: (text: string) => generateSafeLinkPreview(text) };
+    return { ...(options ?? {}), getUrlInfo: (text: string) => this.getUrlPreview(text) };
+  }
+
+  private async getUrlPreview(text: string) {
+    if (this.host.allowsPublicUrlFetch?.() === false) return undefined;
+    return generateSafeLinkPreview(text);
   }
 
   private async sendContent(

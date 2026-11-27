@@ -155,6 +155,10 @@ describe('I3 isolated runtime and CDP safety', () => {
       const snapshot = inspector.inspect(child.pid!);
       assert.ok(snapshot && snapshot.birthId && snapshot.commandLine);
       assert.ok(inspector.inspectGroup(child.pid!).some(p => p.pid === child.pid));
+      assert.ok(inspector.inspectSession(child.pid!).some(p => p.pid === child.pid));
+      assert.ok(snapshot.birthId.startsWith(
+        `${fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim()}:${fs.readlinkSync('/proc/self/ns/pid')}:`,
+      ));
       assert.ok(inspector.assertIdentical(snapshot));
       assert.throws(() => inspector.assertIdentical({ ...snapshot, birthId: 'forged' }),
         (e: any) => e.code === 'PROCESS_IDENTITY_CHANGED');

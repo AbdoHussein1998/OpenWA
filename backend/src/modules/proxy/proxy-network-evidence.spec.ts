@@ -9,18 +9,23 @@ const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 const now = 1800000000000;
 const deployment = 'a'.repeat(64);
 const runtime = 'b'.repeat(64);
+const observer = 'd'.repeat(64);
 const network: ProxyNetworkConfig = { mode: 'proxy', protocol: 'http', host: '8.8.8.8', port: 8080 };
 const route = evidenceRouteIdentity(network)!;
 const key = generateKeyPairSync('ed25519'); // Test-only signer. Never a deployment trust root.
-const checks = {websocket:true,mediaUpload:true,mediaDownload:true,auxiliaryRequests:true,proxyUnavailable:true,authenticationFailure:true,directEgressBlocked:true};
-const report = () => ({schemaVersion:1,verifierVersion:'alhakim-network-v1',deploymentSha256:deployment,runtimeSha256:runtime,
-  entries:[{routeSha256:route,checkedAtMs:now-100,expiresAtMs:now+100,checks:{...checks}}]});
+const checks = {websocket:true,mediaUpload:true,mediaDownload:true,mediaRetry:true,auxiliaryRequests:true,proxyUnavailable:true,
+  authenticationFailure:true,directEgressBlocked:true,directControl:true};
+const report = () => ({schemaVersion:2,verifierVersion:'alhakim-network-v2',deploymentSha256:deployment,runtimeSha256:runtime,
+  observerSha256:observer, entries:[{routeSha256:route,checkedAtMs:now-100,expiresAtMs:now+100,checks:{...checks},
+    observationsSha256:'e'.repeat(64), observations:{proxyConnections:4,proxiedOriginRequests:8,directOriginRequests:0,
+      unexpectedDnsRequests:0,unexpectedIpv6Requests:0}}]});
 const envelope = (value: unknown, signer = key.privateKey) => {
   const payload=Buffer.from(JSON.stringify(value));
   return Buffer.from(JSON.stringify({payload:payload.toString('base64'),signature:sign(null,payload,signer).toString('base64')}));
 };
 const settings = (bytes: Buffer, file = '/unused') => parseNetworkEvidenceSettings({
   PROXY_NETWORK_EVIDENCE_FILE:file,PROXY_NETWORK_EVIDENCE_SHA256:hash(bytes),PROXY_NETWORK_DEPLOYMENT_SHA256:deployment,
+  PROXY_NETWORK_OBSERVER_SHA256:observer,
   PROXY_NETWORK_EVIDENCE_PUBLIC_KEY:key.publicKey.export({format:'der',type:'spki'}).toString('base64'),
 });
 
@@ -37,6 +42,7 @@ describe('signed network evidence (fixture, not engine certification)', () => {
     const bytes=envelope(report());
     expect(() => verifyNetworkEvidence(bytes,settings(bytes),'c'.repeat(64))).toThrow('PROXY_NETWORK_EVIDENCE_INVALID');
     expect(() => verifyNetworkEvidence(bytes,{...settings(bytes),deploymentSha256:'c'.repeat(64)},runtime)).toThrow();
+    expect(() => verifyNetworkEvidence(bytes,{...settings(bytes),observerSha256:'c'.repeat(64)},runtime)).toThrow();
     const wrong=envelope(report(),generateKeyPairSync('ed25519').privateKey);
     expect(() => verifyNetworkEvidence(wrong,settings(wrong),runtime)).toThrow();
     expect(() => verifyNetworkEvidence(wrong,settings(bytes),runtime)).toThrow();
@@ -46,11 +52,23 @@ describe('signed network evidence (fixture, not engine certification)', () => {
     const duplicate=report();duplicate.entries.push(duplicate.entries[0]);
     for(const value of [missing,duplicate]) { const bytes=envelope(value);expect(() => verifyNetworkEvidence(bytes,settings(bytes),runtime)).toThrow(); }
   });
+  it('requires independent observations with positive proxy traffic and zero unexpected egress', () => {
+    for (const change of [{proxyConnections:0},{proxiedOriginRequests:0},{directOriginRequests:1},
+      {unexpectedDnsRequests:1},{unexpectedIpv6Requests:1}]) {
+      const value=report();
+      Object.assign(value.entries[0].observations, change);
+      const bytes=envelope(value);
+      expect(() => verifyNetworkEvidence(bytes,settings(bytes),runtime)).toThrow('PROXY_NETWORK_EVIDENCE_INVALID');
+    }
+    const old=envelope({...report(),schemaVersion:1,verifierVersion:'alhakim-network-v1'});
+    expect(() => verifyNetworkEvidence(old,settings(old),runtime)).toThrow('PROXY_NETWORK_EVIDENCE_INVALID');
+  });
   it('does not authorize DNS/private endpoints or include credential values in identity', () => {
     for(const host of ['proxy.example','127.0.0.1','169.254.169.254','10.0.0.1','[::1]']) expect(evidenceRouteIdentity({...network,host})).toBeUndefined();
     const auth = (password:string) => evidenceRouteIdentity({...network,authentication:{username:'u',password}});
     expect(auth('one')).toBe(auth('two'));
     expect(auth('one')).not.toBe(route);
+    expect(evidenceRouteIdentity({...network,protocol:'socks5'})).toBeUndefined();
     expect(evidenceRuntimeIdentity({engine:'whatsapp-web.js',runtimeKind:'chromium-direct',key:'{}'},deployment)).toBeUndefined();
   });
   (process.platform === 'linux' ? it : it.skip)('rejects removed, writable, symlinked and replaced evidence files', () => {

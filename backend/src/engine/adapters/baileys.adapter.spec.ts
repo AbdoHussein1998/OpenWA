@@ -4764,6 +4764,7 @@ describe('BaileysAdapter proxy support', () => {
     const cfg = lastSocketConfig();
     expect(cfg.agent).toBeInstanceOf(HttpsProxyAgent);
     expect(cfg.fetchAgent).toBe(cfg.agent);
+    expect(cfg.options).toEqual({ dispatcher: expect.objectContaining({ dispatch: expect.any(Function) }) });
   });
 
   it('passes a SOCKS agent through for a socks5 URL', async () => {
@@ -4776,6 +4777,33 @@ describe('BaileysAdapter proxy support', () => {
     const cfg = lastSocketConfig();
     expect(cfg.agent).toBeUndefined();
     expect(cfg.fetchAgent).toBeUndefined();
+    expect(cfg.options).toBeUndefined();
+  });
+
+  it('refuses SOCKS4 before creating a socket because Fetch cannot share that route', async () => {
+    await expect(proxied('socks4://proxy.example:1080').initialize(noopCallbacks()))
+      .rejects.toMatchObject({ code: 'PROXY_PROTOCOL_UNSUPPORTED' });
+    expect(makeWASocketMock()).not.toHaveBeenCalled();
+  });
+
+  it('retains a retirement obligation when makeWASocket fails before returning a handle', async () => {
+    makeWASocketMock().mockImplementationOnce(() => { throw new Error('Socket construction failed'); });
+    const adapter = proxied('http://proxy.example:8080');
+    await expect(adapter.initialize(noopCallbacks())).rejects.toThrow('Socket construction failed');
+    await expect(adapter.retireTransport()).rejects.toThrow('BAILEYS_TRANSPORT_UNVERIFIED');
+    expect(makeWASocketMock()).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects application URL media on proxied sessions before fetching or uploading', async () => {
+    const adapter = proxied('http://proxy.example:8080');
+    await adapter.initialize(noopCallbacks());
+    fakeSock.user = { id: '628999:12@s.whatsapp.net' };
+    fakeSock.fire('connection.update', { connection: 'open' });
+    await expect(adapter.sendImageMessage('628123@c.us', {
+      data: 'https://fixture.invalid/image.png', mimetype: 'image/png',
+    })).rejects.toThrow('URL media is unavailable for this proxy route');
+    expect(loadRemoteMediaBuffer).not.toHaveBeenCalled();
+    expect(fakeSock.sendMessage).not.toHaveBeenCalled();
   });
 
   it('fails closed: an unusable proxy value fails initialize instead of connecting direct', async () => {

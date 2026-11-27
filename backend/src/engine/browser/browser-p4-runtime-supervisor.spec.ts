@@ -64,6 +64,16 @@ function fixture(kind: 'managed-cdp' | 'container-cdp' = 'managed-cdp') {
 }
 
 describe('P4 managed/CDP runtime supervision (synthetic, never launches or kills OS processes)', () => {
+  it('reserves the generation before asynchronous launch attestation', async () => {
+    const ctx = fixture();
+    const supervisor = new BrowserRuntimeSupervisor(ctx.verify);
+    const owner = {};
+    const registration = supervisor.register(owner, ctx.handle, ctx.owned);
+    await expect(supervisor.register({}, ctx.handle, ctx.owned)).rejects.toMatchObject({ code: 'ACTIVE_GENERATION' });
+    await expect(registration).resolves.toMatchObject({ browserRunning: true });
+    await expect(supervisor.status(owner)).resolves.toMatchObject({ trackedProcessCount: 3 });
+  });
+
   it('tracks browser/renderer separately after the wrapper exits; CDP stop is not exit proof', async () => {
     const ctx = fixture();
     const supervisor = new BrowserRuntimeSupervisor(ctx.verify);

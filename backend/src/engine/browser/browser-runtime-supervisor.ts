@@ -42,6 +42,7 @@ interface TrackedGeneration {
  */
 export class BrowserRuntimeSupervisor {
   private tracked?: TrackedGeneration;
+  private registering = false;
 
   constructor(private readonly verifier: BrowserRuntimeOwnershipVerifier) {}
 
@@ -50,21 +51,23 @@ export class BrowserRuntimeSupervisor {
     handle: ManagedBrowserHandle,
     identity: BrowserOwnedProcessHandle,
   ): Promise<BrowserRuntimeProcessStatus> {
-    if (this.tracked) throw new BrowserRuntimeOwnershipError('ACTIVE_GENERATION');
-    this.assertValidHandle(handle, identity);
-    assertLocalBrowserCdpEndpoint(handle.connection.browserWSEndpoint);
-    await this.verifier.assertCurrentLease(identity.sessionId, identity.ownerToken, identity.profileIdentity);
-    await this.verifier.attestTrustedLaunch(identity, handle.connection.browserWSEndpoint);
-    const observed = new Map<number, BrowserProcessBirthIdentity>();
-    const candidate: TrackedGeneration = {
-      owner, handle, identity, observed, stopCompleted: false,
-    };
-    const status = await this.inspect(candidate);
-    if (!status.browserRunning && !status.containerRunning) {
-      throw new BrowserRuntimeOwnershipError('INVALID_HANDLE');
+    if (this.tracked || this.registering) throw new BrowserRuntimeOwnershipError('ACTIVE_GENERATION');
+    this.registering = true;
+    try {
+      this.assertValidHandle(handle, identity);
+      assertLocalBrowserCdpEndpoint(handle.connection.browserWSEndpoint);
+      const candidate: TrackedGeneration = {
+        owner, handle, identity, observed: new Map(), stopCompleted: false,
+      };
+      const status = await this.inspect(candidate);
+      if (!status.browserRunning && !status.containerRunning) {
+        throw new BrowserRuntimeOwnershipError('INVALID_HANDLE');
+      }
+      this.tracked = candidate;
+      return status;
+    } finally {
+      this.registering = false;
     }
-    this.tracked = candidate;
-    return status;
   }
 
   async status(owner: object): Promise<BrowserRuntimeProcessStatus> {

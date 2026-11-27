@@ -104,6 +104,12 @@ export function resolveEngineNetwork(input: { readonly network?: EffectiveNetwor
  * Refuse it for all proxied (including legacy) or invalid routes. Direct sessions retain behavior.
  * A Node Agent configured on a WASocket does not authorize independent library HTTP calls. */
 export function allowsStandaloneBaileysMediaDownload(input: Parameters<typeof resolveEngineNetwork>[0]): boolean {
+  return allowsDirectEngineFetch(input);
+}
+
+/** App-side public URL ingestion uses the SSRF-pinned direct fetch path.
+ * It cannot share a proxy dispatcher without preserving destination pinning. */
+export function allowsDirectEngineFetch(input: Parameters<typeof resolveEngineNetwork>[0]): boolean {
   try { return resolveEngineNetwork(input).mode === 'direct'; }
   catch { return false; }
 }

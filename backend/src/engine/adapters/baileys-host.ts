@@ -24,4 +24,4 @@ export type BaileysEngineHost = BaileysEventsHost &
   BaileysChannelsHost &
   BaileysCatalogHost &
   BaileysHistoryHost &
-  BaileysLifecycleHost;
+  BaileysLifecycleHost & { allowsPublicUrlFetch(): boolean };
