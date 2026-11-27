@@ -120,7 +120,7 @@ Replace proposed names with final source symbols. Remove obsolete references. Ke
 | Workstream | Phases | Status | Commit / evidence | Blocking dependencies |
 |---|---|---|---|---|
 | Architecture | 1.1–1.7 | IMPLEMENTED, ACCEPTANCE OPEN | `170fa1cb32bf7848830906b7a644992003bc3e3d`, [Plan 01 evidence](#plan-01-evidence) | Missing readiness archive and current inventory fixture. Baseline regression failures. |
-| Runtime/network | 2.1–2.4 | NOT STARTED | — | G1 (implementation) |
+| Runtime/network | 2.1–2.4 | HARDENING IMPLEMENTED, G2 BLOCKED | `fcacd5042fe7ddd2f84da1212b8aa9c6b33252dd`, [Plan 02 evidence](#plan-02-evidence) | Trusted native launch and containment host, cross-process retirement proof, and live canaries. |
 | Data/recovery | 3.1–3.3 | NOT STARTED | — | G1/G2 for recovery |
 | Production | 4.1–4.7 | NOT STARTED | — | G0 for early work; G3 final |
 
@@ -161,3 +161,29 @@ Commands below run from `backend`. The Jest commands also used `--json --outputF
 Inventory parity reported 9 failures because `backend/docs/29-engine-capability-matrix.md` is missing in both checkouts. The archived copy describes earlier library releases. The remaining broad failures include Windows symlink restrictions and existing browser, session, and infra regressions.
 
 Rollback can use the prior deployed artifact and existing credential roots. Provider configuration and schema remain compatible. G1 acceptance awaits resolution or explicit disposition of the baseline failures and missing evidence. Plan 02 requires the user's approval to start.
+
+### Plan 02 evidence
+
+The user approved moving to Plan 02 after the Plan 01 implementation update. Work continued from `98121281` on `feature/runtime-network`, using the Plan 01 provider and retirement ports. The implementation revision is `runtime-network-v2`. The file manifest is available with `git show --name-status --format= fcacd504`. There are no schema migrations. See the [runtime and network documentation](../backend/docs/runtime-network/architecture.md).
+
+| Phase | Shipped | Open for acceptance |
+| --- | --- | --- |
+| 2.1 | Single in-flight supervisor registration, boot and PID namespace in Linux process identity, remaining OS-session worker check, and a retirement fence for ambiguous Baileys socket construction. | Dedicated native V3 containment and a trusted attempt-bound proof consumed by DB crash recovery. The host preflight blocked execution of the privileged fixtures. |
+| 2.2 | Explicit Chromium routes remove ambient proxy variables from the child environment and reserve relevant routing switches. Installed managed CDP still refuses proxied launch. | Verified per-session network enforcement for Chromium and V3. Chromium flags alone cannot provide egress isolation. |
+| 2.3 | Baileys builds a Node proxy agent and a separate Fetch dispatcher from one route. The dispatcher closes with its socket. Proxied standalone inbound media remains gated, URL media ingestion is refused, and generated previews are skipped. | Live text and full media/retry coverage with real WhatsApp traffic. SOCKS4 has no supported Fetch transport and now refuses socket creation. |
+| 2.4 | Signed v2 evidence requires a pinned observer, checked route traffic counters, checked negative controls, and exact deployment/runtime/route matching. The release gate stays disabled. | An independent staging observer and authenticated host canaries for both engines. HTTP and HTTPS are the only evidence candidates in this revision. |
+
+The Windows lane used Node 24.21.0. WSL Ubuntu used the checksum-verified Linux Node 22.22.3 release on kernel 6.18.58.1. Both used Baileys 7.0.0-rc14, whatsapp-web.js 1.34.8, and Undici 8.12.4 from the checkout's installed dependencies. Native Linux tests used the existing source fixtures. No real browser artifact or WhatsApp credentials were used in any run.
+
+Jest ran from `backend` with `node node_modules/jest/bin/jest.js --runInBand --silent --runTestsByPath` and the paths below. Logs are retained as `%TEMP%\openwa-plan02-*.log`.
+
+| Check | Paths or command | Result |
+| --- | --- | --- |
+| Windows build | `npm run build` | Exit 0. |
+| Windows focused | `src/engine/network/baileys-fetch-dispatcher.spec.ts`, `src/engine/network/effective-network-config.spec.ts`, `src/engine/browser/browser-p4-runtime-supervisor.spec.ts`, `src/engine/browser/browser-p5-runtime-coordinator.spec.ts`, `src/engine/browser/runtime/browser-i3-managed-runtime.spec.ts`, `src/engine/adapters/baileys.adapter.spec.ts`, `src/modules/proxy/proxy-network-evidence.spec.ts`, `src/modules/proxy/proxy-allocation.integration.spec.ts`, `src/config/env.validation.spec.ts` | Exit 0. 470 passed, 1 Linux-only check skipped. |
+| WSL focused | The two engine network specs, P4 and P5 browser specs, I3 managed runtime spec, and proxy network evidence spec from the Windows list. | Exit 0. 57 passed, including real Linux process and CDP fixture checks and authenticated loopback CONNECT. |
+| WSL native contracts | `src/engine/browser/runtime/browser-native-v3-launch-lifecycle.spec.ts`, `src/engine/browser/runtime/browser-native-v3-attempt.spec.ts`, `src/engine/browser/runtime/browser-native-private-cdp-transport.spec.ts` | Exit 0. 19 passed. This covers contract and private transport fixtures. |
+| Windows proxy transitions | `src/modules/proxy/proxy-deletion.integration.spec.ts`, `src/modules/proxy/proxy-reconfiguration.integration.spec.ts`, `src/modules/proxy/proxy-registry.integration.spec.ts` | Exit 0. 24 passed. |
+| Linux host preflight | `bash phase4-host-preflight.sh --inspect` from `src/engine/browser/platform/native-supervisor` | Exit 1. Missing dedicated cgroup parent, supervisor identity, child UID/GID, and Go. Docker Desktop's Linux daemon was unavailable. |
+
+Rollback can use the prior deployment and its credential roots. Evidence signed for v1 cannot approve the v2 transport. Keep all production proxy flags disabled until the applicable gates pass. Plan 03 is awaiting user approval, and its retirement-dependent work requires G2 proof.
