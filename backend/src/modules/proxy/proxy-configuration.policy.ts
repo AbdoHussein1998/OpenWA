@@ -73,8 +73,28 @@ export function readEgressUrl(raw: unknown): URL {
   } catch { throw new ProxyPolicyError('CONFIG'); }
 }
 
+export function readProbeTimeoutMs(raw?: unknown): number {
+  if (raw === undefined || raw === '') return 30_000;
+  if (typeof raw !== 'string' || !/^[1-9][0-9]{3,4}$/.test(raw) || Number(raw) > 60_000) {
+    throw new ProxyPolicyError('CONFIG');
+  }
+  return Number(raw);
+}
+
+/** Explicit local single-node opt-in for unverified Chromium/Baileys proxy routing. */
+export function allowUnverifiedLocalProxy(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.PROXY_ALLOW_UNVERIFIED_LOCAL === 'true' &&
+    env.PROXY_REGISTRY_ENABLED === 'true' &&
+    env.PROXY_OFFLINE_ASSIGNMENT_ENABLED === 'true' &&
+    env.PROXY_RUNTIME_ATTEMPTS_ENABLED === 'true' &&
+    !env.NODE_URL &&
+    env.BROWSER_PACKAGE_CLUSTER_MODE !== 'true';
+}
+
 /** Explicit deployment port policy for probes; saving metadata does not open sockets. */
-export function readProbePorts(raw: unknown): ReadonlySet<number> {
+export function readProbePorts(raw: unknown): ReadonlySet<number> | 'public' {
+  // Opt-in for arbitrary public proxy ports. Never extend this to private targets.
+  if (raw === 'public') return 'public';
   if (raw === undefined) return new Set([80,443,1080,3128,8080,8443]);
   if (typeof raw !== 'string' || raw.length > 1024 || !raw) throw new ProxyPolicyError('CONFIG');
   return new Set(raw.split(',').map(value => {

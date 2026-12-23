@@ -3,6 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { createHash, randomUUID } from 'node:crypto';
 import { DataSource, EntityManager, IsNull, MoreThan } from 'typeorm';
 import { Session, SessionStatus } from '../session/entities/session.entity';
+import { hasSafeCrashLineage } from '../session/session-crash-recovery';
 import { ProxyReconfigurationJob } from './entities/proxy-reconfiguration-job.entity';
 import { SessionRuntimeAttempt, type TrackedRuntimeKind } from './entities/session-runtime-attempt.entity';
 import { assertProxyMutationTransaction, withProxyMutationTransaction } from './proxy-allocation-lock';
@@ -42,8 +43,7 @@ export class SessionRuntimeAttemptService {
         session.lifecycleIntent !== 'STOP' || session.lifecycleGeneration !== job.desiredLifecycleGeneration ||
         session.proxyConfigVersion !== job.desiredProxyConfigVersion) return false;
     const history = await this.repository(manager).findBy({sessionId:session.id});
-    if (!history.length || history.some(a => a.state !== 'RETIRED' || !a.retiredAt || !a.retirementReference ||
-        a.lifecycleGeneration > job.desiredLifecycleGeneration || a.proxyConfigVersion > job.desiredProxyConfigVersion)) return false;
+    if (!hasSafeCrashLineage(session, history)) return false;
     if (job.retirementAttemptId && !job.retirementOwnerId) return false;
     const owner = job.retirementOwnerId ?? session.nodeId;
     if (session.nodeId && owner !== session.nodeId) return false;
@@ -65,15 +65,15 @@ export class SessionRuntimeAttemptService {
   async assertNoOpen(sessionId: string): Promise<void> {
     if (await this.hasOpen(this.source.manager, sessionId)) throw blocked();
   }
-  async participates(manager: EntityManager, row: Session): Promise<boolean> {
+  async participates(manager: EntityManager, row: Session, allowLegacyEnrollment = false): Promise<boolean> {
     // Existing ledger records remain enforced even when enrollment is disabled. Legacy history
-    // cannot be retroactively declared clean, including everStarted=true from Phase 9A.
-    return await this.hasHistory(manager, row.id) || (this.enabled && row.everStarted === false);
+    // cannot be retroactively declared clean unless explicit single-node local mode opts in.
+    return await this.hasHistory(manager, row.id) || (this.enabled && (row.everStarted === false || allowLegacyEnrollment));
   }
   async reserve(manager: EntityManager, row: Session, ownerId: string, id: string,
-    snapshot: AllocationRuntimeSnapshot): Promise<RuntimeReservation> {
+    snapshot: AllocationRuntimeSnapshot, allowLegacyEnrollment = false): Promise<RuntimeReservation> {
     assertProxyMutationTransaction(manager);
-    if (!await this.participates(manager, row) || await this.hasOpen(manager, row.id)) throw blocked();
+    if (!await this.participates(manager, row, allowLegacyEnrollment) || await this.hasOpen(manager, row.id)) throw blocked();
     const kind = snapshot.retirementKind;
     if (kind !== 'baileys' && kind !== 'chromium-direct' && kind !== 'managed-cdp') throw blocked();
     // Fingerprint identifies the captured selection only; it is NOT network or host evidence.

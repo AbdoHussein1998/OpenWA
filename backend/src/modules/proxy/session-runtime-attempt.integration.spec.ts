@@ -1,10 +1,21 @@
 import { ConfigService } from '@nestjs/config';
-import { randomUUID } from 'node:crypto';
+import { fork } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DurableSessionDeletion } from '../session/durable-session-deletion';
+import { withProxyMutationTransaction } from './proxy-allocation-lock';
+import { SessionCrashRecovery } from '../session/session-crash-recovery';
+import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { BrowserSwitchGate } from '../../engine/browser/browser-switch-gate';
+import { evidenceRouteIdentity, evidenceRuntimeIdentity, VERIFIER } from './proxy-network-evidence';
 import { DataSource } from 'typeorm';
 import { AddManagedProxyFoundation1789614000000 } from '../../database/migrations/1789614000000-AddManagedProxyFoundation';
 import { AddSessionRuntimeAttempts1789617600000 } from '../../database/migrations/1789617600000-AddSessionRuntimeAttempts';
 import { Session, SessionStatus } from '../session/entities/session.entity';
 import { SessionOwnershipService } from '../session/session-ownership.service';
+import { SessionEngineLifecycle } from '../session/session-engine-lifecycle.service';
+import { ProxyReconcilerService } from './proxy-reconciler.service';
 import { Proxy } from './entities/proxy.entity';
 import { ProxyOperation } from './entities/proxy-operation.entity';
 import { ProxyReconfigurationJob } from './entities/proxy-reconfiguration-job.entity';
@@ -12,23 +23,40 @@ import { SessionRuntimeAttempt } from './entities/session-runtime-attempt.entity
 import { ProxyAllocationContextService } from './proxy-allocation-context.service';
 import { ProxyJobStoreService } from './proxy-job-store.service';
 import { ProxyRegistryService } from './proxy-registry.service';
+import { ProxySecretService } from './proxy-secret.service';
+import { ProxyReconfigurationService } from './proxy-reconfiguration.service';
 import { ProxyResolverService } from './proxy-resolver.service';
 import { SessionRuntimeAttemptService, type RuntimeReservation } from './session-runtime-attempt.service';
 
-// Fixture proof only: actual TypeORM and migrated SQLite, no browser/socket certification.
+// Fixture proof only. PostgreSQL uses a unique schema in the disposable test database.
 describe('durable session runtime attempts', () => {
   let ds: DataSource, ledger: SessionRuntimeAttemptService, resolver: ProxyResolverService;
   let ownership: SessionOwnershipService, oldFlag: string | undefined;
+  const postgres = process.env.DATABASE_TYPE === 'postgres';
+  let schema: string | undefined;
+  let directory: string | undefined;
   beforeEach(async () => {
     oldFlag = process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED;
     process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED = 'true';
-    ds = await new DataSource({type:'better-sqlite3', database:':memory:', synchronize:false,
-      entities:[Session,Proxy,ProxyOperation,ProxyReconfigurationJob,SessionRuntimeAttempt]}).initialize();
+    const entities = [Session,Proxy,ProxyOperation,ProxyReconfigurationJob,SessionRuntimeAttempt];
+    if (postgres) {
+      schema = 'attempt_test_' + randomUUID().replace(/-/g, '');
+      ds = await new DataSource({type:'postgres', entities, schema, synchronize:false,
+        host:process.env.DATABASE_HOST || 'localhost', port:Number(process.env.DATABASE_PORT || 5432),
+        username:process.env.DATABASE_USERNAME, password:process.env.DATABASE_PASSWORD,
+        database:process.env.DATABASE_NAME, extra:{options:`-c search_path=${schema},public`}}).initialize();
+      await ds.query(`CREATE SCHEMA "${schema}"`);
+    } else {
+      directory = mkdtempSync(join(tmpdir(), 'openwa-restart-'));
+      ds = await new DataSource({type:'better-sqlite3', database:join(directory,'fixture.db'), synchronize:false, entities}).initialize();
+    }
+    const date = postgres ? 'timestamp' : 'text';
+    const created = postgres ? 'timestamp' : 'datetime';
     await ds.query(`CREATE TABLE sessions (id varchar PRIMARY KEY NOT NULL, name text UNIQUE NOT NULL,
       "ownerTeamLeaderId" varchar, status text NOT NULL DEFAULT 'created', phone text, "targetPhone" text,
-      "pushName" text, config text DEFAULT '{}', "proxyUrl" text, "proxyType" text, "connectedAt" text,
-      "lastActiveAt" text, "nodeId" text, "claimedAt" text, "nodeUrl" text, "leaseExpiresAt" text,
-      "createdAt" datetime NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" datetime NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+      "pushName" text, config text DEFAULT '{}', "proxyUrl" text, "proxyType" text, "connectedAt" ${date},
+      "lastActiveAt" ${date}, "nodeId" text, "claimedAt" ${date}, "nodeUrl" text, "leaseExpiresAt" ${date},
+      "createdAt" ${created} NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" ${created} NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
     await ds.transaction(manager => new AddManagedProxyFoundation1789614000000().up(manager.queryRunner!));
     await ds.transaction(manager => new AddSessionRuntimeAttempts1789617600000().up(manager.queryRunner!));
     ledger = new SessionRuntimeAttemptService(ds);
@@ -40,11 +68,220 @@ describe('durable session runtime attempts', () => {
   afterEach(async () => {
     if (oldFlag === undefined) delete process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED;
     else process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED = oldFlag;
-    if (ds?.isInitialized) await ds.destroy();
+    if (ds?.isInitialized) {
+      try { if (schema) await ds.query(`DROP SCHEMA "${schema}" CASCADE`); }
+      finally { await ds.destroy(); }
+    }
+    if (directory) rmSync(directory, {recursive:true, force:true});
   });
-  async function session(everStarted: boolean|null = false) {
+  it.each([
+    ['bound', 'ACTIVE'], ['retiring', 'RETIRING'], ['retired', 'RETIRED'], ['prepared', 'RETIRED'],
+    ['reserved', 'RETIRED,RESERVED'], ['active', 'RETIRED,ACTIVE'], ['committing', 'RETIRED,ACTIVE'],
+    ['committed', 'RETIRED,ACTIVE'], ['closed', 'RETIRED,RETIRED'],
+  ])('recovers conservatively after worker death at %s', async (stage, states) => {
     const id = randomUUID();
-    await ds.getRepository(Session).insert({id,name:id,everStarted,phone:'123'});
+    const sessions = ds.getRepository(Session);
+    await sessions.insert({id,name:id,everStarted:false,phone:'123'});
+    const child = fork(join(__dirname,'../../../scripts/proxy-restart-worker.cjs'), [], {
+      execArgv:[], env:{...process.env,PROXY_RUNTIME_ATTEMPTS_ENABLED:'true'},
+    });
+    await new Promise<void>((resolve, reject) => {
+      let reached = false;
+      // Include ts-node cold startup on constrained CI hosts. The crash
+      // checkpoint itself is still synchronized by IPC, never by a sleep.
+      let timedOut = false;
+      const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, 60000);
+      child.once('error', error => { clearTimeout(timer); reject(error); });
+      child.once('message', name => {
+        reached = name === stage;
+        child.kill('SIGKILL');
+      });
+      child.once('exit', (code, signal) => {
+        clearTimeout(timer);
+        if (timedOut) reject(new Error('Worker did not reach checkpoint ' + stage + ' within 60s'));
+        else if (reached && (signal === 'SIGKILL' || process.platform === 'win32')) resolve();
+        else reject(new Error('Worker exited at ' + stage + ' with ' + (signal ?? code)));
+      });
+      child.send({options:{...ds.options,entities:undefined}, stage, id});
+    });
+    const recovery = new SessionCrashRecovery(sessions, ownership.nodeId);
+    expect(await recovery.recover(id)).toBe('OWNER_FENCED');
+    const jobs = ds.getRepository(ProxyReconfigurationJob);
+    const job = await jobs.findOneByOrFail({sessionId:id});
+    const committed = stage === 'committed' || stage === 'closed';
+    expect(job.status).toBe(committed ? 'SUCCEEDED' : 'RUNNING');
+    const operation = await ds.getRepository(ProxyOperation).findOneByOrFail({id:job.operationId});
+    expect(operation.status).toBe(committed ? 'COMPLETED' : 'PROCESSING');
+    const expired = new Date(Date.now()-1000);
+    await sessions.update(id,{claimedAt:new Date(Date.now()-60000),leaseExpiresAt:expired});
+    if (!committed) await jobs.update(job.id,{leaseUntil:expired});
+    const outcome = stage === 'closed' ? 'RECOVERED' : committed ? 'RUNTIME_UNVERIFIED' : 'JOB_FENCED';
+    expect(await recovery.recover(id)).toBe(outcome);
+    for (let i=0; i<3; i++) expect(await ownership.claim(id)).toBe(stage === 'closed');
+    const attempts = await ds.getRepository(SessionRuntimeAttempt).find({where:{sessionId:id},order:{lifecycleGeneration:'ASC'}});
+    expect(attempts.map(a=>a.state).join(',')).toBe(states);
+    expect(await sessions.findOneByOrFail({id})).toMatchObject({name:id,phone:'123',lifecycleIntent:'RUN'});
+  }, 75000);
+
+  (process.platform === 'linux' ? it : it.skip)('rehearses one stopped canary, evidence withdrawal and rollback to its prior proxy', async () => {
+    // Synthetic measurements and an ephemeral trust root. No agent, socket or account.
+    const root = mkdtempSync(join(tmpdir(), 'openwa-canary-'));
+    const file = join(root, 'report.json');
+    const env = jest.replaceProperty(process, 'env', {...process.env});
+    const {publicKey, privateKey} = generateKeyPairSync('ed25519');
+    const hash = (data: Buffer|string) => createHash('sha256').update(data).digest('hex');
+    const runtime = {engine:'baileys', runtimeKind:null, retirementKind:'baileys', instance:{},
+      key:JSON.stringify({name:'@whiskeysockets/baileys',version:'7.0.0-rc.14'})};
+    const deployment = hash('isolated-test-image');
+    const observer = hash('fixture-only');
+    const host = '8.8.8.8';
+    function publish(ports: number[]) {
+      const observations = {proxyConnections:2,proxiedOriginRequests:4,directOriginRequests:0,
+        unexpectedDnsRequests:0,unexpectedIpv6Requests:0,unexpectedUdpRequests:0,droppedPackets:0};
+      const checks = {websocket:true,mediaUpload:true,mediaDownload:true,mediaRetry:true,auxiliaryRequests:true,
+        proxyUnavailable:true,authenticationFailure:true,directEgressBlocked:true,directControl:true,
+        reconnect:true,restart:true,reassignment:true,webRtcPolicy:true};
+      const payload = Buffer.from(JSON.stringify({schemaVersion:3,verifierVersion:VERIFIER,
+        runtimeSha256:evidenceRuntimeIdentity(runtime,deployment),deploymentSha256:deployment,observerSha256:observer,
+        entries:ports.map(port=>({routeSha256:evidenceRouteIdentity({mode:'proxy',protocol:'http',host,port}),
+          checkedAtMs:Date.now()-1000,expiresAtMs:Date.now()+120000,checks,observations,
+          observationsSha256:hash(JSON.stringify(observations))}))}));
+      const bytes = Buffer.from(JSON.stringify({payload:payload.toString('base64'),
+        signature:sign(null,payload,privateKey).toString('base64')}));
+      writeFileSync(file,bytes,{mode:0o600});
+      process.env.PROXY_NETWORK_EVIDENCE_SHA256 = hash(bytes);
+    }
+    try {
+      Object.assign(process.env,{PROXY_NETWORK_EVIDENCE_ENABLED:'true',PROXY_REGISTRY_ENABLED:'true',
+        PROXY_NETWORK_EVIDENCE_FILE:file,PROXY_NETWORK_DEPLOYMENT_SHA256:deployment,
+        PROXY_NETWORK_OBSERVER_SHA256:observer,
+        PROXY_NETWORK_EVIDENCE_PUBLIC_KEY:publicKey.export({format:'der',type:'spki'}).toString('base64')});
+      const config = new ConfigService();
+      const contexts = new ProxyAllocationContextService({readProxyAllocationRuntime:()=>runtime} as never,
+        new BrowserSwitchGate(),config);
+      const registry = new ProxyRegistryService(ds,new ProxySecretService(config),contexts);
+      const changes = new ProxyReconfigurationService(ds,registry,contexts);
+      const jobs = new ProxyJobStoreService(ds,ledger);
+      const id = randomUUID();
+      await ds.getRepository(Session).insert({id,name:id,everStarted:false,phone:'123',lifecycleIntent:'STOP'});
+      const setup = async (port:number) => {
+        const proxy = await registry.create({name:String(port),scheme:'http',host,port,authMethod:'none'});
+        await ds.getRepository(Proxy).update(proxy.id,{lastTestStatus:'SUCCEEDED',lastTestAt:new Date()});
+        return proxy.id;
+      };
+      const prior = await setup(8080);
+      const candidate = await setup(8443);
+      async function bind(proxyId:string, deploy = true) {
+        const {response} = await changes.assign({actorId:'admin',sessionIds:[id],proxyId,startPolicy:'preserve',
+          ...(deploy ? {scope:'deploy' as const,capacity:1} : {scope:'single' as const})});
+        const job = await ds.getRepository(ProxyReconfigurationJob).findOneByOrFail({operationId:response.id});
+        expect(job.action).toBe('KEEP_STOPPED');
+        await jobs.recoverVerifiedStop(job.id);
+        expect(await ds.getRepository(ProxyOperation).findOneByOrFail({id:response.id})).toMatchObject({status:'COMPLETED'});
+        expect(await ds.getRepository(Session).findOneByOrFail({id})).toMatchObject({
+          assignedProxyId:proxyId,lifecycleIntent:'STOP',everStarted:false,phone:'123',nodeId:null});
+        expect(await ledger.hasHistory(ds.manager,id)).toBe(false);
+      }
+      publish([8080,8443]);
+      await bind(prior);
+      const check = contexts.assertCurrent.bind(contexts);
+      jest.spyOn(contexts,'assertCurrent').mockImplementationOnce(context=>{
+        rmSync(file);
+        check(context);
+      });
+      await expect(bind(candidate)).rejects.toMatchObject({response:{code:'PROXY_RUNTIME_EVIDENCE_REQUIRED'}});
+      expect(await ds.getRepository(ProxyOperation).count()).toBe(1);
+      expect(await ds.getRepository(ProxyReconfigurationJob).count()).toBe(1);
+      expect(await registry.count(ds.manager,prior)).toBe(1);
+      expect(await registry.load(ds.manager,candidate)).toMatchObject({status:'SAVED'});
+      publish([8080,8443]);
+      await bind(candidate);
+      publish([8080]);
+      await bind(prior,false);
+      await expect(bind(candidate,false)).rejects.toMatchObject({response:{code:'PROXY_ELIGIBILITY_UNCERTAIN'}});
+      expect(await registry.count(ds.manager,candidate)).toBe(0);
+      expect(await registry.count(ds.manager,prior)).toBe(1);
+    } finally {
+      env.restore();
+      rmSync(root,{recursive:true,force:true});
+    }
+  },30000);
+
+  it('can reserve and delete an unused assigned session without deleting its proxy',async()=>{
+    const id=randomUUID();
+    await ds.getRepository(Session).insert({id,name:id,everStarted:false});
+    const registry=new ProxyRegistryService(ds,new ProxySecretService(new ConfigService()));
+    const saved=await registry.create({name:'delete-test',scheme:'http',host:'fixture.invalid',port:8080,authMethod:'none'});
+    await ds.getRepository(Proxy).update(saved.id,{status:'DEPLOYED',capacity:1,deployedAt:new Date(),lastTestStatus:'TUNNEL_TIMEOUT',lastTestAt:new Date()});
+    const context={reserve:()=>()=>{}} as unknown as ProxyAllocationContextService;
+    await new ProxyReconfigurationService(ds,registry,context).assign({offline:true,actorId:'admin',scope:'bulk',sessionIds:[id],proxyId:saved.id});
+    const deletion=new DurableSessionDeletion(ds,'runtime:'+randomUUID(),true);
+    await ds.getRepository(Session).update(id,{everStarted:true});
+    await expect(deletion.reserve(id,id)).rejects.toMatchObject({response:{code:'PROXY_RETIREMENT_NOT_READY'}});
+    await ds.getRepository(Session).update(id,{everStarted:false});
+    const held=await deletion.reserve(id,id);
+    expect(await registry.count(ds.manager,saved.id)).toBe(1);
+    await withProxyMutationTransaction(ds,async manager=>{
+      const current=await deletion.assertCurrent(manager,held);
+      await manager.remove(current);
+    });
+    expect(await registry.count(ds.manager,saved.id)).toBe(0);
+    expect(await ds.getRepository(Proxy).existsBy({id:saved.id})).toBe(true);
+  });
+
+  it('allows a failed unpaired trial to change proxy only after verified retirement', async () => {
+    const id = await session();
+    const env = jest.replaceProperty(process,'env',{...process.env,PROXY_TRIAL_SESSION_ID:id});
+    try {
+      const registry = new ProxyRegistryService(ds,new ProxySecretService(new ConfigService()));
+      const context = {reserve:()=>()=>{}} as unknown as ProxyAllocationContextService;
+      const changes = new ProxyReconfigurationService(ds,registry,context);
+      const create = async (port:number) => {
+        const p=await registry.create({name:String(port),scheme:'http',host:'fixture.invalid',port,authMethod:'none'});
+        await ds.getRepository(Proxy).update(p.id,{status:'DEPLOYED',capacity:2,deployedAt:new Date(),lastTestAt:new Date(),lastTestStatus:'TUNNEL_REFUSED'});
+        return p.id;
+      };
+      const first = await create(8080), second = await create(8081);
+      const attempt = await admit(id);
+      await ds.getRepository(Session).update(id,{assignedProxyId:first,phone:null,status:SessionStatus.FAILED,proxyConfigVersion:1});
+      const command={offline:true,actorId:'admin',scope:'bulk' as const,sessionIds:[id],proxyId:second};
+      await expect(changes.assign(command)).rejects.toMatchObject({response:{code:'PROXY_OFFLINE_ONLY'}});
+      await retire(attempt);
+      await ownership.release(id);
+      await expect(changes.assign({...command,scope:'single',proxyId:null})).rejects.toMatchObject({response:{code:'PROXY_OFFLINE_ONLY'}});
+      await changes.assign(command);
+      expect(await ds.getRepository(Session).findOneByOrFail({id})).toMatchObject({
+        assignedProxyId:second,everStarted:true,status:SessionStatus.FAILED,proxyConfigVersion:2});
+    } finally { env.restore(); }
+  });
+  it.each(['SUCCEEDED','TUNNEL_TIMEOUT'])('saves and removes an offline assignment after %s without admitting a runtime', async lastTestStatus => {
+    const id=randomUUID(), busy=await session();
+    await ds.getRepository(Session).insert({id,name:id,everStarted:false});
+    const context={reserve:()=>()=>{},capture:()=>{throw new Error('no engine expected');}} as unknown as ProxyAllocationContextService;
+    const registry=new ProxyRegistryService(ds,new ProxySecretService(new ConfigService()));
+    const changes=new ProxyReconfigurationService(ds,registry,context);
+    const target=await registry.create({name:'offline',scheme:'http',host:'fixture.invalid',port:8080,authMethod:'none'});
+    await ds.getRepository(Proxy).update(target.id,{status:'DEPLOYED',capacity:2,deployedAt:new Date()});
+    const command={offline:true,actorId:'admin',scope:'bulk' as const,sessionIds:[id],proxyId:target.id};
+    await expect(changes.assign(command)).rejects.toMatchObject({response:{code:'PROXY_TEST_REQUIRED'}});
+    await ds.getRepository(Proxy).update(target.id,{lastTestStatus, lastTestAt:new Date()});
+    await expect(changes.assign({...command,startPolicy:'start'})).rejects.toMatchObject({response:{code:'PROXY_OFFLINE_ONLY'}});
+    await expect(changes.assign({...command,sessionIds:[id,busy]})).rejects.toMatchObject({response:{code:'PROXY_OFFLINE_ONLY'}});
+    expect(await registry.count(ds.manager,target.id)).toBe(0);
+    const result=await changes.assign(command);
+    expect(result.response).toMatchObject({status:'COMPLETED',affectedCount:1,succeededCount:1});
+    expect(await registry.count(ds.manager,target.id)).toBe(1);
+    expect(await ds.getRepository(ProxyReconfigurationJob).findOneByOrFail({sessionId:id})).toMatchObject({
+      status:'SUCCEEDED',retirementRequired:false,attempts:0});
+    await changes.assign({...command,scope:'single',proxyId:null});
+    expect(await ds.getRepository(Session).findOneByOrFail({id})).toMatchObject({
+      assignedProxyId:null,everStarted:false,lifecycleIntent:'UNSPECIFIED',status:'created'});
+    expect(await ledger.hasHistory(ds.manager,id)).toBe(false);
+  });
+
+  async function session() {
+    const id = randomUUID();
+    await ds.getRepository(Session).insert({id,name:id,everStarted:false,phone:'123'});
     expect(await ownership.claim(id)).toBe(true);
     return id;
   }
@@ -159,10 +396,136 @@ describe('durable session runtime attempts', () => {
     await expect(jobs.renew(lease)).rejects.toMatchObject({response:{code:'PROXY_JOB_LEASE_LOST'}});
   });
 
+  it('rejects pinned STOP proof with a reference belonging to another attempt', async () => {
+    const f = await deletionFixture(true);
+    const wrong = 'baileys:' + randomUUID();
+    await ds.getRepository(SessionRuntimeAttempt).update(f.attempt.id,{retirementReference:wrong});
+    await ds.getRepository(ProxyReconfigurationJob).update(f.jobId,{retirementAttemptId:wrong});
+    const jobs = new ProxyJobStoreService(ds,new SessionRuntimeAttemptService(ds));
+    expect(await jobs.recoverVerifiedStop(f.jobId)).toBeNull();
+    expect(await ds.getRepository(Proxy).findOneByOrFail({id:f.proxyId})).toMatchObject({status:'DELETING'});
+  });
+
+  async function deploy(sessionIds: string[]) {
+    let verified = true;
+    const context = {
+      reserve: () => () => {},
+      capture: () => ({
+        runtime: {engine:'baileys', key:'fixture', runtimeKind:null, retirementKind:'baileys'},
+        support: () => verified ? 'verified' : 'unknown',
+      }),
+      assertCurrent: () => {},
+    } as unknown as ProxyAllocationContextService;
+    const registry = new ProxyRegistryService(ds, new ProxySecretService(new ConfigService()));
+    const target = await registry.create({name:'fixture',scheme:'http',host:'fixture.invalid',port:8080,authMethod:'none'});
+    await ds.getRepository(Proxy).update(target.id,{lastTestStatus:'SUCCEEDED',lastTestAt:new Date()});
+    const changes = new ProxyReconfigurationService(ds, registry, context);
+    const result = await changes.assign({actorId:'admin',scope:'deploy',proxyId:target.id,sessionIds,capacity:sessionIds.length});
+    const routes = new ProxyResolverService(ds, registry, context, ledger);
+    const jobs = new ProxyJobStoreService(ds, ledger, routes);
+    return {context, target, result, routes, jobs, evidence:(value:boolean) => {verified=value;}};
+  }
+
+  it('isolates a failed sibling, blocks racing STOP and rejects inconsistent predecessor dates', async () => {
+    const ids = [await session(), await session()];
+    const attempts = [];
+    for (const id of ids) {
+      const attempt = await admit(id);
+      await ledger.activate(attempt);
+      attempts.push(attempt);
+    }
+    const {jobs, routes, result} = await deploy(ids);
+    const queue = ds.getRepository(ProxyReconfigurationJob);
+    for (const [index, first] of attempts.entries()) {
+      const id = first.sessionId;
+      const job = await queue.findOneByOrFail({sessionId:id});
+      if (index === 1) await queue.update(job.id,{attempts:4});
+      const lease = (await jobs.claim(job.id,ownership.nodeId))!;
+      await jobs.bindRestartPredecessor(lease,id,first.id,'baileys:'+first.id);
+      await retire(first);
+      if (index === 1) {
+        await ds.getRepository(SessionRuntimeAttempt).update(first.id,{retiredAt:new Date(1)});
+        await expect(jobs.prepareRestart(lease,id)).rejects.toThrow();
+        await jobs.retry(lease,'RETIREMENT_UNVERIFIED');
+        await expect(admit(id)).rejects.toThrow();
+        continue;
+      }
+      const [restart, stop] = await Promise.allSettled([
+        jobs.prepareRestart(lease,id), ledger.requestStop(id,ownership.nodeId,true),
+      ]);
+      expect(stop.status).toBe('rejected');
+      if (restart.status === 'rejected') throw restart.reason;
+      const admission = restart.value;
+      const next = await routes.admitRuntime(await routes.resolve(id,admission),ownership.nodeId,admission.replacementId);
+      await ledger.activate(next.reservation!);
+      await jobs.completeRestart(admission,id);
+    }
+    expect(await ds.getRepository(ProxyOperation).findOneByOrFail({id:result.response.id})).toMatchObject({status:'FAILED'});
+    expect(await queue.findOneByOrFail({sessionId:ids[0]})).toMatchObject({status:'SUCCEEDED'});
+    expect(await queue.findOneByOrFail({sessionId:ids[1]})).toMatchObject({status:'FAILED',retirementVerifiedAt:null});
+    expect(await ds.getRepository(SessionRuntimeAttempt).countBy({state:'ACTIVE'})).toBe(1);
+  });
+
+  it('requires both an active replacement and current route evidence before committing a tracked restart', async () => {
+    const id = await session();
+    const first = await admit(id);
+    await ledger.activate(first);
+    const {context,target,result,routes,jobs,evidence} = await deploy([id]);
+    const [job] = await jobs.due(ownership.nodeId);
+    expect(job).toMatchObject({operationId:result.response.id, action:'RESTART_IF_RUNNING'});
+    const lease = (await jobs.claim(job.id, ownership.nodeId))!;
+    await jobs.bindRestartPredecessor(lease, id, first.id, `baileys:${first.id}`);
+    await expect(jobs.prepareRestart(lease, id)).rejects.toThrow();
+    await retire(first);
+    const admission = await jobs.prepareRestart(lease, id);
+    const route = await routes.resolve(id, admission);
+    expect(route).toMatchObject({source:'managed', proxyId:target.id, network:{mode:'proxy',host:'fixture.invalid'}});
+    const replacement = await routes.admitRuntime(route, ownership.nodeId, admission.replacementId);
+    await expect(jobs.completeRestart(admission, id)).rejects.toThrow();
+    await ledger.activate(replacement.reservation!);
+    evidence(false);
+    await expect(jobs.completeRestart(admission, id)).rejects.toThrow();
+    await expect(routes.assertCurrent(replacement.route)).rejects.toThrow('PROXY_ROUTE_ATTEMPT_RETIRED');
+    expect(await ds.getRepository(ProxyReconfigurationJob).findOneByOrFail({id:job.id}))
+      .toMatchObject({status:'RUNNING',retirementVerifiedAt:null});
+    // Simulate a lost completion after activation. Only the original local
+    // engine may finish under a new worker lease, without a second launch.
+    await ds.getRepository(ProxyReconfigurationJob).update(job.id, {leaseUntil:new Date(Date.now()-1000)});
+    await expect(jobs.completeRestart(admission, id)).rejects.toThrow();
+    evidence(true);
+    const engine = {};
+    const lifecycle = Object.setPrototypeOf({
+      engines:{get:()=>engine,isLive:()=>true}, ownership, ownsSession:()=>ownership.owns(id),
+      runtimeAttempts:ledger, proxyResolver:routes, trackedEngines:new WeakMap([[engine,replacement.reservation]]),
+      replacementRoutes:new WeakMap([[engine,replacement.route]]), routeRetiredEngines:new WeakSet(),
+      initializingSessions:new Set(),stoppingSessions:new Set(),
+    }, SessionEngineLifecycle.prototype) as SessionEngineLifecycle;
+    await expect(lifecycle.recoverProxyReplacement(id,{...lease,ownerClaimedAt:0})).rejects.toThrow();
+    const sessions = {isProxyLifecycleBusy:()=>false, canReconcileIdleStop:()=>false,
+      recoverProxyReplacement:lifecycle.recoverProxyReplacement.bind(lifecycle),
+      captureProxyStop:jest.fn(), reconcileProxyRestart:jest.fn()};
+    const worker = new ProxyReconcilerService(jobs,context,sessions as never,ownership,{record:jest.fn()} as never);
+    await worker.tick();
+    expect(sessions.captureProxyStop).not.toHaveBeenCalled();
+    expect(sessions.reconcileProxyRestart).not.toHaveBeenCalled();
+    await routes.assertCurrent(replacement.route);
+    const registry = new ProxyRegistryService(ds,new ProxySecretService(new ConfigService()));
+    expect(await registry.listAssignments()).toEqual([{sessionId:id,proxyId:target.id,runtimeActive:true}]);
+    await ds.getRepository(Session).update(id,{leaseExpiresAt:new Date(1)});
+    expect(await registry.listAssignments()).toEqual([{sessionId:id,proxyId:target.id,runtimeActive:false}]);
+    expect(await ds.getRepository(ProxyOperation).findOneByOrFail({id:result.response.id})).toMatchObject({status:'COMPLETED'});
+    expect(await ds.getRepository(SessionRuntimeAttempt).countBy({sessionId:id,state:'ACTIVE'})).toBe(1);
+  });
+
   it('does not infer historical lineage and refuses downgrade while history exists', async () => {
-    const id = await session(null);
-    const result = await resolver.admitRuntime(await resolver.resolve(id),ownership.nodeId,randomUUID());
-    expect(result.reservation).toBeUndefined();
+    const id = randomUUID();
+    await ds.getRepository(Session).insert({id,name:id,everStarted:null,phone:'123'});
+    // Strict ownership rejects an unknown history before launch admission.
+    expect(await ownership.claim(id)).toBe(false);
+    expect(ownership.owns(id)).toBe(false);
+    await expect(admit(id)).rejects.toThrow('PROXY_ROUTE_ATTEMPT_RETIRED');
+    expect(await ledger.hasHistory(ds.manager,id)).toBe(false);
+    expect(await ds.getRepository(Session).findOneByOrFail({id})).toMatchObject({everStarted:null,nodeId:null});
     expect(await ledger.hasRetiredLineage(ds.manager,id)).toBe(false);
     await admit(await session());
     await expect(ds.transaction(manager => new AddSessionRuntimeAttempts1789617600000().down(manager.queryRunner!))).rejects.toThrow('RUNTIME_ATTEMPT_HISTORY_PREVENTS_DOWNGRADE');

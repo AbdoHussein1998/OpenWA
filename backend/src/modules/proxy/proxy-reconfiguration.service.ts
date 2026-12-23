@@ -1,10 +1,13 @@
+import { allowUnverifiedLocalProxy } from './proxy-configuration.policy';
+import { requireRecentProxyTest } from './proxy-test-policy';
 import { isDeletionReservation } from '../session/session-deletion-reservation';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { createHash, randomUUID } from 'node:crypto';
 import { DataSource, EntityManager, In, IsNull } from 'typeorm';
 import { isUUID } from 'class-validator';
-import { Session } from '../session/entities/session.entity';
+import { SessionRuntimeAttempt } from './entities/session-runtime-attempt.entity';
+import { Session, SessionStatus } from '../session/entities/session.entity';
 import { Proxy } from './entities/proxy.entity';
 import { ProxyOperation } from './entities/proxy-operation.entity';
 import { ProxyReconfigurationJob } from './entities/proxy-reconfiguration-job.entity';
@@ -15,8 +18,11 @@ import { assertProxyMutationTransaction, withProxyMutationTransaction } from './
 import { ProxyAllocationContextService, type ProxyAllocationContext } from './proxy-allocation-context.service';
 import { assertMutable, proxyFailure, ProxyRegistryService } from './proxy-registry.service';
 import { hasUnfinishedProxyDeletion, refreshProxyOperation } from './proxy-operation.service';
+import { hasSafeCrashLineage } from '../session/session-crash-recovery';
 
 export interface AssignmentCommand {
+  /** Server-selected mode for ownerless sessions with no admitted runtime. */
+  offline?: boolean;
   actorId: string;
   scope: 'bulk' | 'single' | 'deploy';
   sessionIds: readonly string[];
@@ -54,7 +60,7 @@ export class ProxyReconfigurationService {
   constructor(@InjectDataSource('data') private readonly source: DataSource,
     private readonly registry: ProxyRegistryService, private readonly contexts: ProxyAllocationContextService) {}
 
-  async deleteProxy(id: string, actorId: string): Promise<ReconfigurationResult> {
+  async deleteProxy(id: string, actorId: string, authorizeBound?: () => void): Promise<ReconfigurationResult> {
     actor(actorId);
     if (!isUUID(id)) throw invalid('PROXY_SELECTION_INVALID');
     id = id.toLowerCase();
@@ -73,6 +79,14 @@ export class ProxyReconfigurationService {
         if (updated.affected !== 1) throw conflict('LIFECYCLE_BUSY');
 
         const rows = await manager.getRepository(Session).find({where:{assignedProxyId:id},order:{id:'ASC'}});
+        if (rows.length) authorizeBound?.();
+        else if (await manager.getRepository(ProxyOperation).createQueryBuilder('op')
+          .innerJoin(ProxyReconfigurationJob,'job','job.operationId = op.id')
+          .where('op.proxyId = :id',{id})
+          .andWhere('(job.status IN (:...pending) OR (job.retirementRequired = :required AND job.retirementVerifiedAt IS NULL))',
+            {pending:['PENDING','RUNNING'],required:true}).getCount()) {
+          throw conflict('LIFECYCLE_BUSY');
+        }
         const result = await this.persist(manager,rows,id,'preserve','PROXY_DELETE',actorId,`DELETE:proxy:${id}`,null,null,false);
         if (!rows.length) {
           await refreshProxyOperation(manager,result.response.id);
@@ -102,17 +116,53 @@ export class ProxyReconfigurationService {
     if (command.scope === 'deploy') {
       try { assertProxyCapacity(command.capacity!); } catch { throw invalid('PROXY_CAPACITY_INVALID'); }
     } else if (command.capacity !== undefined) throw invalid('PROXY_SELECTION_INVALID');
+    const offline = command.offline === true;
+    const unverifiedLocal = offline && allowUnverifiedLocalProxy();
+    if (offline && (start !== 'preserve' || command.scope === 'deploy')) throw conflict('PROXY_OFFLINE_ONLY');
     const idem = key(command.idempotencyKey);
-    const scope = command.scope === 'single' ? `PUT:session:${ids[0]}:proxy` : `POST:proxy:${target}:${command.scope}`;
+    const scope = (offline ? 'offline:' : '') + (command.scope === 'single' ? `PUT:session:${ids[0]}:proxy` : `POST:proxy:${target}:${command.scope}`);
     const hash = createHash('sha256').update(JSON.stringify([target, ids, start, command.capacity ?? null])).digest('hex');
     const release = this.contexts.reserve();
     try { return await withProxyMutationTransaction(this.source, async manager => {
       const existing = await this.replay(manager, command.actorId, scope, idem, hash);
       if (existing) return existing;
-      const context = this.contexts.capture();
+      const context = offline ? undefined : this.contexts.capture();
       const rows = await manager.getRepository(Session).find({ where: { id: In(ids) }, order: { id: 'ASC' } });
       if (rows.length !== ids.length) throw new NotFoundException({ code: 'SESSION_NOT_FOUND' });
       if (rows.some(row => isDeletionReservation(row.nodeId))) throw conflict('SESSION_DELETION_FENCED');
+      const trial = rows[0];
+      // Allow another deployed proxy after an unpaired trial fails. Never
+      // convert a trial to direct routing or reset its launch history.
+      const retryTrial = offline && target != null && rows.length === 1 &&
+        process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED === 'true' &&
+        process.env.PROXY_TRIAL_SESSION_ID === trial.id &&
+        trial.everStarted === true && trial.assignedProxyId != null && !legacy(trial) &&
+        trial.status === SessionStatus.FAILED && trial.lifecycleIntent === 'RUN' &&
+        !trial.phone && !trial.connectedAt && !trial.nodeId && !trial.nodeUrl &&
+        !trial.claimedAt && !trial.leaseExpiresAt &&
+        hasSafeCrashLineage(trial, await manager.getRepository(SessionRuntimeAttempt).findBy({sessionId:trial.id}));
+      if (offline) {
+        for (const row of rows) {
+          if (legacy(row) || row.nodeId != null || row.nodeUrl != null || row.claimedAt != null || row.leaseExpiresAt != null) {
+            throw conflict('PROXY_OFFLINE_ONLY');
+          }
+          if (unverifiedLocal && target != null) {
+            if (![SessionStatus.CREATED, SessionStatus.DISCONNECTED, SessionStatus.FAILED].includes(row.status)) {
+              throw conflict('PROXY_OFFLINE_ONLY');
+            }
+            const history = await manager.getRepository(SessionRuntimeAttempt).findBy({ sessionId: row.id });
+            if (history.length > 0 && !hasSafeCrashLineage(row, history)) throw conflict('PROXY_OFFLINE_ONLY');
+            continue;
+          }
+          if (retryTrial && row.id === trial.id) continue;
+          if (row.everStarted !== false ||
+              ![SessionStatus.CREATED, SessionStatus.DISCONNECTED].includes(row.status) ||
+              !['UNSPECIFIED', 'STOP'].includes(row.lifecycleIntent) ||
+              await manager.getRepository(SessionRuntimeAttempt).existsBy({ sessionId: row.id })) {
+            throw conflict('PROXY_OFFLINE_ONLY');
+          }
+        }
+      }
       // Global transaction lock serializes all participating writers; validate old references too.
       const proxyIds = [...new Set([...rows.map(row => row.assignedProxyId), target].filter((id): id is string => id != null))].sort();
       const proxies = new Map<string, Proxy>();
@@ -135,14 +185,21 @@ export class ProxyReconfigurationService {
         assertProxyCapacity(capacity!);
         if (used > capacity!) throw new Error('PROXY_COUNT_INVALID');
         if (used + rows.filter(row => row.assignedProxyId !== target).length > capacity!) throw conflict('PROXY_FULL');
-        if (changed.length || deployPatch) this.assertSupported(context, this.registry.network(p));
+        if (changed.length || deployPatch) {
+          if (!unverifiedLocal) requireRecentProxyTest(p,offline ? 'reachable' : 'verified');
+          const network = this.registry.network(p);
+          if (context) this.assertSupported(context, network);
+          else if (unverifiedLocal && this.contexts.capture().support(network) === 'unsupported') {
+            throw conflict('PROXY_ROUTING_UNSUPPORTED');
+          }
+        }
       }
       // A same-ID request is not a runtime completion report while earlier work is pending.
       for (const row of rows.filter(row => !changed.includes(row))) await this.assertNoOutstanding(manager,row);
       const type: ProxyOperationType = target === null ? 'ADMIN_UNASSIGN' : changed.some(row => row.assignedProxyId != null || legacy(row)) ? 'ADMIN_REASSIGN' : 'ADMIN_ASSIGN';
       if (deployPatch && (await manager.update(Proxy,{id:target!,status:'SAVED'},deployPatch)).affected !== 1) throw new Error('PROXY_DEPLOYMENT_WRITE_FAILED');
-      const result = await this.persist(manager, changed, target, start, type, command.actorId, scope, idem, hash, false);
-      this.contexts.assertCurrent(context);
+      const result = await this.persist(manager, changed, target, start, type, command.actorId, scope, idem, hash, false, offline);
+      if (context) this.contexts.assertCurrent(context);
       return result;
     }); } catch (error) { return proxyFailure(error); } finally { release(); }
   }
@@ -193,10 +250,10 @@ export class ProxyReconfigurationService {
     if (outstanding || await hasUnfinishedProxyDeletion(manager,row.id)) throw conflict('LIFECYCLE_BUSY');
   }
   private async persist(manager: EntityManager, rows: Session[], target: string|null, start: ProxyStartPolicy,
-    type: ProxyOperationType, actorId: string, endpointScope: string, idem: string|null, hash: string|null, forceRouteChange: boolean): Promise<ReconfigurationResult> {
+    type: ProxyOperationType, actorId: string, endpointScope: string, idem: string|null, hash: string|null, forceRouteChange: boolean, offline = false): Promise<ReconfigurationResult> {
     assertProxyMutationTransaction(manager);
     const deleting = type === 'PROXY_DELETE';
-    const completed = !rows.length && !deleting;
+    const completed = offline || (!rows.length && !deleting);
     // Do not supersede or transfer unknown runtime identities in this phase. Reject until proof/worker exists.
     for (const row of rows) {
       await this.assertNoOutstanding(manager,row);
@@ -215,17 +272,19 @@ export class ProxyReconfigurationService {
       const patch = deletion?.patch ?? {assignedProxyId:target,proxyUrl:null,proxyType:null,legacyProxySecretRequired:false,
         proxyConfigVersion:routeChanged?next(row.proxyConfigVersion):row.proxyConfigVersion,
         lifecycleGeneration:next(row.lifecycleGeneration),
-        lifecycleIntent:action==='KEEP_STOPPED'?'STOP' as const:row.lifecycleIntent};
+        lifecycleIntent:!offline && action==='KEEP_STOPPED'?'STOP' as const:row.lifecycleIntent};
       // Preserve STOP for authorized start until Phase 9 proves retirement. No status/identity/auth writes.
       const result = await manager.update(Session,{id:row.id,assignedProxyId:row.assignedProxyId ?? IsNull(),
+        ...(offline ? {nodeId:IsNull(),claimedAt:IsNull(),leaseExpiresAt:IsNull(),nodeUrl:IsNull(),
+          everStarted:row.everStarted ?? IsNull(),status:row.status,lifecycleIntent:row.lifecycleIntent} : {}),
         ...(deleting ? {nodeId:row.nodeId ?? IsNull(),claimedAt:row.claimedAt ?? IsNull()} : {}),
         proxyConfigVersion:row.proxyConfigVersion,lifecycleGeneration:row.lifecycleGeneration},patch);
       if (result.affected !== 1) throw conflict('LIFECYCLE_BUSY');
       const job = manager.create(ProxyReconfigurationJob,{id:randomUUID(),operationId:operation.id,sessionId:row.id,
         desiredProxyConfigVersion:patch.proxyConfigVersion!,desiredLifecycleGeneration:patch.lifecycleGeneration!,
-        reason:type,action,status:'PENDING',attempts:0,lastErrorCode:null,leaseOwner:null,leaseToken:null,leaseUntil:null,nextAttemptAt:null,
+        reason:type,action,status:offline?'SUCCEEDED':'PENDING',attempts:0,lastErrorCode:null,leaseOwner:null,leaseToken:null,leaseUntil:null,nextAttemptAt:null,
         // The owner binds the exact recoverable local attempt before any runtime teardown.
-        retirementRequired:true,retirementAttemptId:null,retirementOwnerId:row.nodeId??null,retirementVerifiedAt:null,completedAt:null});
+        retirementRequired:!offline,retirementAttemptId:null,retirementOwnerId:row.nodeId??null,retirementVerifiedAt:null,completedAt:offline?new Date():null});
       await manager.insert(ProxyReconfigurationJob,job); jobs.push(job);
     }
     return {response:ProxyOperationResponseDto.fromEntity(operation,jobs),replayed:false};

@@ -1,3 +1,5 @@
+import { allowUnverifiedLocalProxy } from './proxy-configuration.policy';
+import { requireRecentProxyTest } from './proxy-test-policy';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
@@ -69,6 +71,7 @@ export class ProxyDeploymentService {
         }
         // Local validation and decryption only; a generic probe is not runtime admission.
         this.registry.network(proxy);
+        if (!allowUnverifiedLocalProxy()) requireRecentProxyTest(proxy,'reachable');
         const patch = { status: 'DEPLOYED' as const, capacity: input.capacity, deployedAt: new Date() };
         const result = await manager.update(Proxy, { id: proxy.id, status: 'SAVED' }, patch);
         if (result.affected !== 1) throw new Error('PROXY_DEPLOYMENT_WRITE_FAILED');

@@ -463,19 +463,26 @@ export function Chats() {
   );
 
   // 2. Fetch chats when active session changes
+  const listRequest = useRef<{ sessionId: string; controller: AbortController } | null>(null);
   const loadChats = useCallback(
     async (sessionId: string) => {
-      if (!sessionId) return;
+      if (!sessionId || listRequest.current?.sessionId === sessionId) return;
+      listRequest.current?.controller.abort();
+      const controller = new AbortController();
+      listRequest.current = { sessionId, controller };
       try {
-        setLoadingChats(true);
-        const data = await sessionApi.getChats(sessionId);
+        const data = await sessionApi.getChats(sessionId, controller.signal);
+        if (controller.signal.aborted) return;
         const sorted = [...data].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
         setChats(sorted);
       } catch (err) {
+        if (controller.signal.aborted) return;
         showErrorToast(t('chats.errors.loadChats'), err instanceof Error ? err.message : undefined);
-        setChats([]);
       } finally {
-        setLoadingChats(false);
+        if (listRequest.current?.controller === controller) {
+          listRequest.current = null;
+          setLoadingChats(false);
+        }
       }
     },
     [t, showErrorToast],
@@ -483,6 +490,8 @@ export function Chats() {
 
   useEffect(() => {
     if (selectedSessionId) {
+      setChats([]);
+      setLoadingChats(true);
       void loadChats(selectedSessionId);
       setActiveChat(null);
       setActiveChannel(null);
@@ -495,6 +504,10 @@ export function Chats() {
       setPreviewUrl(null);
       lastRoomIdRef.current = null;
     }
+    return () => {
+      listRequest.current?.controller.abort();
+      listRequest.current = null;
+    };
   }, [selectedSessionId, loadChats]);
 
 

@@ -77,14 +77,8 @@ export const READY_RECONCILE_TIMEOUT_MS = DEFAULT_WWEBJS_READY_TIMEOUT_MS;
 // method: that cannot be corrected by page navigation and should fail with a diagnosis instead.
 export const READY_RECONCILE_BRIDGE_RELOAD_GRACE_MS = 45_000;
 
-/**
- * A QR scan can succeed while whatsapp-web.js misses its `authenticated` / `hasSynced` handoff.
- * Once the page itself proves CONNECTED + identity, keep the saved pairing and allow the normal
- * post-auth pipeline time to settle before doing one page reload/reinjection. This is deliberately
- * longer than the bridge-only grace because slow phones/accounts can spend a while syncing after
- * they first become linked.
- */
-export const QR_CONNECTED_REINJECT_GRACE_MS = 90_000;
+// Give the native listener time to handle a late sync before checking for a missed edge.
+export const QR_SYNC_CHECK_INTERVAL_MS = 10_000;
 
 interface QrPageAuthenticationProbe {
   connected: boolean;
@@ -117,16 +111,15 @@ export class WwebjsReadyReconcile {
 
   // When QR_READY page probing proves CONNECTED + identity even though whatsapp-web.js missed its
   // authenticated handoff. That evidence moves al-hakim to AUTHENTICATING and starts a bounded one-shot
-  // reinjection grace rather than leaving a successfully linked phone staring at a QR forever.
+  // check for the sync edge without interrupting an in-progress phone sync.
   private qrConnectedObservedAt = 0;
+  private lastSyncCheckAt = 0;
 
   // Bridge-dead observation is phase-local but timestamped from the FIRST confirmed
   // CONNECTED + identity + eventsAttached=false probe.
   private bridgeDeadObservedAt = 0;
 
-  // Shared one-reload budget for this reconciliation generation. Both the dead-bridge path and the
-  // QR-connected-but-runtime-incomplete path reinject the same browser page, so they must not each
-  // get an independent reload.
+  // Only a confirmed dead message bridge can spend the one-reload budget.
   private runtimeReloadAttempted = false;
 
   constructor(private readonly host: WwebjsReadyReconcileHost) {}
@@ -201,6 +194,7 @@ export class WwebjsReadyReconcile {
     this.lastProbeStateConnected = false;
     this.hasObservedConnected = false;
     this.qrConnectedObservedAt = 0;
+    this.lastSyncCheckAt = 0;
     this.runtimeReloadAttempted = false;
     this.resetBridgeRecoveryObservation();
   }
@@ -291,6 +285,7 @@ export class WwebjsReadyReconcile {
       this.scheduleReadyReconcile();
       this.hasObservedConnected = true;
       this.qrConnectedObservedAt = observedAt;
+      this.lastSyncCheckAt = pageProbe.replayed ? Infinity : observedAt;
       return;
     }
 
@@ -370,13 +365,14 @@ export class WwebjsReadyReconcile {
   private async probeQrPageAuthentication(
     sourceClient: Client,
     replaySyncedEdge: boolean,
+    requireLinked = false,
   ): Promise<QrPageAuthenticationProbe> {
     const page = (
       sourceClient as unknown as {
         pupPage?: {
           evaluate: <T>(
-            fn: (shouldReplay: boolean) => T,
-            shouldReplay: boolean,
+            fn: (shouldReplay: boolean, linkedOnly: boolean) => T,
+            shouldReplay: boolean, linkedOnly: boolean,
           ) => Promise<T>;
         };
       }
@@ -391,10 +387,11 @@ export class WwebjsReadyReconcile {
       };
     }
 
-    return page.evaluate((shouldReplay: boolean) => {
+    return page.evaluate((shouldReplay: boolean, linkedOnly: boolean) => {
       const browserWindow = window as unknown as {
         require?: (moduleName: string) => unknown;
         onAppStateHasSyncedEvent?: () => unknown;
+        WWebJS?: unknown;
       };
 
       if (typeof browserWindow.require !== 'function') {
@@ -447,6 +444,7 @@ export class WwebjsReadyReconcile {
       if (
         shouldReplay &&
         hasSynced &&
+        (!linkedOnly || (connected && hasIdentity && !browserWindow.WWebJS)) &&
         typeof browserWindow.onAppStateHasSyncedEvent === 'function'
       ) {
         try {
@@ -464,7 +462,7 @@ export class WwebjsReadyReconcile {
         hasIdentity,
         replayed,
       };
-    }, replaySyncedEdge);
+    }, replaySyncedEdge, requireLinked);
   }
 
   /**
@@ -590,15 +588,12 @@ export class WwebjsReadyReconcile {
             this.host.markReadyFromClientInfo();
           } else if (this.host.getStatus() === EngineStatus.AUTHENTICATING) {
             this.maybeReloadDeadBridge();
-            this.maybeReloadQrConnectedRuntime();
+
           }
         })
         .catch(error => {
           if (this.readyEpoch !== epoch || this.host.getClient() !== sourceClient) return;
           this.host.logger.debug('Ready reconciliation probe failed', { error: String(error) });
-          if (this.host.getStatus() === EngineStatus.AUTHENTICATING) {
-            this.maybeReloadQrConnectedRuntime();
-          }
         })
         .finally(() => {
           if (this.readyEpoch === epoch && this.host.getClient() === sourceClient) {
@@ -623,6 +618,7 @@ export class WwebjsReadyReconcile {
     this.lastProbeStateConnected = false;
     this.hasObservedConnected = false;
     this.qrConnectedObservedAt = 0;
+    this.lastSyncCheckAt = 0;
     this.runtimeReloadAttempted = false;
     this.resetBridgeRecoveryObservation();
   }
@@ -644,6 +640,19 @@ export class WwebjsReadyReconcile {
     if (!client) {
       this.resetBridgeRecoveryObservation();
       return false;
+    }
+
+    // CONNECTED can precede hasSynced. Do not abandon the handoff when leaving QR_READY.
+    // If CDP stalls, keep the latch closed because a timed-out evaluation can still run.
+    if (this.qrConnectedObservedAt && !client.info?.wid?.user &&
+        Date.now() - this.lastSyncCheckAt >= QR_SYNC_CHECK_INTERVAL_MS) {
+      const epoch = this.readyEpoch;
+      this.lastSyncCheckAt = Infinity;
+      const observation = await this.withProbeTimeout(
+        this.probeQrPageAuthentication(client, true, true), 'WhatsApp post-link sync probe',
+      );
+      if (this.readyEpoch !== epoch || this.client() !== client) return false;
+      if (!observation.replayed) this.lastSyncCheckAt = Date.now();
     }
 
     const state = await this.withProbeTimeout(client.getState(), 'WhatsApp runtime state probe');
@@ -712,73 +721,6 @@ export class WwebjsReadyReconcile {
 
   private resetBridgeRecoveryObservation(): void {
     this.bridgeDeadObservedAt = 0;
-  }
-
-  /**
-   * One-shot reinjection for the exact first-pairing failure observed in production:
-   *
-   * the phone is already linked and the page proved CONNECTED + identity, but whatsapp-web.js never
-   * completed its Node-side authenticated/ready pipeline. A manual stop/start fixes that because the
-   * persisted profile reopens authenticated. Reloading the existing page after a generous grace
-   * gives us the same reinjection effect without killing the browser or clearing credentials.
-   */
-  private maybeReloadQrConnectedRuntime(): void {
-    if (
-      this.runtimeReloadAttempted ||
-      this.qrConnectedObservedAt === 0 ||
-      this.host.getStatus() !== EngineStatus.AUTHENTICATING
-    ) {
-      return;
-    }
-
-    if (Date.now() - this.qrConnectedObservedAt < QR_CONNECTED_REINJECT_GRACE_MS) {
-      return;
-    }
-
-    const client = this.host.getClient();
-    if (!client) return;
-
-    const page = (
-      client as unknown as {
-        pupPage?: { reload?: () => Promise<unknown> };
-      }
-    ).pupPage;
-
-    if (!page?.reload) {
-      this.runtimeReloadAttempted = true;
-      this.host.logger.warn(
-        'QR pairing was confirmed by the page but the runtime is still incomplete and the Puppeteer page cannot be reloaded',
-        {
-          sessionId: this.host.config.sessionId,
-          status: this.host.getStatus(),
-          action: 'qr_connected_reinject_unavailable',
-        },
-      );
-      return;
-    }
-
-    this.runtimeReloadAttempted = true;
-    this.host.logger.warn(
-      'QR pairing succeeded but whatsapp-web.js did not finish its authenticated runtime; ' +
-        'reloading the page once to reinject while preserving the saved pairing',
-      {
-        sessionId: this.host.config.sessionId,
-        observedForMs: Date.now() - this.qrConnectedObservedAt,
-        action: 'qr_connected_runtime_reinject',
-      },
-    );
-
-    this.host.beginNavigationReinjectWindow(
-      'qr_connected_runtime_reinject',
-    );
-
-    void page.reload().catch((error: unknown) =>
-      this.host.logger.warn('QR-connected runtime reinjection failed', {
-        sessionId: this.host.config.sessionId,
-        error: String(error),
-        action: 'qr_connected_runtime_reinject_failed',
-      }),
-    );
   }
 
   /**

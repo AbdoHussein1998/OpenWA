@@ -1,6 +1,51 @@
 import { ProxyReconcilerService } from './proxy-reconciler.service';
 
 describe('ProxyReconcilerService',()=>{
+  it('advances past a full batch of busy sessions and wraps back on the following tick', async () => {
+    const busy = Array.from({length:25}, (_,i) => ({id:String(i),sessionId:String(i),action:'STOP_ONLY'}));
+    const jobs = {
+      due: jest.fn(async (_owner: string, _limit: number, after?: string) =>
+        after === '24' ? [{id:'25',sessionId:'ready',action:'KEEP_STOPPED'}] : busy),
+      completeNeverStartedStop: jest.fn().mockResolvedValue({}),
+    };
+    const sessions = { isProxyLifecycleBusy:(id:string)=>id!=='ready', canReconcileIdleStop:()=>true,
+      discardVerifiedProxyStopHandle:jest.fn(), publishCommittedProxyStop:jest.fn() };
+    const worker = new ProxyReconcilerService(jobs as never,{reserve:()=>()=>{}} as never,
+      sessions as never,{nodeId:'node', owns:()=>false} as never,{} as never);
+    await worker.tick();
+    await worker.tick();
+    await worker.tick();
+    expect(jobs.completeNeverStartedStop).toHaveBeenCalledWith('25');
+    expect(jobs.due.mock.calls.map(call=>call[2])).toEqual([undefined,'24',undefined]);
+  });
+
+  it('defers restart work without claiming or spending retries when tracking is disabled', async () => {
+    const previous = process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED;
+    process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED = 'false';
+    try {
+      const jobs = {
+        due: jest.fn().mockResolvedValue([
+          { id: 'replace', sessionId: 'a', action: 'RESTART_IF_RUNNING' },
+          { id: 'start', sessionId: 'b', action: 'START_IF_AUTHORIZED' },
+          { id: 'stop', sessionId: 'c', action: 'STOP_ONLY' },
+        ]),
+        claim: jest.fn().mockResolvedValue(null),
+        retry: jest.fn(),
+      };
+      const sessions = { isProxyLifecycleBusy: () => false, canReconcileIdleStop: () => false,
+        discardVerifiedProxyStopHandle: jest.fn() };
+      const worker = new ProxyReconcilerService(jobs as never, {reserve: () => () => {}} as never,
+        sessions as never, {nodeId: 'node', owns: () => true} as never, {} as never);
+      await worker.tick();
+      expect(jobs.claim).toHaveBeenCalledTimes(1);
+      expect(jobs.claim).toHaveBeenCalledWith('stop', 'node');
+      expect(jobs.retry).not.toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) delete process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED;
+      else process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED = previous;
+    }
+  });
+
   it('never claims a remote or same-node-but-unowned job',async()=>{
     const jobs={due:jest.fn().mockResolvedValue([{id:'foreign',sessionId:'foreign'},{id:'local',sessionId:'local'}]),
       completeNeverStartedStop:jest.fn().mockResolvedValue(null),claim:jest.fn().mockResolvedValue({jobId:'local'}),retry:jest.fn()};
@@ -105,6 +150,7 @@ describe('ProxyReconcilerService',()=>{
       const runtime={runtimeAttemptId:'prior',attemptId:'reference',retire:jest.fn(()=>{order.push('retire');if(outcome==='retirement fails')throw Error('still live');}),
         forget:jest.fn(()=>{live=false;order.push('forget');})};
       const sessions={isProxyLifecycleBusy:()=>false,discardVerifiedProxyStopHandle:jest.fn().mockResolvedValue(undefined),publishCommittedProxyStop:jest.fn().mockResolvedValue(undefined),canReconcileIdleStop:()=>!live,hasLocalProxyRuntime:()=>live,captureProxyStop:()=>runtime,
+        recoverProxyReplacement:jest.fn().mockResolvedValue(undefined),
         reconcileProxyRestart:jest.fn(()=>{order.push('restart');if(outcome==='replacement fails')throw Error('launch failed');})};
       const audit={record:jest.fn(()=>{order.push('audit');})};
       const worker=new ProxyReconcilerService(jobs as never,{reserve:()=>()=>{}} as never,sessions as never,{nodeId:'node',owns:()=>true} as never,audit as never);

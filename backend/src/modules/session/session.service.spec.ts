@@ -1563,6 +1563,17 @@ describe('SessionService', () => {
       expect(mockEngine.initialize).toHaveBeenCalledTimes(2);
     });
 
+    it('reports a proxy tunnel failure without retrying the retired route', async () => {
+      (repository.findOne as jest.Mock).mockResolvedValue(createMockSession());
+      (repository.update as jest.Mock).mockResolvedValue({ affected: 1 });
+      (engineFactory.create as jest.Mock).mockClear().mockReturnValue(mockEngine);
+      mockEngine.initialize.mockRejectedValue(new Error('net::ERR_TUNNEL_CONNECTION_FAILED at https://web.whatsapp.com/'));
+      await expect(service.start('sess-uuid-1')).rejects.toMatchObject({
+        status: 502, response: { code: 'ERR_TUNNEL_CONNECTION_FAILED' },
+      });
+      expect(mockEngine.initialize).toHaveBeenCalledTimes(1);
+    });
+
     it('does NOT retry a 504 auth timeout: the account/proxy answer propagates immediately', async () => {
       (repository.findOne as jest.Mock).mockResolvedValue(createMockSession());
       (repository.update as jest.Mock).mockResolvedValue({ affected: 1 });

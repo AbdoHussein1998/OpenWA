@@ -15,7 +15,7 @@ export interface ProxyAllocationContext {
 }
 
 /** Read-only bridge to actual engine selection. No declaration or generic probe is proof.
- * The signed reader is restricted to isolated Linux Baileys staging. Boot validation
+ * The signed reader is restricted to isolated Linux staging. Boot validation
  * still prohibits its enablement until live canaries pass.
  */
 @Injectable()
@@ -43,6 +43,7 @@ export class ProxyAllocationContextService {
         if (runtime.runtimeKind === 'managed-cdp') return 'unsupported';
         if (runtime.runtimeKind === 'chromium-direct' && network.authentication &&
             (network.protocol === 'socks4' || network.protocol === 'socks5')) return 'unsupported';
+        if (runtime.retirementKind === 'baileys' && network.protocol === 'socks4') return 'unsupported';
         if (!evidence) return 'unknown';
         const route = evidenceRouteIdentity(network);
         if (!route || !currentEvidence(evidence, route, Date.now())) return 'unknown';
@@ -63,7 +64,7 @@ export class ProxyAllocationContextService {
 
   private captureEvidence(runtime: AllocationRuntimeSnapshot) {
     // This is not an independent host attestor. Only accept operator-pinned, externally
-    // verified evidence in explicit single-node staging; never authorize browser routing here.
+    // verified evidence in explicit single-node staging with pinned runtimes.
     if (process.env.PROXY_NETWORK_EVIDENCE_ENABLED !== 'true' ||
         process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED !== 'true' || process.env.PROXY_REGISTRY_ENABLED !== 'true' ||
         this.config.get<string>('session.nodeUrl') || process.env.NODE_URL ||

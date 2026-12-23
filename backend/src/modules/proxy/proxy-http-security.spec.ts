@@ -93,10 +93,10 @@ describe('proxy administration HTTP security', () => {
       expect((await send('GET', 'proxies/capabilities', undefined, token)).status).toBe(403);
     }
     expect((await send('GET', 'proxies/capabilities')).status).toBe(401);
-    expect(await (await send('GET', 'proxies/capabilities', undefined, ApiKeyRole.ADMIN)).json()).toEqual({registryEnabled:false, mutationsEnabled:false});
+    expect(await (await send('GET', 'proxies/capabilities', undefined, ApiKeyRole.ADMIN)).json()).toEqual({registryEnabled:false, mutationsEnabled:false, retryEnabled:false});
     enabled = true;
     try {
-      expect(await (await send('GET', 'proxies/capabilities', undefined, ApiKeyRole.ADMIN)).json()).toEqual({registryEnabled:true, mutationsEnabled:false});
+      expect(await (await send('GET', 'proxies/capabilities', undefined, ApiKeyRole.ADMIN)).json()).toEqual({registryEnabled:true, mutationsEnabled:false, retryEnabled:true});
       expect(await (await send('GET', 'proxies/assignments', undefined, ApiKeyRole.ADMIN)).json()).toEqual([{sessionId:id2,proxyId:id}]);
     } finally { enabled = false; }
   });
@@ -110,10 +110,11 @@ describe('proxy administration HTTP security', () => {
       const response = await send('POST', `proxies/${id}/assign-sessions`, {sessionIds:[id2]}, ApiKeyRole.ADMIN);
       expect(response.status).toBe(503);
       expect(await response.json()).toMatchObject({ code: 'PROXY_PHASE_NOT_READY' });
+      reconfiguration.deleteProxy.mockImplementationOnce((_id,_actor,authorize) => authorize());
       const deletion = await send('DELETE', `proxies/${id}`, undefined, ApiKeyRole.ADMIN);
       expect(deletion.status).toBe(503);
       expect(await deletion.json()).toMatchObject({ code: 'PROXY_PHASE_NOT_READY' });
-      expect(reconfiguration.deleteProxy).not.toHaveBeenCalled();
+      expect(reconfiguration.deleteProxy).toHaveBeenCalled();
     } finally { enabled = false; }
   });
 
@@ -142,7 +143,7 @@ describe('proxy administration HTTP security', () => {
         expect(response.status).toBe(202);
         expect(await response.json()).toEqual({operationId:id2,affectedCount:3,status:'accepted'});
       }
-      expect(reconfiguration.deleteProxy).toHaveBeenCalledWith(id,id);
+      expect(reconfiguration.deleteProxy).toHaveBeenCalledWith(id,id,expect.any(Function));
       expect(reconciliation.tick).toHaveBeenCalledTimes(1);
       expect(auditProxy.record.mock.calls.map(call => call[0])).toEqual(['accepted']);
     } finally {

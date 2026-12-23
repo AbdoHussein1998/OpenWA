@@ -616,8 +616,7 @@
       "poll": "పోల్",
       "forward": "ఫార్వార్డ్",
       "bulk": "బల్క్",
-            "template": "Template"
-
+      "template": "Template"
     },
     "messageContent": "సందేశం కంటెంట్",
     "messagePlaceholder": "మీ సందేశాన్ని ఇక్కడ ఎంటర్ చేయండి...",
@@ -1035,6 +1034,19 @@
     "deleteWarning": "Affected sessions will disconnect. Their records, WhatsApp authentication and browser profiles will be retained. They will not restart automatically. The proxy is removed only after verified retirement.",
     "estimatedAffected": "Estimated affected sessions",
     "centralCreation": "The server determines the proxy assignment at session creation. Pairing is a separate action.",
+    "engineEligibility": "ఇంజిన్ అర్హత",
+    "eligibility": {
+      "verified": "ధృవీకరించబడింది",
+      "unsupported": "మద్దతు లేదు",
+      "unknown": "ధృవీకరించలేదు"
+    },
+    "reachable": "TCP కనెక్ట్ అయింది",
+    "reachableWarning": "ట్రాఫిక్ ధృవీకరించబడలేదు. సెషన్ కనెక్ట్ కాకపోవచ్చు.",
+    "destinations": "HTTPS గమ్యాలు",
+    "testRequired": "అమలు మరియు ఆఫ్‌లైన్ కేటాయింపు కోసం గత 24 గంటల్లో TCP కనెక్షన్ అవసరం.",
+    "runtimeActive": "సరిపోలే రన్‌టైమ్ సక్రియంగా ఉంది",
+    "runtimeUnconfirmed": "రన్‌టైమ్ నిర్ధారణ కాలేదు",
+    "routingHint": "కేటాయింపు కోరిన మార్గాన్ని చూపుతుంది. వాస్తవ ట్రాఫిక్ నిర్ధారణ కాలేదు.",
     "badgeHint": "Persisted proxy assignment, not connection status.",
     "badge": {
       "assigned": "ప్రాక్సీ",
@@ -1054,11 +1066,51 @@
       "RUNNING": "Running",
       "SUCCEEDED": "Succeeded"
     },
+    "httpOnly": "HTTP స్పందించింది కానీ HTTPS టన్నెల్ విఫలమైంది.",
+    "tunnelTimeout": "ప్రాక్సీకి కనెక్ట్ అయింది కానీ HTTPS టన్నెల్ గడువు ముగిసింది.",
+    "tunnelRefused": "ప్రాక్సీ HTTPS టన్నెల్‌ను అంగీకరించలేదు.",
+    "portBlocked": "సర్వర్ ప్రాక్సీ పోర్ట్‌ను నిరోధించింది.",
+    "search": "పేరు, హోస్ట్ లేదా పోర్ట్ వెతకండి",
+    "actions": "చర్యలు",
+    "untested": "పరీక్షించలేదు",
+    "testing": "పరీక్షిస్తోంది…",
+    "expired": "గడువు ముగిసింది",
+    "wait": "{{count}} సెకన్ల తర్వాత మళ్లీ ప్రయత్నించండి",
+    "noChanges": "సెషన్‌లు మారలేదు.",
+    "probe": {
+      "working": "పనిచేస్తోంది",
+      "restricted": "పరిమిత ప్రాప్యత",
+      "httpOnly": "HTTP మాత్రమే",
+      "authRequired": "ప్రామాణీకరణ అవసరం",
+      "certificate": "సర్టిఫికెట్ లోపం",
+      "tlsError": "TLS లోపం",
+      "tlsTimeout": "TLS గడువు ముగిసింది",
+      "tunnelTimeout": "టన్నెల్ గడువు ముగిసింది",
+      "refused": "టన్నెల్ తిరస్కరించబడింది",
+      "connectTimeout": "కనెక్షన్ గడువు ముగిసింది",
+      "offline": "ఆఫ్‌లైన్",
+      "connection": "కనెక్షన్ విఫలమైంది",
+      "dns": "DNS విఫలమైంది",
+      "invalid": "చెల్లని కాన్ఫిగరేషన్",
+      "exitTimeout": "నిష్క్రమణ IP గడువు ముగిసింది",
+      "egress": "నిష్క్రమణ IP తనిఖీ విఫలమైంది",
+      "timeout": "గడువు ముగిసింది",
+      "details": "పరీక్ష వివరాలు",
+      "tcp": "TCP",
+      "proxyTls": "ప్రాక్సీ TLS",
+      "tunnel": "HTTPS టన్నెల్",
+      "tls": "గమ్యం TLS",
+      "internet": "నిష్క్రమణ IP తనిఖీ"
+    },
+    "tlsFailure": "TLS failed. Use HTTP if the proxy supports HTTPS through CONNECT. Choose HTTPS only for a TLS proxy listener.",
+    "offlineHint": "ఇంకా ప్రారంభించని సెషన్‌కు మార్గం సేవ్ చేయవచ్చు. ప్రారంభించడానికి ధృవీకరించిన ఇంజిన్ మద్దతు అవసరం.",
+    "noSessions": "No eligible sessions.",
     "probeHint": "A successful test indicates observed proxy reachability, not WhatsApp connectivity or verified engine routing.",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
     "unknownAssignment": "Managed proxy names and capacity are estimates from the latest inventory. The server checks capacity and compatibility atomically.",
     "estimatedNewSlots": "Estimated new slots",
-    "tracking": "Tracking operation. Completion is reported by the server."
+    "tracking": "Tracking operation. Completion is reported by the server.",
+    "unverifiedLocalHint": "ధృవీకరించబడని లోకల్ మోడ్ ప్రారంభించబడింది: పరీక్షించని ప్రాక్సీలను డిప్లాయ్/అసైన్ చేయవచ్చు మరియు సైన్ చేసిన నెట్‌వర్క్ ఆధారం లేకుండానే అసైన్ చేసిన Chromium లేదా Baileys సెషన్‌లను ప్రారంభించవచ్చు. ప్రొడక్షన్‌లో ఉపయోగించవద్దు."
   }
 }

@@ -373,7 +373,7 @@ test('Infrastructure renders and the config form hydrates from /status and /conf
   resetFetchCalls();
   const { container } = renderInfrastructure();
 
-  await screen.findByText('Database Configuration');
+  await screen.findByRole('heading', { name: 'Database Configuration' });
 
   await waitFor(() => {
     // dbConfig.type comes ONLY from /status (the live-seed effect) — sqlite is the useState default,
@@ -410,7 +410,7 @@ test('every rendered toggle exposes an accessible name from its visible caption'
   const { screen } = rtl;
   resetFetchCalls();
   const { container } = renderInfrastructure();
-  await screen.findByText('Database Configuration');
+  await screen.findByRole('heading', { name: 'Database Configuration' });
 
   const toggles = Array.from(container.querySelectorAll('label.toggle-switch input[type="checkbox"]'));
   // Guards against a vacuous pass if the page ever stops rendering toggles under this fixture.
@@ -434,7 +434,7 @@ test('editing a database field and saving PUTs the edited value in the request b
   resetFetchCalls();
   const { container } = renderInfrastructure();
 
-  await screen.findByText('Database Configuration');
+  await screen.findByRole('heading', { name: 'Database Configuration' });
   // Wait for the postgres detail form (and its Host field) to actually be present before editing it.
   await waitFor(() => assert.equal(fieldInput(container, 'Username').value, 'openwa_admin'));
 
@@ -458,7 +458,7 @@ test('a successful save opens the restart modal', async () => {
   resetFetchCalls();
   renderInfrastructure();
 
-  await screen.findByText('Database Configuration');
+  await screen.findByRole('heading', { name: 'Database Configuration' });
   const saveButton = await screen.findByRole('button', { name: 'Save Configuration' });
   fireEvent.click(saveButton);
 
@@ -498,7 +498,7 @@ test('the engine radio seeds from the saved engine even when nothing pins ENGINE
   overrides = { saved: SAVED_BAILEYS };
   const { container } = renderInfrastructure();
 
-  await screen.findByText('Database Configuration');
+  await screen.findByRole('heading', { name: 'Database Configuration' });
   await awaitConfigHydrated(container);
 
   await waitFor(() =>
@@ -514,7 +514,7 @@ test('saving after an unrestarted engine change does not write the running engin
   overrides = { saved: SAVED_BAILEYS };
   const { container } = renderInfrastructure();
 
-  await screen.findByText('Database Configuration');
+  await screen.findByRole('heading', { name: 'Database Configuration' });
   await awaitConfigHydrated(container);
 
   fireEvent.click(screen.getByRole('button', { name: 'Save Configuration' }));
@@ -532,7 +532,7 @@ test('an operator selection wins over the seed and is what gets saved', async ()
   resetFetchCalls();
   const { container } = renderInfrastructure();
 
-  await screen.findByText('Database Configuration');
+  await screen.findByRole('heading', { name: 'Database Configuration' });
   await awaitConfigHydrated(container);
 
   // Guards the #735 invariant through the seeding rewrite: whatever the seed chose, a click owns the
@@ -556,7 +556,7 @@ test('the pending-restart note survives a successful save', async () => {
   overrides = { saved: SAVED_STORAGE_DRIFT };
   const { container } = renderInfrastructure();
 
-  await screen.findByText('Database Configuration');
+  await screen.findByRole('heading', { name: 'Database Configuration' });
   await awaitConfigHydrated(container);
   await screen.findByText(PENDING_RESTART_NOTE);
 
@@ -575,7 +575,7 @@ test('the engine radio seeds from the effective engine when ENGINE_TYPE is pinne
   overrides = { status: PINNED_STATUS };
   const { container } = renderInfrastructure();
 
-  await screen.findByText('Database Configuration');
+  await screen.findByRole('heading', { name: 'Database Configuration' });
   await awaitConfigHydrated(container);
 
   await waitFor(() =>
@@ -601,7 +601,7 @@ test('saving while ENGINE_TYPE is pinned omits engine.type so the stored choice 
   overrides = { status: PINNED_STATUS };
   const { container } = renderInfrastructure();
 
-  await screen.findByText('Database Configuration');
+  await screen.findByRole('heading', { name: 'Database Configuration' });
   await awaitConfigHydrated(container);
 
   fireEvent.click(screen.getByRole('button', { name: 'Save Configuration' }));
@@ -623,7 +623,7 @@ test('an operator engine pick under a pin is deliberate and still saved', async 
   overrides = { status: PINNED_STATUS };
   const { container } = renderInfrastructure();
 
-  await screen.findByText('Database Configuration');
+  await screen.findByRole('heading', { name: 'Database Configuration' });
   await awaitConfigHydrated(container);
 
   fireEvent.click(engineRadios(container)[1]);
@@ -644,7 +644,7 @@ test('unmounting mid-restart cancels the health poll and countdown timers', { ti
   resetFetchCalls();
   const { unmount } = renderInfrastructure();
 
-  await screen.findByText('Database Configuration');
+  await screen.findByRole('heading', { name: 'Database Configuration' });
   fireEvent.click(screen.getByRole('button', { name: 'Save Configuration' }));
   const dialog = await screen.findByRole('dialog');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Restart Now' }));
@@ -851,7 +851,7 @@ test('browser plugin panel is not available to non-admin users', async () => {
   overrides.pluginCapabilities = PLUGIN_CAPABILITIES;
   resetFetchCalls();
   const { container } = renderInfrastructure();
-  await rtl.screen.findByText('Database Configuration');
+  await rtl.screen.findByRole('heading', { name: 'Database Configuration' });
   assert.equal(container.querySelector('#browser-plugins'), null);
   assert.equal(findFetchCall('GET', '/api/infra/browsers/plugins/capabilities'), undefined);
 });
@@ -889,13 +889,13 @@ test('server-disabled upload permits local selection but never sends the file', 
 // Presentation refactor regressions: section boundaries and running-vs-draft status.
 test('configuration sections are named regions and keep their controls mounted', async () => {
   const { container } = renderInfrastructure();
-  await rtl.screen.findByText('Database Configuration');
+  await rtl.screen.findByRole('heading', { name: 'Database Configuration' });
   await awaitConfigHydrated(container);
   for (const id of ['database', 'storage', 'redis', 'engine']) {
     const section = container.querySelector(`#infra-${id}`);
     assert.ok(section, `missing ${id} section`);
     assert.equal(section.tagName, 'SECTION');
-    assert.equal(section.parentElement, container.querySelector('.infra-sections'));
+    assert.equal(section.closest('.infra-sections'), container.querySelector('.infra-sections'));
     const heading = section.querySelector('h2');
     assert.ok(heading);
     assert.ok(heading.textContent?.trim());
@@ -908,7 +908,7 @@ test('configuration sections are named regions and keep their controls mounted',
 
 test('editing database, Redis, storage and engine choices does not change running badges', async () => {
   const { container } = renderInfrastructure();
-  await rtl.screen.findByText('Database Configuration');
+  await rtl.screen.findByRole('heading', { name: 'Database Configuration' });
   await awaitConfigHydrated(container);
   await rtl.waitFor(() => assert.equal(engineRadios(container).length, 2));
   const badge = (id: string) => {
@@ -930,22 +930,31 @@ test('editing database, Redis, storage and engine choices does not change runnin
 test('running database disconnect and disabled Redis receive different status treatments', async () => {
   overrides = { status: { ...INFRA_STATUS, database: { ...INFRA_STATUS.database, connected: false } } };
   const { container } = renderInfrastructure();
-  await rtl.screen.findByText('Database Configuration');
+  await rtl.screen.findByRole('heading', { name: 'Database Configuration' });
   assert.ok(container.querySelector('#infra-database .status-indicator.disconnected'));
   assert.ok(container.querySelector('#infra-redis .status-indicator.neutral'));
 });
 
 // DOM order follows the two-column grid's reading and keyboard order.
-test('admin infrastructure panels pair database/storage and engine/redis before browser controls', async () => {
+test('admin infrastructure panels stack storage and Redis beside database, then pair engine and browsers', async () => {
   localStorage.setItem('openwa_user_role', 'admin');
   overrides.pluginCapabilities = PLUGIN_CAPABILITIES;
   const { container } = renderInfrastructure();
   await rtl.screen.findByTestId('browser-plugin-manager');
   const grid = container.querySelector('.infra-sections');
   assert.ok(grid);
-  assert.deepEqual(Array.from(grid.children, panel => panel.id), [
-    'infra-database', 'infra-storage', 'infra-engine', 'infra-redis', 'browser-plugins',
+  assert.deepEqual(Array.from(grid.querySelectorAll(':scope > section, :scope > .infra-services > section'), panel => panel.id), [
+    'infra-database', 'infra-storage', 'infra-redis', 'infra-engine', 'browser-plugins',
   ]);
+  assert.equal(grid.querySelector('#infra-storage')?.nextElementSibling?.id, 'infra-redis');
+  assert.equal(grid.querySelector('#infra-engine')?.nextElementSibling?.id, 'browser-plugins');
+  assert.equal(grid.nextElementSibling?.id, 'infra-logs');
+  assert.equal(grid.nextElementSibling?.nextElementSibling?.id, 'infra-save');
+  const links = container.querySelectorAll('.infra-links a');
+  assert.deepEqual(Array.from(links, link => link.getAttribute('href')), [
+    '#infra-database', '#infra-storage', '#infra-redis', '#infra-engine', '#browser-plugins', '#infra-logs',
+  ]);
+  for (const link of links) assert.ok(container.querySelector(link.getAttribute('href')!));
 });
 
 
@@ -977,7 +986,7 @@ test('non-admin Infrastructure rendering never mounts the operational logging co
   localStorage.setItem('openwa_user_role', 'operator');
   resetFetchCalls();
   const { container } = renderInfrastructure();
-  await rtl.screen.findByText('Database Configuration');
+  await rtl.screen.findByRole('heading', { name: 'Database Configuration' });
   assert.equal(container.querySelector('.infra-operational-logs'), null);
   assert.equal(fetchCalls.some(call => call.path.startsWith('/api/infra/logs')), false);
 });

@@ -46,7 +46,7 @@ describe('creation-only allocation / migrated SQLite', () => {
   afterEach(async () => { if (ds?.isInitialized) await ds.destroy(); });
   const row = (name = randomUUID()) => ds.getRepository(Session).create({ name, status: SessionStatus.CREATED, proxyUrl: null, proxyType: null, config: {}, ownerTeamLeaderId: 'fixture-owner' });
   async function proxy(capacity: number, overrides: Partial<typeof body> = {}) {
-    const saved = await registry.create({ ...body, ...overrides }); await deployment.deploy(saved.id, { capacity }); return saved.id;
+    const saved = await registry.create({ ...body, ...overrides }); await ds.getRepository(Proxy).update(saved.id,{lastTestStatus:'SUCCEEDED',lastTestAt:new Date()}); await deployment.deploy(saved.id, { capacity }); return saved.id;
   }
   it('uses the committed row as reservation: 20 creations against capacity 3', async () => {
     const id = await proxy(3);
@@ -75,6 +75,12 @@ describe('creation-only allocation / migrated SQLite', () => {
     }
     expect(result).toEqual([a, b, b, a, b, b, null]);
   });
+  it('does not fall back to direct on an expired proxy test', async () => {
+    const id = await proxy(2);
+    await ds.getRepository(Proxy).update(id,{lastTestAt:new Date(1)});
+    await expect(allocator.createNewSession(row())).rejects.toMatchObject({response:{code:'PROXY_ELIGIBILITY_UNCERTAIN'}});
+  });
+
   it('fails closed for unknown support and permits direct only for verified unsupported', async () => {
     await proxy(2); support = () => 'unknown';
     await expect(allocator.createNewSession(row())).rejects.toMatchObject({ response: { code: 'PROXY_ELIGIBILITY_UNCERTAIN' } });

@@ -7,11 +7,34 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ [key]: 'true' })).toThrow(key);
     expect(() => validateEnv({ [key]: 'yes' })).toThrow(key);
   });
+  it('validates PROXY_ALLOW_UNVERIFIED_LOCAL as single-node opt-in with required flags', () => {
+    const base = {
+      PROXY_REGISTRY_ENABLED: 'true',
+      PROXY_OFFLINE_ASSIGNMENT_ENABLED: 'true',
+      PROXY_RUNTIME_ATTEMPTS_ENABLED: 'true',
+      PROXY_ALLOW_UNVERIFIED_LOCAL: 'true',
+      PROXY_SECRET_ACTIVE_KEY_ID: 'fixture',
+      PROXY_SECRET_KEYS_JSON: JSON.stringify({ fixture: Buffer.alloc(32, 7).toString('base64') }),
+      PROXY_TEST_EGRESS_URL: 'https://egress.example/ip',
+    };
+    expect(() => validateEnv(base)).not.toThrow();
+    expect(() => validateEnv({ ...base, PROXY_ALLOW_UNVERIFIED_LOCAL: 'yes' })).toThrow('PROXY_ALLOW_UNVERIFIED_LOCAL');
+    expect(() => validateEnv({ ...base, PROXY_OFFLINE_ASSIGNMENT_ENABLED: 'false' })).toThrow('PROXY_ALLOW_UNVERIFIED_LOCAL');
+    expect(() => validateEnv({ ...base, PROXY_RUNTIME_ATTEMPTS_ENABLED: 'false' })).toThrow('PROXY_ALLOW_UNVERIFIED_LOCAL');
+    expect(() => validateEnv({ ...base, NODE_URL: 'http://10.0.0.2:2785' })).toThrow('PROXY_ALLOW_UNVERIFIED_LOCAL');
+    expect(() => validateEnv({ ...base, BROWSER_PACKAGE_CLUSTER_MODE: 'true' })).toThrow('PROXY_ALLOW_UNVERIFIED_LOCAL');
+  });
   it('enables only a configured registry and rejects insecure options without echoing secrets', () => {
     const config = { PROXY_REGISTRY_ENABLED: 'true', PROXY_SECRET_ACTIVE_KEY_ID: 'fixture',
       PROXY_SECRET_KEYS_JSON: JSON.stringify({fixture:Buffer.alloc(32,7).toString('base64')}),
       PROXY_TEST_EGRESS_URL: 'https://egress.example/ip' };
     expect(() => validateEnv(config)).not.toThrow();
+    for (const timeout of ['999','60001','30s','1.5']) {
+      expect(() => validateEnv({...config,PROXY_TEST_TIMEOUT_MS:timeout})).toThrow('PROXY_TEST_TIMEOUT_MS');
+    }
+    for (const timeout of ['1000','30000','60000']) {
+      expect(() => validateEnv({...config,PROXY_TEST_TIMEOUT_MS:timeout})).not.toThrow();
+    }
     expect(() => validateEnv({PROXY_REGISTRY_ENABLED:'true'})).toThrow('PROXY_REGISTRY_ENABLED');
     expect(() => validateEnv({...config,DATABASE_LOGGING:'true'})).toThrow('DATABASE_LOGGING');
     expect(() => validateEnv({...config,PROXY_TEST_EGRESS_URL:'http://egress.example/ip'})).toThrow('PROXY_TEST_EGRESS_URL');

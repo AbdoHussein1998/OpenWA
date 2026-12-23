@@ -1,8 +1,12 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException, HttpException } from '@nestjs/common';
+import { ProxyAllocationContextService, type ProxyAllocationContext } from './proxy-allocation-context.service';
+import type { DestinationResult } from './proxy-probe.transport';
+import { recentProxyTest, recentProxyConnection } from './proxy-test-policy';
+import { Optional, BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException, HttpException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { DataSource, EntityManager } from 'typeorm';
 import type { ProxyNetworkConfig } from '../../engine/network/effective-network-config';
+import { SessionRuntimeAttempt } from './entities/session-runtime-attempt.entity';
 import { Session } from '../session/entities/session.entity';
 import { CreateProxyDto, UpdateProxyDto, validProxySecretIntent } from './dto/proxy-request.dto';
 import { ProxyResponseDto } from './dto/proxy-response.dto';
@@ -26,7 +30,8 @@ function name(value: string): string {
 }
 @Injectable()
 export class ProxyRegistryService {
-  constructor(@InjectDataSource('data') private readonly source: DataSource, private readonly secrets: ProxySecretService) {}
+  constructor(@InjectDataSource('data') private readonly source: DataSource, private readonly secrets: ProxySecretService,
+    @Optional() private readonly contexts?: ProxyAllocationContextService) {}
   async load(manager: EntityManager, id: string, secret = false): Promise<Proxy> {
     const query = manager.getRepository(Proxy).createQueryBuilder('proxy').where('proxy.id = :id',{id});
     if (secret) query.addSelect('proxy.secretEncrypted');
@@ -42,22 +47,63 @@ export class ProxyRegistryService {
       (proxy.authMethod === 'none' && proxy.secretEncrypted) || !['none','username-password'].includes(proxy.authMethod)) throw new ProxyPolicyError('PROXY_SECRET_UNAVAILABLE');
     return configuredNetwork(proxy.scheme,proxy.host,proxy.port,proxy.authMethod === 'username-password' ? this.secrets.decrypt(proxy.id,proxy.secretEncrypted!) : undefined);
   }
+  // Supplemental observations are display-only. The persisted primary probe decides eligibility.
+  private readonly diagnostics = new Map<string,{at:number;destinations:DestinationResult[]}>();
+  rememberDiagnostics(id:string, at:Date, destinations:DestinationResult[]):void {
+    this.diagnostics.delete(id);
+    if (!destinations.length) return;
+    if (this.diagnostics.size >= 512) this.diagnostics.delete(this.diagnostics.keys().next().value!);
+    this.diagnostics.set(id,{at:at.getTime(),destinations});
+  }
   async list(): Promise<ProxyResponseDto[]> {
     try {
       const { raw, entities } = await this.source.getRepository(Proxy).createQueryBuilder('proxy')
+        .addSelect('proxy.secretEncrypted')
         .addSelect(q => q.select('COUNT(*)').from(Session,'session').where('session.assignedProxyId = proxy.id'),'assigned_count')
         .orderBy('proxy.id','ASC').getRawAndEntities();
       const counts = new Map<string, number>(raw.map(row => [String(row.proxy_id),Number(row.assigned_count)]));
-      return entities.map(proxy => ProxyResponseDto.fromEntity(proxy,counts.get(proxy.id)!));
+      let context: ProxyAllocationContext | undefined;
+      try { context = this.contexts?.capture(); } catch { /* inventory remains readable */ }
+      return entities.map(proxy => {
+        const dto = ProxyResponseDto.fromEntity(proxy,counts.get(proxy.id)!);
+        dto.testCurrent = recentProxyTest(proxy);
+        dto.connectionCurrent = recentProxyConnection(proxy);
+        const details = this.diagnostics.get(proxy.id);
+        if (details && details.at === proxy.lastTestAt?.getTime()) dto.destinations = details.destinations;
+        dto.engineEligibility = 'unknown';
+        try { if (context && dto.testCurrent) dto.engineEligibility = context.support(this.network(proxy)); }
+        catch { /* credentials or engine unavailable */ }
+        dto.deferredReason = proxy.status === 'DELETING' ? 'PROXY_DELETING' :
+          proxy.secretRequired ? 'PROXY_SECRET_UNAVAILABLE' : !dto.testCurrent ? 'PROXY_TEST_REQUIRED' :
+          dto.engineEligibility === 'unsupported' ? 'PROXY_ROUTING_UNSUPPORTED' :
+          dto.engineEligibility !== 'verified' ? 'PROXY_ELIGIBILITY_UNCERTAIN' :
+          dto.freeCount === 0 ? 'PROXY_FULL' : null;
+        return dto;
+      });
     } catch (error) { return proxyFailure(error); }
   }
   /** Admin-only projection: no raw route, credential, owner or session metadata. */
-  async listAssignments(): Promise<{sessionId:string;proxyId:string}[]> {
+  async listAssignments(): Promise<{sessionId:string;proxyId:string;runtimeActive?:boolean}[]> {
     try {
-      return await this.source.getRepository(Session).createQueryBuilder('session')
+      const query = this.source.getRepository(Session).createQueryBuilder('session')
         .select('session.id','sessionId').addSelect('session.assignedProxyId','proxyId')
-        .where('session.assignedProxyId IS NOT NULL').orderBy('session.id','ASC')
-        .getRawMany<{sessionId:string;proxyId:string}>();
+        .where('session.assignedProxyId IS NOT NULL').orderBy('session.id','ASC');
+      if (process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED !== 'true') {
+        return await query.getRawMany<{sessionId:string;proxyId:string}>();
+      }
+      // Match the current generation and owner in one snapshot. This is ledger
+      // state only, never evidence of the network path or WhatsApp readiness.
+      const rows = await query.leftJoin(SessionRuntimeAttempt,'attempt',
+        'attempt.sessionId = session.id AND attempt.state = :active AND attempt.retiredAt IS NULL ' +
+        'AND attempt.ownerId = session.nodeId AND attempt.lifecycleGeneration = session.lifecycleGeneration ' +
+        'AND attempt.proxyConfigVersion = session.proxyConfigVersion AND session.lifecycleIntent = :run',
+        {active:'ACTIVE',run:'RUN'})
+        .addSelect('attempt.id','attemptId').addSelect('session.leaseExpiresAt','expires')
+        .getRawMany<{sessionId:string;proxyId:string;attemptId:string|null;expires:Date|string|null}>();
+      const now = Date.now();
+      return rows.map(({sessionId,proxyId,attemptId,expires}) => ({
+        sessionId,proxyId,runtimeActive:!!attemptId && !!expires && new Date(expires).getTime() > now,
+      }));
     } catch(error) { return proxyFailure(error); }
   }
   async create(input: CreateProxyDto): Promise<ProxyResponseDto> {

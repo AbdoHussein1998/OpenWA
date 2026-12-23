@@ -120,8 +120,8 @@ const ENGINE_AUTH_TIMEOUT = 'auth timeout';
  * WWEBJS_AUTH_TIMEOUT_MS knob for legitimately slow first boots.
  */
 const ENGINE_AUTH_TIMEOUT_MESSAGE =
-  'WhatsApp Web authentication timed out. Verify the session proxy URL and network egress can reach ' +
-  'WhatsApp; for slow first boots, raise WWEBJS_AUTH_TIMEOUT_MS.';
+  'WhatsApp Web timed out waiting for login. Check WhatsApp connectivity and the selected Web build. ' +
+  'For slow starts, review WWEBJS_AUTH_TIMEOUT_MS.';
 
 function isAuthTimeoutRejection(err: unknown): boolean {
   return err === ENGINE_AUTH_TIMEOUT || (err instanceof Error && err.message === ENGINE_AUTH_TIMEOUT);
@@ -184,6 +184,7 @@ export class SessionEngineLifecycle {
   private readonly routeRetiredEngines = new WeakSet<IWhatsAppEngine>();
   private readonly firstAdmittedEngines = new WeakSet<IWhatsAppEngine>();
   private readonly trackedEngines = new WeakMap<IWhatsAppEngine, RuntimeReservation>();
+  private readonly replacementRoutes = new WeakMap<IWhatsAppEngine, ResolvedSessionRoute>();
   private readonly trackedInitializations = new WeakMap<IWhatsAppEngine, Promise<void>>();
   private readonly trackedRetirements = new WeakSet<IWhatsAppEngine>();
   private readonly proxyReconnectInFlight = new Set<string>();
@@ -578,6 +579,23 @@ export class SessionEngineLifecycle {
     return reconnect != null && (reconnect.timer !== null || reconnect.attempts > 0);
   }
 
+  /** Only recover an already activated local engine. Never adopt an engine from
+   * another process, or convert an expired worker token into launch authority. */
+  async recoverProxyReplacement(id: string, lease: ProxyRestartAdmission['lease']): Promise<ProxyRestartAdmission | undefined> {
+    const engine = this.engines.get(id);
+    const route = engine && this.replacementRoutes.get(engine);
+    if (!route?.restart || route.restart.lease.jobId !== lease.jobId) return;
+    const previous = route.restart.lease;
+    if (!this.proxyResolver || previous.owner !== lease.owner || !previous.incarnation ||
+        previous.incarnation !== lease.incarnation || previous.ownerClaimedAt == null ||
+        previous.ownerClaimedAt !== lease.ownerClaimedAt || previous.generation !== lease.generation ||
+        previous.version !== lease.version) throw new RouteAttemptRetiredError();
+    const admission = {lease, replacementId: route.restart.replacementId};
+    await this.proxyResolver.assertCurrent({...route, restart: admission});
+    await this.assertProxyReplacementCurrent(id, admission.replacementId);
+    return admission;
+  }
+
   async assertProxyReplacementCurrent(id: string, replacementId: string): Promise<void> {
     const engine = this.engines.get(id);
     const reservation = engine && this.trackedEngines.get(engine);
@@ -958,6 +976,7 @@ export class SessionEngineLifecycle {
       if (reservation) {
         await this.runtimeAttempts!.activate(reservation);
         if (assertRouteCurrent) await assertRouteCurrent();
+        if (route?.restart) this.replacementRoutes.set(engine, route);
       }
       lifecycleEvent(this.logger, LogLevel.INFO, 'session.engine.initialize_returned', 'initializeEngine',
         'Engine initialize promise returned; readiness is reported separately', { sessionId: id, status: 'succeeded' });

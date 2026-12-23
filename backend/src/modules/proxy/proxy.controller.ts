@@ -33,7 +33,7 @@ export class ProxyController {
 
   @Get('proxies/assignments')
   @RequireCapability(ApiCapability.PROXY_READ)
-  assignments(): Promise<{sessionId:string;proxyId:string}[]> { this.gate.requireRegistry(); return this.registry.listAssignments(); }
+  assignments(): Promise<{sessionId:string;proxyId:string;runtimeActive?:boolean}[]> { this.gate.requireRegistry(); return this.registry.listAssignments(); }
 
   @Get('proxies')
   @RequireCapability(ApiCapability.PROXY_READ)
@@ -128,8 +128,8 @@ export class ProxyController {
   @HttpCode(202)
   async assign(@Param('id', ParseUUIDPipe) id: string, @Body() body: AssignProxySessionsDto,
     @CurrentApiKey() actor: ApiKey, @Headers('idempotency-key') idempotencyKey?: string): Promise<ProxyOperationResponseDto> {
-    this.gate.requireMutations();
-    const result = await this.reconfiguration.assign({actorId:actor.id,scope:'bulk',proxyId:id,sessionIds:body.sessionIds,startPolicy:body.startPolicy,idempotencyKey});
+    const offline = this.gate.requireAssignment(body.startPolicy);
+    const result = await this.reconfiguration.assign({offline,actorId:actor.id,scope:'bulk',proxyId:id,sessionIds:body.sessionIds,startPolicy:body.startPolicy,idempotencyKey});
     await this.acceptOperation(result,actor,id);
     return result.response;
   }
@@ -139,8 +139,8 @@ export class ProxyController {
   @HttpCode(202)
   async assignSession(@Param('id', ParseUUIDPipe) id: string, @Body() body: AssignSessionProxyDto,
     @CurrentApiKey() actor: ApiKey, @Headers('idempotency-key') idempotencyKey?: string): Promise<ProxyOperationResponseDto> {
-    this.gate.requireMutations();
-    const result = await this.reconfiguration.assign({actorId:actor.id,scope:'single',proxyId:body.proxyId,sessionIds:[id],startPolicy:body.startPolicy,idempotencyKey});
+    const offline = this.gate.requireAssignment(body.startPolicy);
+    const result = await this.reconfiguration.assign({offline,actorId:actor.id,scope:'single',proxyId:body.proxyId,sessionIds:[id],startPolicy:body.startPolicy,idempotencyKey});
     await this.acceptOperation(result,actor,body.proxyId??undefined,id);
     return result.response;
   }
@@ -158,8 +158,8 @@ export class ProxyController {
   @HttpCode(202)
   @ApiResponse({ status: 202, type: ProxyDeletionAcceptedDto })
   async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentApiKey() actor: ApiKey): Promise<ProxyDeletionAcceptedDto> {
-    this.gate.requireMutations();
-    const result = await this.reconfiguration.deleteProxy(id,actor.id);
+    this.gate.requireRegistry();
+    const result = await this.reconfiguration.deleteProxy(id,actor.id,() => this.gate.requireMutations());
     const ids = {proxyId:id,operationId:result.response.id};
     if (!result.replayed) {
       await this.audit.record('accepted',actor,ids);

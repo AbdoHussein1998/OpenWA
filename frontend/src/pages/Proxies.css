@@ -1,15 +1,48 @@
-.proxies-page { display:grid; gap:1rem; }
-.proxies-page .proxy-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; }
-.proxies-page .proxy-card,.proxies-page .proxy-operation-panel { background:var(--bg-white); border:1px solid var(--border); border-radius:10px; padding:.9rem; min-width:0; }
-.proxies-page .proxy-card header { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin-bottom:.5rem; }
-.proxies-page h2 { font-size:1rem; margin:0; overflow-wrap:anywhere; }
-.proxies-page .proxy-card code,.proxies-page .proxy-job-list code { overflow-wrap:anywhere; font-size:.8rem; }
-.proxies-page .proxy-state { border:1px solid var(--border); border-radius:999px; padding:2px 8px; font-size:.72rem; white-space:nowrap; }
-.proxies-page dl { display:grid; gap:.35rem; font-size:.82rem; margin:.65rem 0; }
-.proxies-page dl div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.3rem; }
-.proxies-page dt { color:var(--text-secondary); }.proxies-page dd { margin:0; overflow-wrap:anywhere; }
-.proxies-page .proxy-actions,.proxies-page .proxy-inline { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; }
-.proxies-page .proxy-actions button { font-size:.78rem; padding:.4rem .65rem; }
+.proxies-page {display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;min-width:0;}
+.proxy-toolbar,.proxies-page .proxy-inline,.proxy-actions {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;}
+.proxy-toolbar input {width:min(26rem,100%);min-width:0;border:1px solid var(--border);background:var(--bg-white);color:var(--text-primary);border-radius:8px;padding:.65rem .85rem;}
+.proxy-toolbar span,.proxy-notes,.proxy-table small,.proxy-operation-panel p {color:var(--text-secondary);font-size:.82rem;line-height:1.5;}
+.proxy-toolbar button {margin-inline-start:auto;}
+.proxy-table-wrap,.proxy-operation-panel {background:var(--bg-white);border:1px solid var(--border);border-radius:12px;min-width:0;}
+.proxy-table-wrap {overflow:auto;}
+.proxy-table {width:100%;border-collapse:collapse;min-width:52rem;font-size:.875rem;}
+.proxy-table :is(th,td) {text-align:start;padding:1rem .9rem;vertical-align:middle;}
+.proxy-table thead th {background:var(--bg-light);color:var(--text-secondary);font-size:.8rem;font-weight:600;}
+.proxy-table tbody :is(th,td) {border-top:1px solid var(--border);font-weight:400;}
+.proxy-table tbody tr:hover {background:color-mix(in srgb,var(--text-secondary) 5%,transparent);}
+.proxy-table tbody th {width:22%;}
+.proxy-table td:first-of-type {width:24%;}
+.proxy-table td:last-child {width:26%;min-width:15rem;}
+.proxy-table strong {font-size:1rem;overflow-wrap:anywhere;}
+.proxy-table code,.proxy-table small {display:block;overflow-wrap:anywhere;margin-top:.3rem;}
+.proxy-table code {font-size:.8rem;direction:ltr;unicode-bidi:isolate;}
+.proxy-table .proxy-reason {color:var(--text-primary);}
+.proxy-pill {display:inline-flex;align-items:center;gap:.4rem;border-radius:2rem;padding:.25rem .65rem;font-size:.75rem;font-weight:650;line-height:1.35;color:var(--text-secondary);background:var(--bg-light);}
+.proxy-pill::before {content:"";width:.42rem;height:.42rem;border-radius:100%;background:currentColor;}
+.proxy-pill.pass {background:#d1fae5;color:#065f46;}
+.proxy-pill.fail {background:#ffe4e6;color:#9f1239;}
+.proxy-pill.partial {background:#fef3c7;color:#92400e;}
+.proxy-pill.pending {background:#cffafe;color:#155e75;}
+.proxy-actions {gap:.35rem;}
+.proxies-page .proxy-actions button {padding:.42rem .62rem;font-size:.78rem;}
+.proxies-page .proxy-actions button:disabled {opacity:.55;cursor:not-allowed;}
+.proxy-notes p {margin:.2rem 0;}
+.proxy-operation-panel {padding:.9rem 1rem;}
+.proxy-operation-panel summary {font-weight:600;cursor:pointer;}
+.proxy-operation-panel[open] summary {margin-bottom:.75rem;}
+.proxy-operation-panel p {margin:.5rem 0;}
+.proxy-job-list code {overflow-wrap:anywhere;font-size:.8rem;}
+@media(max-width:760px){
+  .proxy-toolbar input {width:100%;}
+  .proxy-table {min-width:0;}
+  .proxy-table thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;}
+  .proxy-table,.proxy-table tbody {display:block;}
+  .proxy-table tbody tr {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:.9rem;gap:.85rem;}
+  .proxy-table tbody tr+tr {border-top:1px solid var(--border);}
+  .proxy-table tbody tr :is(th,td) {width:auto;min-width:0;padding:0;border:0;}
+  .proxy-table tbody th,.proxy-table tbody td:last-child,.proxy-table tbody td:first-of-type {grid-column:1/-1;}
+  .proxy-table td[data-label]::before {content:attr(data-label);display:block;color:var(--text-secondary);font-size:.76rem;margin-bottom:.3rem;}
+}
 .proxies-page .proxy-warning,.proxies-page .proxy-modal .proxy-warning { padding:.65rem; border:1px solid var(--border); background:var(--bg-light); border-radius:6px; overflow-wrap:anywhere; }
 .proxies-page .proxy-job-list { max-height:18rem; overflow:auto; padding:0; list-style:none; }
 .proxies-page .proxy-job-list li { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; padding:.4rem 0; border-top:1px solid var(--border); font-size:.8rem; }
@@ -19,4 +52,13 @@
 .proxies-page .proxy-modal .proxy-form input:not([type=radio]):not([type=checkbox]),.proxies-page .proxy-modal .proxy-form select,.proxies-page .proxy-inline input { border:1px solid var(--border); background:var(--bg-white); color:var(--text-primary); border-radius:6px; padding:.45rem; }
 .proxies-page .proxy-modal .proxy-session-list { display:grid; gap:.3rem; max-height:16rem; overflow:auto; }
 .proxies-page .proxy-modal .proxy-session-list label { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; padding:.35rem; border:1px solid var(--border); border-radius:5px; overflow-wrap:anywhere; }
-@media(max-width:760px){.proxies-page .proxy-grid {grid-template-columns:minmax(0,1fr);}}
+
+.proxy-pill.warning {background:#ffedd5;color:#9a3412;}
+.proxy-diagnostics {margin-top:.45rem;font-size:.8rem;}
+.proxy-diagnostics summary {cursor:pointer;color:var(--text-secondary);font-weight:600;}
+.proxy-diagnostics dl {margin:.4rem 0 0;}
+.proxy-diagnostics dl div {display:flex;justify-content:space-between;gap:.4rem;flex-wrap:wrap;border-top:1px solid var(--border);padding:.25rem 0;}
+.proxy-diagnostics dd {margin:0;font-weight:600;}
+
+.proxy-table .proxy-connected {font-weight:650;color:var(--text-primary);}
+.proxy-table .proxy-diagnostics strong {display:block;font-size:.8rem;margin-top:.6rem;}

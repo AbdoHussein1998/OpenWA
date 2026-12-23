@@ -24,3 +24,8 @@ stateDiagram-v2
 If construction fails before a handle is published, the durable reservation remains open. A quarantined handle also remains retained if teardown or the proof commit fails.
 
 The HTTP session DTOs and event payloads retain their existing shapes. Existing errors include `PROXY_CONFIGURATION_INVALID` for mixed normalized and legacy route inputs, `PROXY_ROUTING_UNSUPPORTED` for explicitly registered providers with no proxy capability, and `RUNTIME_ATTEMPT_UNVERIFIED` at the durable runtime fence. The engine listing exposes provider ID, name, activation state, feature names, and library name and version.
+
+
+## QR pairing
+
+See [QR pairing and browser login](qr-pairing.md) for the login sequence, client lifecycle, recovery rules and verification procedure.

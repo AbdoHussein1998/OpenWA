@@ -58,7 +58,10 @@ describe('safe proxy deletion on migrated SQLite', () => {
 
   async function proxy(deployed = true): Promise<string> {
     const record = await registry.create({name:'fixture',scheme:'http',host:'proxy.example',port:8080,authMethod:'none'});
-    if (deployed) await deployment.deploy(record.id,{capacity:20});
+    if (deployed) {
+      await source.getRepository(Proxy).update(record.id,{lastTestStatus:'SUCCEEDED',lastTestAt:new Date()});
+      await deployment.deploy(record.id,{capacity:20});
+    }
     return record.id;
   }
 
@@ -212,6 +215,18 @@ describe('safe proxy deletion on migrated SQLite', () => {
     expect(await source.getRepository(Proxy).findOneByOrFail({id:target})).toMatchObject({status:'DEPLOYED'});
     expect(await source.getRepository(ProxyOperation).count()).toBe(0);
     expect(await source.getRepository(ProxyReconfigurationJob).count()).toBe(0);
+  });
+
+  it('blocks unused cleanup while a related retirement remains unresolved', async () => {
+    const id = await proxy();
+    const operationId = randomUUID();
+    await source.getRepository(ProxyOperation).insert({id:operationId,proxyId:id,type:'PROXY_UPDATE',actorId:'admin',
+      endpointScope:'fixture',affectedCount:1,status:'FAILED'});
+    await source.getRepository(ProxyReconfigurationJob).insert({id:randomUUID(),operationId,sessionId:randomUUID(),
+      reason:'PROXY_UPDATE',action:'RESTART_IF_RUNNING',status:'FAILED',attempts:5,desiredLifecycleGeneration:1,
+      desiredProxyConfigVersion:1,retirementRequired:true});
+    await expect(reconfiguration.deleteProxy(id,'admin')).rejects.toMatchObject({response:{code:'LIFECYCLE_BUSY'}});
+    expect(await registry.load(source.manager,id)).toMatchObject({status:'DEPLOYED'});
   });
 
   it('finalizes a zero-session deletion atomically and rejects maintenance conflicts', async () => {

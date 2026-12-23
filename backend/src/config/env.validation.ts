@@ -1,6 +1,6 @@
 import { resolve } from 'path';
 import { parseProxyKeyring } from '../modules/proxy/proxy-secret.service';
-import { readEgressUrl, readInternalAddresses, readProbePorts } from '../modules/proxy/proxy-configuration.policy';
+import { readEgressUrl, readInternalAddresses, readProbePorts, readProbeTimeoutMs } from '../modules/proxy/proxy-configuration.policy';
 import { parseNetworkEvidenceSettings } from '../modules/proxy/proxy-network-evidence';
 import { isBrowserType } from '../engine/browser/browser.types';
 import { ENGINE_PROVIDER_ID } from '../engine/interfaces/engine-provider.interface';
@@ -417,6 +417,9 @@ export function validateEnv(config: EnvConfig): EnvConfig {
     'SERVE_DASHBOARD',
     'AUTO_START_SESSIONS',
     'PROXY_REGISTRY_ENABLED',
+    'PROXY_TEST_DESTINATIONS_ENABLED',
+    'PROXY_OFFLINE_ASSIGNMENT_ENABLED',
+    'PROXY_ALLOW_UNVERIFIED_LOCAL',
     'PROXY_RUNTIME_ATTEMPTS_ENABLED',
     'PROXY_NETWORK_EVIDENCE_ENABLED',
     'PROXY_ALLOCATION_ENABLED',
@@ -491,6 +494,17 @@ export function validateEnv(config: EnvConfig): EnvConfig {
     errors.push('PROXY_RUNTIME_ATTEMPTS_ENABLED requires isolated single-node staging');
   }
 
+  // Explicit single-node local override for unverified Chromium/Baileys proxy routing.
+  if (config.PROXY_ALLOW_UNVERIFIED_LOCAL === 'true' && (
+    config.PROXY_REGISTRY_ENABLED !== 'true' ||
+    config.PROXY_OFFLINE_ASSIGNMENT_ENABLED !== 'true' ||
+    config.PROXY_RUNTIME_ATTEMPTS_ENABLED !== 'true' ||
+    config.NODE_URL ||
+    config.BROWSER_PACKAGE_CLUSTER_MODE === 'true'
+  )) {
+    errors.push('PROXY_ALLOW_UNVERIFIED_LOCAL requires single-node mode with PROXY_REGISTRY_ENABLED, PROXY_OFFLINE_ASSIGNMENT_ENABLED, and PROXY_RUNTIME_ATTEMPTS_ENABLED enabled');
+  }
+
   if (config.PROXY_NETWORK_EVIDENCE_ENABLED === 'true') {
     if (config.PROXY_RUNTIME_ATTEMPTS_ENABLED !== 'true' || config.PROXY_REGISTRY_ENABLED !== 'true' ||
         config.ENGINE_TYPE !== 'baileys' || process.platform !== 'linux' || config.NODE_URL ||
@@ -504,6 +518,8 @@ export function validateEnv(config: EnvConfig): EnvConfig {
   if (config.PROXY_REGISTRY_ENABLED === 'true') {
     try { parseProxyKeyring(config.PROXY_SECRET_ACTIVE_KEY_ID, config.PROXY_SECRET_KEYS_JSON); }
     catch { errors.push('PROXY_REGISTRY_ENABLED requires valid PROXY_SECRET_ACTIVE_KEY_ID and PROXY_SECRET_KEYS_JSON'); }
+    try { readProbeTimeoutMs(config.PROXY_TEST_TIMEOUT_MS); }
+    catch { errors.push('PROXY_TEST_TIMEOUT_MS must be an integer from 1000 to 60000'); }
     try { readEgressUrl(config.PROXY_TEST_EGRESS_URL); readInternalAddresses(config.PROXY_TEST_ALLOWED_INTERNAL_IPS); readProbePorts(config.PROXY_TEST_ALLOWED_PORTS); }
     catch { errors.push('PROXY_REGISTRY_ENABLED requires a valid PROXY_TEST_EGRESS_URL and internal IP / port allowlists'); }
     if (config.DATABASE_LOGGING === 'true') errors.push('PROXY_REGISTRY_ENABLED requires DATABASE_LOGGING=false');

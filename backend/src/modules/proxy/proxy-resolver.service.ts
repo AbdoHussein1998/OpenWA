@@ -13,6 +13,8 @@ import { ProxyRegistryService } from './proxy-registry.service';
 import { ProxyAllocationContextService, type ProxyAllocationContext } from './proxy-allocation-context.service';
 import { isSupportedRetirementAttemptId } from './domain/proxy-retirement-policy';
 import { hasUnfinishedProxyDeletion } from './proxy-operation.service';
+import { allowUnverifiedLocalProxy } from './proxy-configuration.policy';
+import { recentProxyConnection } from './proxy-test-policy';
 
 /** Transient secret-bearing route; never persist or log it. */
 export interface ResolvedSessionRoute {
@@ -29,7 +31,15 @@ export interface ResolvedSessionRoute {
   readonly restart?: ProxyRestartAdmission;
 }
 
-const unavailable = (code: string) => new ServiceUnavailableException({ code, message: 'Session route cannot be safely resolved' });
+const routeErrors: Record<string, string> = {
+  PROXY_RUNTIME_UNSUPPORTED: 'The selected engine does not support this proxy configuration.',
+  PROXY_RUNTIME_EVIDENCE_REQUIRED: 'Proxy assigned. Engine routing is unverified and this session is not enabled for a proxy trial.',
+  PROXY_TEST_REQUIRED: 'Test the assigned proxy again. A trial requires a TCP connection within the last 24 hours.',
+  PROXY_REFERENCE_UNAVAILABLE: 'The assigned proxy is missing or no longer deployed.',
+};
+const unavailable = (code: string) => new ServiceUnavailableException({
+  code, message: routeErrors[code] ?? 'Session route cannot be safely resolved',
+});
 export class RouteAttemptRetiredError extends ConflictException {
   constructor() { super({ code: 'PROXY_ROUTE_ATTEMPT_RETIRED', message: 'PROXY_ROUTE_ATTEMPT_RETIRED' }); }
 }
@@ -92,7 +102,23 @@ export class ProxyResolverService {
       try { network = this.registry.network(proxy); } catch { throw unavailable('PROXY_SECRET_OR_CONFIGURATION_UNAVAILABLE'); }
       const context = this.contexts.capture();
       const support = context.support(network);
-      if (support !== 'verified') {
+      const supportedLocalEngine =
+        context.runtime?.retirementKind === 'chromium-direct' ||
+        context.runtime?.retirementKind === 'baileys';
+      // Explicit single-node local override: bypass trial UUID and exit probe freshness,
+      // while keeping hard-unsupported runtimes/protocols rejected above.
+      const unverifiedLocal = support === 'unknown' && this.attempts?.enabled &&
+        allowUnverifiedLocalProxy() && supportedLocalEngine;
+      // A local trial does not change eligibility or permit a direct fallback.
+      const trial = support === 'unknown' && this.attempts?.enabled &&
+        process.env.PROXY_TRIAL_SESSION_ID === row.id &&
+        context.runtime.runtimeKind === 'chromium-direct' &&
+        !process.env.NODE_URL && process.env.BROWSER_PACKAGE_CLUSTER_MODE !== 'true';
+      if (unverifiedLocal) {
+        // Admitted under explicit local unverified mode.
+      } else if (trial) {
+        if (!recentProxyConnection(proxy)) throw unavailable('PROXY_TEST_REQUIRED');
+      } else if (support !== 'verified') {
         if (support === 'unknown') recordProxyMetric('evidence_unavailable');
         throw unavailable(support === 'unsupported' ? 'PROXY_RUNTIME_UNSUPPORTED' : 'PROXY_RUNTIME_EVIDENCE_REQUIRED');
       }
@@ -117,8 +143,11 @@ export class ProxyResolverService {
     try { await withProxyMutationTransaction(this.source, async manager => {
       const row = await manager.getRepository(Session).findOneBy({id});
       if (!row || row.lifecycleIntent !== 'STOP') return;
-      if (row.everStarted === null || row.nodeId !== owner || !row.leaseExpiresAt || row.leaseExpiresAt <= new Date() ||
-        ![SessionStatus.CREATED, SessionStatus.DISCONNECTED].includes(row.status) ||
+      const unverifiedLocal = allowUnverifiedLocalProxy() && !!this.attempts?.enabled;
+      if ((!unverifiedLocal && row.everStarted === null) || row.nodeId !== owner || !row.leaseExpiresAt || row.leaseExpiresAt <= new Date() ||
+        !(unverifiedLocal
+          ? [SessionStatus.CREATED, SessionStatus.DISCONNECTED, SessionStatus.FAILED]
+          : [SessionStatus.CREATED, SessionStatus.DISCONNECTED]).includes(row.status) ||
         !Number.isSafeInteger(row.proxyConfigVersion) || row.proxyConfigVersion < 0 ||
         !Number.isSafeInteger(row.lifecycleGeneration) || row.lifecycleGeneration < 0 || row.lifecycleGeneration >= 2147483647) {
         throw new RouteAttemptRetiredError();
@@ -131,7 +160,7 @@ export class ProxyResolverService {
       ]);
       if (count || await hasUnfinishedProxyDeletion(manager,id)) throw new RouteAttemptRetiredError();
       if (this.attempts && await this.attempts.hasOpen(manager,id)) throw new RouteAttemptRetiredError();
-      if (row.everStarted && !await this.attempts?.hasRetiredLineage(manager,id)) {
+      if (!unverifiedLocal && row.everStarted && !await this.attempts?.hasRetiredLineage(manager,id)) {
         const proof = await jobs.findOneBy({sessionId:id, action:In(['KEEP_STOPPED', 'STOP_ONLY']), status:'SUCCEEDED',
           retirementRequired:true, retirementVerifiedAt:Not(IsNull()), desiredLifecycleGeneration:row.lifecycleGeneration,
           desiredProxyConfigVersion:row.proxyConfigVersion});
@@ -146,7 +175,7 @@ export class ProxyResolverService {
       const route = await this.resolveNetwork(manager, row);
       if (route.context) this.contexts.assertCurrent(route.context);
       const result = await manager.update(Session, {id, nodeId:owner, claimedAt:row.claimedAt ?? IsNull(),
-        leaseExpiresAt:MoreThan(new Date()), status:row.status, everStarted:row.everStarted, lifecycleIntent:'STOP',
+        leaseExpiresAt:MoreThan(new Date()), status:row.status, everStarted:row.everStarted ?? IsNull(), lifecycleIntent:'STOP',
         lifecycleGeneration:row.lifecycleGeneration, proxyConfigVersion:row.proxyConfigVersion},
       {lifecycleIntent:'RUN', lifecycleGeneration:row.lifecycleGeneration+1});
       if (result.affected !== 1) throw new RouteAttemptRetiredError();
@@ -183,28 +212,29 @@ export class ProxyResolverService {
         await requireRestartLineage(manager,row,job); // exactly one reservation per job generation
       } else if(count) throw new RouteAttemptRetiredError();
       if (this.attempts && await this.attempts.hasOpen(manager,row.id)) throw new RouteAttemptRetiredError();
-      // Managed launch admission must use the latest proxy revision/secret and evidence,
-      // not only the session generation captured before acquiring the shared lock.
-      if (expected.source === 'managed' || expected.restart) {
-        const fresh = await this.resolveNetwork(manager,row);
-        if (fresh.source !== expected.source || fresh.proxyId !== expected.proxyId ||
-            fresh.configRevision !== expected.configRevision || !equalNetwork(fresh.network,expected.network)) throw new RouteAttemptRetiredError();
-        if (expected.context) this.contexts.assertCurrent(expected.context);
-        if (fresh.context) this.contexts.assertCurrent(fresh.context);
-      }
+      // Legacy route edits can change the endpoint without advancing the managed
+      // generation. Re-resolve all routes before marking a launch as admitted.
+      const fresh = await this.resolveNetwork(manager,row);
+      if (fresh.source !== expected.source || fresh.proxyId !== expected.proxyId ||
+          fresh.configRevision !== expected.configRevision || !equalNetwork(fresh.network,expected.network)) throw new RouteAttemptRetiredError();
+      if (expected.context) this.contexts.assertCurrent(expected.context);
+      if (fresh.context) this.contexts.assertCurrent(fresh.context);
       if (row.everStarted === false && row.lifecycleIntent === 'RUN' && this.attempts && !this.attempts.enabled) throw new RouteAttemptRetiredError();
-      const tracked = !!this.attempts && await this.attempts.participates(manager,row);
+      const allowLegacyEnrollment = allowUnverifiedLocalProxy() && !!this.attempts?.enabled &&
+        expected.source === 'managed' && !expected.restart &&
+        (expected.context?.runtime?.retirementKind === 'chromium-direct' || expected.context?.runtime?.retirementKind === 'baileys');
+      const tracked = !!this.attempts && await this.attempts.participates(manager,row,allowLegacyEnrollment);
       if (expected.restart && !tracked) throw new RouteAttemptRetiredError();
       if (expected.source === 'managed' && (!tracked || !expected.context)) throw new RouteAttemptRetiredError();
       if (tracked && !attemptId) throw new RouteAttemptRetiredError();
       const context = tracked ? this.contexts.capture() : undefined;
       if (context && expected.context) this.contexts.assertCurrent(expected.context);
       const result=await manager.update(Session,{id:row.id,nodeId:owner,claimedAt:row.claimedAt ?? IsNull(),
-        leaseExpiresAt:MoreThan(new Date()),lifecycleIntent:row.lifecycleIntent,
+        leaseExpiresAt:MoreThan(new Date()),lifecycleIntent:row.lifecycleIntent,everStarted:row.everStarted ?? IsNull(),
         lifecycleGeneration:row.lifecycleGeneration,proxyConfigVersion:row.proxyConfigVersion},
         tracked ? {everStarted:true,lifecycleIntent:'RUN'} : {everStarted:true});
       if(result.affected!==1) throw new RouteAttemptRetiredError();
-      const reservation = tracked && context && attemptId ? await this.attempts!.reserve(manager,row,owner,attemptId,context.runtime) : undefined;
+      const reservation = tracked && context && attemptId ? await this.attempts!.reserve(manager,row,owner,attemptId,context.runtime,allowLegacyEnrollment) : undefined;
       if (expected.context) this.contexts.assertCurrent(expected.context);
       return {firstAdmission:row.everStarted===false, reservation, context,
         route:reservation ? Object.freeze({...expected,lifecycleIntent:'RUN' as const}) : expected};

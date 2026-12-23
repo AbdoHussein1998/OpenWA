@@ -1,3 +1,4 @@
+import { installRenderedQr } from './wwebjs-rendered-qr';
 import { resolveEngineNetwork } from '../network/effective-network-config';
 import { DEFAULT_BROWSER_ID } from '../browser/browser-defaults';
 import { lifecycleEvent, reportedProxyFailure } from '../../common/services/logging/log-lifecycle';
@@ -104,6 +105,20 @@ const PAGE_TRANSPORT_CONFIRMATION_PROBE_INTERVAL_MS = 2_500;
 // of the lifecycle's outer init deadline remains — a retry the outer race SIGKILLs mid-launch would
 // surface as a bare 504 with no reason. Below it, fail with today's exact terminal shape instead.
 const INIT_RETRY_MIN_REMAINING_MS = 20_000;
+
+// With no explicit cache, whatsapp-web.js persists HTML under the working directory
+// after phone sync, before attaching message listeners. The API root is read-only.
+function browserVersionOptions(pin?: WebVersionPin) {
+  return pin ?? { webVersionCache: { type: 'none' as const } };
+}
+
+// Client.inject wraps the first wait as 'auth timeout' but its socket-state
+// wait rejects with Puppeteer's TimeoutError in whatsapp-web.js 1.34.8.
+function isLoginWaitTimeout(error: unknown): boolean {
+  return error === 'auth timeout' || (error instanceof Error &&
+    (error.message === 'auth timeout' ||
+      (error.name === 'TimeoutError' && /^Waiting failed: [0-9]+ms exceeded$/.test(error.message))));
+}
 
 // WhatsApp Web states that mean WhatsApp has judged the account or its egress, mapped to the neutral
 // restriction kinds. This is the ONLY channel the library offers: there is no dedicated event, error
@@ -219,6 +234,7 @@ export class WwebjsLifecycle {
   /** Coalesce attempts when the process scan outlasts the caller's lease-release deadline. */
   private pendingProfileLeaseRelease?: Promise<void>;
   /** A timed-out CDP destroy may continue in the background. Never start it twice on the same Client. */
+  private stopRenderedQr?: () => void;
   private readonly clientLogScopes = new WeakMap<Client, NonNullable<ReturnType<typeof getOperationalLogContext>>>();
   private pendingClientDestroy?: { client: Client; promise: Promise<void> };
   /** Stuck-auth deletion owns the lease until profile deletion finishes, not just browser exit. */
@@ -459,28 +475,26 @@ export class WwebjsLifecycle {
         this.host.logger.log(`Using auth timeout ${authTimeoutMs}ms`);
       }
 
-      // One retry for a navigation-killed first inject (#1081): a WhatsApp Web reload landing
-      // mid-inject rejects initialize() with nothing upstream ever retrying (see
-      // isNavigationShapedInitRejection), and the onError channel below is terminal end to end.
-      // Structurally a single second try — skipped when the lifecycle's outer init race is nearly
-      // spent (a retry the race SIGKILLs mid-launch would surface as a bare 504 with no reason), and
-      // abandoned when attempt 1's browser cannot be destroyed (see resetForInitRetry).
+      // Share a single retry across navigation races and an incompatible automatic HTML pin.
+      // Exact operator pins and proxied sessions never switch builds on a timeout.
       try {
         await this.runInitAttempt(puppeteerArgs, authTimeoutMs, proxyAuthentication, versionPin, network);
       } catch (attemptError) {
         const attemptReason = attemptError instanceof Error ? attemptError.message : String(attemptError);
         const budgetLeftMs = resolveEngineInitTimeoutMs() - (Date.now() - initStartedAt);
-        if (
-          this.tearingDown ||
-          !isNavigationShapedInitRejection(attemptReason) ||
-          budgetLeftMs < INIT_RETRY_MIN_REMAINING_MS
-        ) {
+        const selection = process.env.WWEBJS_WEB_VERSION?.trim().toLowerCase() ?? '';
+        const retryNative = !!versionPin && network.mode === 'direct' &&
+          ['', 'auto', 'latest'].includes(selection) &&
+          this.status === EngineStatus.INITIALIZING && isLoginWaitTimeout(attemptError);
+        if (this.tearingDown || budgetLeftMs < INIT_RETRY_MIN_REMAINING_MS ||
+            (!retryNative && !isNavigationShapedInitRejection(attemptReason))) {
           throw attemptError;
         }
         this.host.logger.warn(
-          `"${attemptReason}" killed the first inject — a page navigation landed before ` +
-            `whatsapp-web.js installed its re-inject handler. Retrying the launch once (#1081).`,
-          { sessionId: this.host.config.sessionId, action: 'init_navigation_retry' },
+          retryNative
+            ? 'The automatic WhatsApp Web build timed out before login. Retrying once with native version selection.'
+            : 'Navigation interrupted WhatsApp Web initialization. Retrying the launch once.',
+          {sessionId:this.host.config.sessionId, action:retryNative ? 'init_native_retry' : 'init_navigation_retry'},
         );
         const cleaned = await this.resetForInitRetry();
         if (this.tearingDown) {
@@ -495,7 +509,10 @@ export class WwebjsLifecycle {
           );
           throw attemptError;
         }
-        await this.runInitAttempt(puppeteerArgs, authTimeoutMs, proxyAuthentication, versionPin, network);
+        if (retryNative && resolveEngineInitTimeoutMs() - (Date.now() - initStartedAt) < INIT_RETRY_MIN_REMAINING_MS) {
+          throw attemptError;
+        }
+        await this.runInitAttempt(puppeteerArgs, authTimeoutMs, proxyAuthentication, retryNative ? undefined : versionPin, network);
       }
     } catch (error) {
       this.host.clearAuthReconcile();
@@ -508,7 +525,10 @@ export class WwebjsLifecycle {
       // What the dashboard renders as `lastError` is exactly this string and nothing else — the log
       // below never reaches it. Carry a one-line remedy with the reason for the one failure we can
       // actually advise on, so the session card stops being a dead end (#1081).
-      let surfacedReason = reason;
+      const loginTimeout = isLoginWaitTimeout(error);
+      let surfacedReason = loginTimeout
+        ? 'WhatsApp Web timed out waiting for login. Check the Web build and connectivity to WhatsApp.'
+        : reason;
       if (isExecutionContextDestroyedError(reason)) {
         // #708: Puppeteer's "Execution context was destroyed" during inject reads like a Puppeteer bug.
         // During initialize() its dominant cause is a browser profile left stale by an upgrade that
@@ -541,6 +561,10 @@ export class WwebjsLifecycle {
           reasonCode: browserFailureReason(error, BrowserFailureCode.BROWSER_LAUNCH_FAILED),
         });
       this.host.getCallbacks().onError?.(surfacedReason);
+      // Preserve the existing session lifecycle's HTTP 504 mapping for both login waits.
+      if (loginTimeout && error instanceof Error && error.name === 'TimeoutError') {
+        throw new Error('auth timeout', {cause:error});
+      }
       throw error;
     }
   }
@@ -634,7 +658,7 @@ export class WwebjsLifecycle {
         puppeteer: launchPlan.puppeteer,
         ...(authTimeoutMs !== undefined ? { authTimeoutMs } : {}),
         ...(proxyAuthentication ? { proxyAuthentication } : {}),
-        ...(versionPin ?? {}),
+        ...browserVersionOptions(versionPin),
       });
       this.client = client;
       const clientScope = getOperationalLogContext();
@@ -674,6 +698,11 @@ export class WwebjsLifecycle {
         await this.host.config.assertRouteCurrent();
         if (this.tearingDown) throw new Error('PROXY_ROUTE_ATTEMPT_RETIRED');
       }
+      this.stopRenderedQr = installRenderedQr(client, () =>
+        this.client === client && !this.tearingDown && !this.disconnectReported &&
+        (this.status === EngineStatus.INITIALIZING || this.status === EngineStatus.QR_READY),
+        () => this.host.getCallbacks().onError?.('WhatsApp Web could not finish linking. Restart the session to retry.'),
+      );
       await client.initialize();
       // whatsapp-web.js 1.34.x never observes the Chromium process/page it drives, so a crashed
       // browser leaves the client looking READY forever ("silent death"). Attach death listeners
@@ -743,7 +772,7 @@ export class WwebjsLifecycle {
         authStrategy: new NoAuth(),
         puppeteer: { ...connection },
         ...(authTimeoutMs !== undefined ? { authTimeoutMs } : {}),
-        ...(versionPin ?? {}),
+        ...browserVersionOptions(versionPin),
       }),
     }).then(owned => {
       const clientScope = getOperationalLogContext();
@@ -820,6 +849,8 @@ export class WwebjsLifecycle {
    * sweep is explicitly best-effort, so it cannot be trusted as the escalation for a LIVE browser.
    */
   private async resetForInitRetry(): Promise<boolean> {
+    this.stopRenderedQr?.();
+    this.stopRenderedQr = undefined;
     const failed = this.client;
     this.client = null;
     this.host.clearAuthReconcile();
@@ -1575,6 +1606,8 @@ export class WwebjsLifecycle {
   }
 
   private beginClientTeardown(): Client | null {
+    this.stopRenderedQr?.();
+    this.stopRenderedQr = undefined;
     this.tearingDown = true;
     // Any cached call handle is dead once the client goes away — drop them all so a later
     // rejectCall() reports not-found instead of acting on a destroyed page.

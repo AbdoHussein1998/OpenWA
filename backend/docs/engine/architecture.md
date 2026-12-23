@@ -11,3 +11,8 @@ The provider owns adapter construction, capability metadata, runtime identity, a
 The factory validates the session name, normalizes legacy routing inputs, and passes only the session name, UUID, effective route, and route admission callback. The callback revalidates the owner's route at the I/O boundary. Provider runtime descriptors carry the existing identity key and supported ledger kind. Existing network evidence checks still govern egress admission.
 
 Only the active provider prepares its auth directory. Explicit credential purge covers known namespaces of every registered provider, including inactive providers. It checks configured and persisted roots and historical managed browser namespaces. Prior custom roots removed from configuration are outside that inventory. Cross-process recovery and durable backup and restore require the runtime and storage workstreams. Both built-in providers currently report cross-process recovery as unsupported.
+
+
+## QR pairing
+
+See [QR pairing and browser login](qr-pairing.md) for the login sequence, client lifecycle, recovery rules and verification procedure.

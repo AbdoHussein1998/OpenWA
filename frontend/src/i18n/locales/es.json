@@ -570,9 +570,7 @@
       "poll": "Encuesta",
       "forward": "Reenviar",
       "bulk": "Masivo",
-          "template": "Plantilla"
-
-      
+      "template": "Plantilla"
     },
     "messageContent": "Contenido del mensaje",
     "messagePlaceholder": "Escribe tu mensaje aquí...",
@@ -1036,6 +1034,19 @@
     "deleteWarning": "Affected sessions will disconnect. Their records, WhatsApp authentication and browser profiles will be retained. They will not restart automatically. The proxy is removed only after verified retirement.",
     "estimatedAffected": "Estimated affected sessions",
     "centralCreation": "The server determines the proxy assignment at session creation. Pairing is a separate action.",
+    "engineEligibility": "Compatibilidad del motor",
+    "eligibility": {
+      "verified": "Verificada",
+      "unsupported": "No compatible",
+      "unknown": "Sin verificar"
+    },
+    "reachable": "TCP conectado",
+    "reachableWarning": "El tráfico no está verificado. Es posible que la sesión no se conecte.",
+    "destinations": "Destinos HTTPS",
+    "testRequired": "Para desplegar y asignar sin iniciar se requiere una conexión TCP en las últimas 24 horas.",
+    "runtimeActive": "Motor correspondiente activo",
+    "runtimeUnconfirmed": "Motor sin confirmar",
+    "routingHint": "La asignación muestra la ruta solicitada. El tráfico real no está confirmado.",
     "badgeHint": "Persisted proxy assignment, not connection status.",
     "badge": {
       "assigned": "Proxy",
@@ -1055,11 +1066,51 @@
       "RUNNING": "Running",
       "SUCCEEDED": "Succeeded"
     },
+    "httpOnly": "HTTP respondió, pero el túnel HTTPS falló.",
+    "tunnelTimeout": "Proxy conectado. Tiempo de espera del túnel HTTPS agotado.",
+    "tunnelRefused": "El proxy no aceptó el túnel HTTPS.",
+    "portBlocked": "El servidor bloquea el puerto del proxy.",
+    "search": "Buscar nombre, host o puerto",
+    "actions": "Acciones",
+    "untested": "Sin probar",
+    "testing": "Probando…",
+    "expired": "Caducado",
+    "wait": "Reintentar en {{count}} s",
+    "noChanges": "No se modificaron sesiones.",
+    "probe": {
+      "working": "Funciona",
+      "restricted": "Restringido",
+      "httpOnly": "Solo HTTP",
+      "authRequired": "Autenticación requerida",
+      "certificate": "Error de certificado",
+      "tlsError": "Error TLS",
+      "tlsTimeout": "Tiempo TLS agotado",
+      "tunnelTimeout": "Tiempo del túnel agotado",
+      "refused": "Túnel rechazado",
+      "connectTimeout": "Tiempo de conexión agotado",
+      "offline": "Sin conexión",
+      "connection": "Error de conexión",
+      "dns": "Error DNS",
+      "invalid": "Configuración no válida",
+      "exitTimeout": "Tiempo de IP de salida agotado",
+      "egress": "Error al verificar la IP de salida",
+      "timeout": "Tiempo agotado",
+      "details": "Detalles de la prueba",
+      "tcp": "TCP",
+      "proxyTls": "TLS del proxy",
+      "tunnel": "Túnel HTTPS",
+      "tls": "TLS de destino",
+      "internet": "IP de salida"
+    },
+    "tlsFailure": "TLS failed. Use HTTP if the proxy supports HTTPS through CONNECT. Choose HTTPS only for a TLS proxy listener.",
+    "offlineHint": "Puede guardar la ruta para sesiones nunca iniciadas. El inicio requiere compatibilidad verificada del motor.",
+    "noSessions": "No eligible sessions.",
     "probeHint": "A successful test indicates observed proxy reachability, not WhatsApp connectivity or verified engine routing.",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
     "unknownAssignment": "Managed proxy names and capacity are estimates from the latest inventory. The server checks capacity and compatibility atomically.",
     "estimatedNewSlots": "Estimated new slots",
-    "tracking": "Tracking operation. Completion is reported by the server."
+    "tracking": "Tracking operation. Completion is reported by the server.",
+    "unverifiedLocalHint": "El modo local no verificado está habilitado: se pueden implementar/asignar proxies sin probar e iniciar sesiones asignadas de Chromium o Baileys sin evidencia de red firmada. No usar en producción."
   }
 }

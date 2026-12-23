@@ -1,5 +1,5 @@
-import { useCallback } from 'react';
-import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { useCallback, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   mergeChatMessages,
   mapEngineHistoryMessage,
@@ -30,23 +30,40 @@ export function messagesQueryKey(sessionId: string, chatId: string): MessagesQue
  * the tab's heap without bound. Cache eviction happens 5 min after the chat stops being observed
  * (gcTime), so browsing several media-rich chats doesn't accumulate large slices.
  */
-export function useChatMessages(sessionId: string, chatId: string | null): UseQueryResult<ChatMessageView[], Error> {
-  return useQuery<ChatMessageView[], Error>({
+export function useChatMessages(sessionId: string, chatId: string | null) {
+  // A partial result must never become a completed, indefinitely fresh cache entry.
+  const [preview, setPreview] = useState<{
+    sessionId: string; chatId: string | null; signal: AbortSignal; rows: ChatMessageView[];
+  }>();
+  const result = useQuery<ChatMessageView[], Error>({
     queryKey: messagesQueryKey(sessionId, chatId ?? ''),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
+      let shown = false;
+      const showFirst = (rows: ChatMessageView[]) => {
+        if (rows.length && !shown && !signal.aborted) {
+          shown = true;
+          setPreview({ sessionId, chatId, signal, rows: mergeChatMessages(rows, []) });
+        }
+        return rows;
+      };
       const [dbRes, historyRes] = await Promise.allSettled([
-        sessionApi.getChatMessages(sessionId, chatId!, 100),
-        sessionApi.getChatHistory(sessionId, chatId!, 100, false),
+        sessionApi.getChatMessages(sessionId, chatId!, 100, signal).then(r => showFirst(r.messages)),
+        sessionApi.getChatHistory(sessionId, chatId!, 100, false, signal)
+          .then(rows => showFirst(rows.map(mapEngineHistoryMessage))),
       ]);
+      if (!signal.aborted) setPreview(undefined);
       if (dbRes.status === 'rejected' && historyRes.status === 'rejected') throw dbRes.reason;
-      const dbMessages = dbRes.status === 'fulfilled' ? dbRes.value.messages : [];
-      const history = historyRes.status === 'fulfilled' ? historyRes.value.map(mapEngineHistoryMessage) : [];
+      const dbMessages = dbRes.status === 'fulfilled' ? dbRes.value : [];
+      const history = historyRes.status === 'fulfilled' ? historyRes.value : [];
       return mergeChatMessages(dbMessages, history);
     },
     enabled: Boolean(sessionId && chatId),
     staleTime: Infinity,
     gcTime: 5 * 60 * 1000,
   });
+  const partial = preview?.sessionId === sessionId && preview.chatId === chatId &&
+    !preview.signal.aborted && result.isLoading ? preview.rows : undefined;
+  return { data: result.data ?? partial, isLoading: result.isLoading && !partial, isError: result.isError };
 }
 
 /**

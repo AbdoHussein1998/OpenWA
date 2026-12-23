@@ -1,6 +1,7 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { FeatureFlags, resolveFeatureFlags } from '../../config/feature-flags';
+import { allowUnverifiedLocalProxy } from './proxy-configuration.policy';
 
 type ProxyFlag = keyof Pick<FeatureFlags, 'proxyRegistry' | 'proxyAllocation' | 'proxyMutations'>;
 
@@ -9,8 +10,21 @@ export class ProxyFeatureGate {
   constructor(private readonly config: ConfigService) {}
 
   /** Read-only UI admission information. Never authorizes a mutation. */
-  capabilities(): { registryEnabled: boolean; mutationsEnabled: boolean } {
-    return { registryEnabled: resolveFeatureFlags(this.config).proxyRegistry, mutationsEnabled: false };
+  capabilities(): { registryEnabled: boolean; mutationsEnabled: boolean; retryEnabled: boolean; offlineAssignmentEnabled?: boolean; allowUnverifiedLocal?: boolean; trialSessionId?: string } {
+    const registryEnabled = resolveFeatureFlags(this.config).proxyRegistry;
+    const offline = registryEnabled && this.config.get('PROXY_OFFLINE_ASSIGNMENT_ENABLED') === 'true';
+    const allowUnverifiedLocal = offline && allowUnverifiedLocalProxy();
+    return { registryEnabled, mutationsEnabled:false, retryEnabled:registryEnabled,
+      ...(offline && process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED === 'true' && process.env.PROXY_TRIAL_SESSION_ID
+        ? { trialSessionId:process.env.PROXY_TRIAL_SESSION_ID } : {}),
+      ...(offline ? {offlineAssignmentEnabled:true} : {}),
+      ...(allowUnverifiedLocal ? {allowUnverifiedLocal:true} : {}) };
+  }
+
+  requireAssignment(startPolicy?: string): boolean {
+    if (this.capabilities().offlineAssignmentEnabled && (!startPolicy || startPolicy === 'preserve')) return true;
+    this.requireMutations();
+    return false;
   }
 
   requireRegistry(): void {

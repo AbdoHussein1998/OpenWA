@@ -92,7 +92,9 @@ export class WhatsAppWebJsPlugin implements EngineProvider {
       runtimeKind,
       retirementKind: runtimeKind === 'container-cdp' ? null : runtimeKind,
       key: JSON.stringify([reference.origin, reference.providerId, reference.version, reference.artifactSha256 ?? null,
-        selected.registry.generation, selected.settings, entry.revision ?? null, process.platform, process.arch]),
+        selected.registry.generation, selected.settings, entry.revision ?? null, process.platform, process.arch,
+        { headless: this.effectiveSettings().puppeteer?.headless ?? true,
+          args: this.effectiveSettings().puppeteer?.args ?? ['--no-sandbox', '--disable-setuid-sandbox'] }]),
     };
   }
 

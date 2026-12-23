@@ -193,11 +193,26 @@ export function Infrastructure() {
     <div className="infrastructure-page">
       <PageHeader title={t('infrastructure.title')} subtitle={t('infrastructure.subtitle')} />
 
+      <nav className="infra-links" aria-label={t('infrastructure.title')}>
+        <a href="#infra-database"><span aria-hidden="true">01</span>{t('infrastructure.database.title')}</a>
+        <a href="#infra-storage"><span aria-hidden="true">02</span>{t('infrastructure.storage.title')}</a>
+        <a href="#infra-redis"><span aria-hidden="true">03</span>{t('infrastructure.redis.title')}</a>
+        <a href="#infra-engine"><span aria-hidden="true">04</span>{t('infrastructure.engine.title')}</a>
+        {isAdmin && <>
+          <a href="#browser-plugins"><span aria-hidden="true">05</span>{t('infrastructure.browserPlugins.selection.compactTitle')}</a>
+          <a href="#infra-logs"><span aria-hidden="true">06</span>{t('operationalLogs.title')}</a>
+        </>}
+      </nav>
+
       <div className="infra-sections">
         <DatabaseSection configForm={configForm} infraStatus={infraStatus} dataBackup={dataBackup}
           note={settingNote('DATABASE_TYPE', infraStatus.database.type, savedConfig?.database.type)} />
-        <StorageSection configForm={configForm} infraStatus={infraStatus}
-          note={settingNote('STORAGE_TYPE', infraStatus.storage.type, savedConfig?.storage.type)} />
+        <div className="infra-services">
+          <StorageSection configForm={configForm} infraStatus={infraStatus}
+            note={settingNote('STORAGE_TYPE', infraStatus.storage.type, savedConfig?.storage.type)} />
+          <RedisSection configForm={configForm} infraStatus={infraStatus}
+            note={settingNote('REDIS_ENABLED', infraStatus.redis.enabled, savedConfig?.redis.enabled)} />
+        </div>
         <EngineSection configForm={configForm} infraStatus={infraStatus} engines={engines} currentEngine={currentEngine}
           note={settingNote('ENGINE_TYPE', infraStatus.engine.type, savedConfig?.engine.type)}
           browserRuntime={(
@@ -218,23 +233,18 @@ export function Infrastructure() {
             /></details>
           )}
         />
-        <RedisSection configForm={configForm} infraStatus={infraStatus}
-          note={settingNote('REDIS_ENABLED', infraStatus.redis.enabled, savedConfig?.redis.enabled)} />
-        {/* Independent browser installation and activation controls. */}
+        {/* Browser management and logs operate independently of Save. */}
         {isAdmin && <BrowserPluginManagerSection isAdmin={isAdmin} switching={browserSwitch} configurationBusy={configSave.saving || browserDraftUnsaved} inventory={browserQuery.isSuccess ? browserQuery.data : undefined} />}
       </div>
-
-      {/* Operational logs are independent of the infrastructure Save/Restart flow. */}
-      {isAdmin && <OperationalLogsSection />}
-
-      <InfrastructureRestartDialog restartFlow={restartFlow} dataBackup={dataBackup} browserRestartUnsafe={browserRestartUnsafe} />
-
-      <footer className="page-footer">
+      {isAdmin && <div id="infra-logs"><OperationalLogsSection /></div>}
+      <footer className="page-footer" id="infra-save">
         <button className="btn-primary large" onClick={configSave.saveConfig} disabled={configSave.saving || browserSwitch.busy || !savedConfig}>
           {configSave.saving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />}
           {configSave.saving ? t('infrastructure.saving') : t('infrastructure.saveConfig')}
         </button>
       </footer>
+
+      <InfrastructureRestartDialog restartFlow={restartFlow} dataBackup={dataBackup} browserRestartUnsafe={browserRestartUnsafe} />
     </div>
   );
 }

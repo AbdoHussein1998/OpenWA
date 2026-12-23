@@ -297,21 +297,25 @@ export class ProxyJobStoreService {
   }
 
   /** Poll only due rows that this process may examine. Never take over expired foreign owners. */
-  async due(owner: string, limit=25): Promise<ProxyReconfigurationJob[]> {
+  async due(owner: string, limit=25, afterId?: string): Promise<ProxyReconfigurationJob[]> {
     const now = new Date();
     const timestamp = DateTransformer.to(now);
     const ownerlessEvidence = this.attempts
       ? `(session.everStarted = :never OR (session.everStarted = :started AND EXISTS (SELECT 1 FROM "session_runtime_attempts" a WHERE a."sessionId" = session.id AND a."retiredAt" IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM "session_runtime_attempts" a WHERE a."sessionId" = session.id AND a."retiredAt" IS NULL)))`
       : 'session.everStarted = :never';
     const recoveredEvidence = this.attempts ? ` OR ((session.nodeId IS NULL AND session.claimedAt IS NULL AND session.leaseExpiresAt IS NULL OR session.nodeId IS NOT NULL AND session.claimedAt IS NOT NULL AND session.leaseExpiresAt <= :now) AND session.lifecycleIntent = :stop AND job.retirementRequired = :required AND job.retirementVerifiedAt IS NULL AND job.action IN (:...actions) AND ((session.everStarted = :started AND EXISTS (SELECT 1 FROM "session_runtime_attempts" a WHERE a."sessionId" = session.id AND a."retiredAt" IS NOT NULL AND (job.retirementAttemptId IS NULL OR a."retirementReference" = job.retirementAttemptId) AND (job.retirementOwnerId IS NULL OR a."ownerId" = job.retirementOwnerId)) AND NOT EXISTS (SELECT 1 FROM "session_runtime_attempts" a WHERE a."sessionId" = session.id AND a."retiredAt" IS NULL)) OR (session.everStarted = :never AND session.status IN (:...stoppedStatuses) AND job.retirementAttemptId IS NULL AND (job.retirementOwnerId IS NULL OR job.retirementOwnerId = session.nodeId) AND NOT EXISTS (SELECT 1 FROM "session_runtime_attempts" a WHERE a."sessionId" = session.id))))` : '';
-    return this.source.getRepository(ProxyReconfigurationJob).createQueryBuilder('job')
+    const query = this.source.getRepository(ProxyReconfigurationJob).createQueryBuilder('job')
       .innerJoin(Session,'session','session.id = job.sessionId')
       .where("(job.status = 'PENDING' OR (job.status = 'RUNNING' AND job.leaseUntil <= :now))",{now:timestamp})
       .andWhere('(job.nextAttemptAt IS NULL OR job.nextAttemptAt <= :now)',{now:timestamp})
       .andWhere(`((session.nodeId = :owner AND session.leaseExpiresAt > :now AND (job.retirementOwnerId IS NULL OR job.retirementOwnerId = :owner)) OR (session.nodeId IS NULL AND session.leaseExpiresAt IS NULL AND session.claimedAt IS NULL AND ${ownerlessEvidence} AND session.lifecycleIntent = :stop AND session.status IN (:...stoppedStatuses) AND job.retirementOwnerId IS NULL AND job.retirementAttemptId IS NULL AND job.leaseOwner IS NULL AND job.leaseUntil IS NULL AND job.retirementRequired = :required AND job.retirementVerifiedAt IS NULL AND job.status = :pending AND job.action IN (:...actions))${recoveredEvidence})`,
         {owner,now:timestamp,never:false,started:true,stop:'STOP',stoppedStatuses:['created','disconnected'],required:true,pending:'PENDING',actions:['KEEP_STOPPED','STOP_ONLY']})
-      .andWhere('session.lifecycleGeneration = job.desiredLifecycleGeneration AND session.proxyConfigVersion = job.desiredProxyConfigVersion')
-      .orderBy('job.createdAt','ASC').addOrderBy('job.id','ASC').take(Math.max(1,Math.min(100,limit))).getMany();
+      .andWhere('session.lifecycleGeneration = job.desiredLifecycleGeneration AND session.proxyConfigVersion = job.desiredProxyConfigVersion');
+    // Filter before LIMIT so deferred replacements cannot crowd out STOP work.
+    if (!this.attempts?.enabled) query.andWhere('job.action IN (:...actions)');
+    // Keyset pagination stays stable as earlier jobs complete or leave the due set.
+    if (afterId) query.andWhere('job.id > :afterId', {afterId});
+    return query.orderBy('job.id','ASC').take(Math.max(1,Math.min(100,limit))).getMany();
   }
 
   /** Renew only the exact current claim; never revive an expired token. */

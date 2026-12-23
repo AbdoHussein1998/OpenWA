@@ -5,7 +5,7 @@ import { Proxy } from './entities/proxy.entity';
 import { Session } from '../session/entities/session.entity';
 import { ProxyRegistryService } from './proxy-registry.service';
 import { ProxySecretService } from './proxy-secret.service';
-import { ProxyTestService } from './proxy-test.service';
+import { ProxyTestService, ProxyProbeLimiter } from './proxy-test.service';
 import { AddManagedProxyFoundation1789614000000 } from '../../database/migrations/1789614000000-AddManagedProxyFoundation';
 import * as transport from './proxy-probe.transport';
 
@@ -56,6 +56,60 @@ describe('proxy registry / migrated SQLite schema', () => {
     expect(raw).toMatchObject({configRevision:2,authMethod:'none',secretEncrypted:null});
     expect(await ds.query('SELECT * FROM sessions')).toEqual([]);
   });
+  it.each(['http','https','socks4','socks5'] as const)('allows a custom public port for %s without enabling internal addresses',async scheme=>{
+    const dto = await registry.create({scheme,host:'proxy.example',port:54989,name:'custom',authMethod:'none'});
+    const probe = jest.spyOn(transport,'probeProxy').mockResolvedValue({ok:true,ip:'1.1.1.1',latencyMs:7});
+    const service = new ProxyTestService(ds,registry,new ConfigService({
+      PROXY_TEST_TIMEOUT_MS:'45000',PROXY_TEST_ALLOWED_PORTS:'public',PROXY_TEST_ALLOWED_INTERNAL_IPS:'10.0.0.1',PROXY_TEST_EGRESS_URL:'https://egress.example/ip'}));
+    await expect(service.test(dto.id,'actor')).resolves.toMatchObject({ok:true});
+    expect(probe).toHaveBeenCalledWith(expect.objectContaining({protocol:scheme,port:54989}),expect.any(URL),new Set(),45000);
+  });
+  it.each(['RESTRICTED','EGRESS_DENIED','OFFLINE','CERTIFICATE','CONNECT_TIMEOUT'] as const)('keeps %s visible after reloading without verifying egress',async code=>{
+    const saved=await registry.create({scheme:'http',host:'proxy.example',port:3128,name:'fixture',authMethod:'none'});
+    jest.spyOn(transport,'probeProxy').mockResolvedValue({ok:false,code,latencyMs:123});
+    const service=new ProxyTestService(ds,registry,new ConfigService({PROXY_TEST_EGRESS_URL:'https://egress.example/ip'}));
+    await service.test(saved.id,'actor');
+    expect((await registry.list())[0]).toMatchObject({lastTestStatus:code,lastExitIp:null,testCurrent:false});
+  });
+  it('keeps destination checks separate from the exit test and invalidates them on edits',async()=>{
+    const saved=await registry.create(body);
+    jest.spyOn(transport,'probeProxy').mockResolvedValue({ok:false,code:'TUNNEL_TIMEOUT',latencyMs:50000});
+    jest.spyOn(transport,'probeDestination').mockImplementation(async (_,host)=>({host,httpStatus:200,latencyMs:500}));
+    const service=new ProxyTestService(ds,registry,new ConfigService({PROXY_TEST_EGRESS_URL:'https://egress.example/ip',PROXY_TEST_DESTINATIONS_ENABLED:'true'}));
+    const result=await service.test(saved.id,'actor');
+    expect(result.destinations?.map(d=>d.host)).toEqual(['google.com','web.whatsapp.com']);
+    expect((await registry.list())[0]).toMatchObject({destinations:result.destinations,testCurrent:false,connectionCurrent:true});
+    await registry.update(saved.id,{port:3129});
+    expect((await registry.list())[0].destinations).toBeUndefined();
+  });
+  it('strips internal failure reasons from probe responses and cached diagnostics',async()=>{
+    const saved=await registry.create(body);
+    jest.spyOn(transport,'probeProxy').mockResolvedValue({ok:false,code:'TUNNEL_REFUSED',reason:'ECONNRESET',latencyMs:19334});
+    jest.spyOn(transport,'probeDestination').mockImplementation(async (_,host)=>({host,code:'TUNNEL_REFUSED',reason:'HTTP_502',latencyMs:250}));
+    const service=new ProxyTestService(ds,registry,new ConfigService({PROXY_TEST_EGRESS_URL:'https://egress.example/ip',PROXY_TEST_DESTINATIONS_ENABLED:'true'}));
+    const result=await service.test(saved.id,'actor');
+    expect(result).toMatchObject({ok:false,code:'TUNNEL_REFUSED',latencyMs:19334});
+    expect('reason' in result).toBe(false);
+    expect(result.destinations?.every(d=>!('reason' in d))).toBe(true);
+    expect((await registry.list())[0].destinations?.every(d=>!('reason' in d))).toBe(true);
+  });
+  it('gives accurate retry delays while preserving per-actor quotas', () => {
+    const limiter=new ProxyProbeLimiter();
+    limiter.acquire('admin','a',0)();
+    expect(()=>limiter.acquire('admin','a',500)).toThrow(expect.objectContaining({response:expect.objectContaining({retryAfterSeconds:3})}));
+    limiter.acquire('admin','a',3000)();
+    for(const id of ['b','c','d']) limiter.acquire('admin',id,4000)();
+    expect(()=>limiter.acquire('admin','e',5000)).toThrow(expect.objectContaining({response:expect.objectContaining({retryAfterSeconds:55})}));
+    limiter.acquire('admin','e',60000)();
+  });
+  it('preserves explicit port restrictions with a distinct result',async()=>{
+    const dto = await registry.create({...body,port:54989});
+    const probe = jest.spyOn(transport,'probeProxy');
+    await expect(tests.test(dto.id,'actor')).resolves.toMatchObject({ok:false,code:'PORT_BLOCKED'});
+    expect(probe).not.toHaveBeenCalled();
+    expect((await registry.list())[0]).toMatchObject({lastTestStatus:'PORT_BLOCKED',testCurrent:false});
+  });
+
   it('records safe probe results without assignment or deployment', async () => {
     const dto = await registry.create(body);
     jest.spyOn(transport,'probeProxy').mockResolvedValue({ok:true,ip:'1.1.1.1',latencyMs:25});

@@ -1,5 +1,16 @@
 # Managed proxy observability
 
+For reconciliation, check the following `al_hakim_proxy_events_total` event labels alongside pending age and job state.
+
+| Event | Meaning |
+|---|---|
+| `deferred_busy` | A session lifecycle command or initialization is still running |
+| `deferred_owner` | The worker lacks local ownership and could not finish via durable STOP proof |
+| `deferred_claim` | No worker lease was granted, including races and exhausted retries |
+| `restart_recovered` | The worker committed the previously activated local replacement under a fresh lease without another launch |
+
+These counters measure observations, so repeated polls can count the same job. Restart jobs excluded before polling while tracking is disabled do not increment them. Include both `restart_committed` and `restart_recovered` when counting successful restart paths.
+
 Additional metrics for the existing authenticated `/api/metrics` endpoint. Configure `METRICS_TOKEN` through the deployment secret manager; never expose the scrape endpoint publicly. This supplement is part of the metric documentation parity gate. The main infrastructure document is unchanged.
 
 **Exported metric names**

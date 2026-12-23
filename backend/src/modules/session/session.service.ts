@@ -1,6 +1,6 @@
 import type { ProxyRestartAdmission } from '../proxy/proxy-restart-admission';
 import type { SessionStartOrigin } from './session-start-origin';
-import { lifecycleEvent, observeLifecycle } from '../../common/services/logging/log-lifecycle';
+import { lifecycleEvent, observeLifecycle, reportedProxyFailure } from '../../common/services/logging/log-lifecycle';
 import { runWithLogOperation } from '../../common/services/logging/log-context';
 
 
@@ -1390,6 +1390,16 @@ export class SessionService
           id, origin,
         );
     } catch (error) {
+      // A second launch can obscure the proxy failure behind the retired attempt fence.
+      const proxyFailure = reportedProxyFailure(error);
+      if (proxyFailure) {
+        throw new HttpException({
+          code: proxyFailure,
+          message: proxyFailure === 'ERR_TUNNEL_CONNECTION_FAILED'
+            ? 'The proxy could not open an HTTPS tunnel to WhatsApp Web. Check its access rules or use another proxy.'
+            : `WhatsApp Web could not connect through the proxy (${proxyFailure}). Check the proxy configuration.`,
+        }, 502);
+      }
       if (
         !isTransientLaunchFailure(
           error,
@@ -2397,6 +2407,11 @@ export class SessionService
       ...captured,
       retire: () => this.runProxyLifecycleCommand(id, captured.retire),
     };
+  }
+
+  async recoverProxyReplacement(id: string, lease: ProxyRestartAdmission['lease']) {
+    if (!this.ownership?.owns(id)) throw new ConflictException({code:'PROXY_RESTART_FENCED'});
+    return this.runProxyLifecycleCommand(id, () => this.engineLifecycle.recoverProxyReplacement(id, lease));
   }
 
   /** Internal worker entry point, not a public Start or ownership takeover. The resolver

@@ -1,9 +1,12 @@
+import { ProxyTestService } from './proxy-test.service';
+import * as transport from './proxy-probe.transport';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { Proxy } from './entities/proxy.entity';
 import { ProxyOperation } from './entities/proxy-operation.entity';
 import { ProxyReconfigurationJob } from './entities/proxy-reconfiguration-job.entity';
+import { SessionRuntimeAttempt } from './entities/session-runtime-attempt.entity';
 import { Session } from '../session/entities/session.entity';
 import { ProxyRegistryService } from './proxy-registry.service';
 import { ProxySecretService } from './proxy-secret.service';
@@ -14,28 +17,47 @@ import { ProxyOperationService } from './proxy-operation.service';
 import { ProxyJobStoreService } from './proxy-job-store.service';
 import { ProxyResolverService } from './proxy-resolver.service';
 import { AddManagedProxyFoundation1789614000000 } from '../../database/migrations/1789614000000-AddManagedProxyFoundation';
+import { AddSessionRuntimeAttempts1789617600000 } from '../../database/migrations/1789617600000-AddSessionRuntimeAttempts';
 
 describe('proxy reconfiguration / migrated SQLite (fixture compatibility)',()=>{
   let ds:DataSource, registry:ProxyRegistryService, service:ProxyReconfigurationService, deployment:ProxyDeploymentService;
   let operations:ProxyOperationService, jobs:ProxyJobStoreService;
   const context={reserve:jest.fn(()=>()=>{}),capture:jest.fn(()=>({support:()=> 'verified'})),assertCurrent:jest.fn()};
   beforeEach(async()=>{
-    ds=await new DataSource({type:'better-sqlite3',database:':memory:',entities:[Session,Proxy,ProxyOperation,ProxyReconfigurationJob],synchronize:false}).initialize();
+    ds=await new DataSource({type:'better-sqlite3',database:':memory:',entities:[Session,Proxy,ProxyOperation,ProxyReconfigurationJob,SessionRuntimeAttempt],synchronize:false}).initialize();
     await ds.query(`CREATE TABLE sessions (id varchar PRIMARY KEY NOT NULL,name text UNIQUE NOT NULL,"ownerTeamLeaderId" varchar,
       status text NOT NULL DEFAULT 'created',phone text,"targetPhone" text,"pushName" text,config text DEFAULT '{}',"proxyUrl" text,"proxyType" text,
       "connectedAt" text,"lastActiveAt" text,"nodeId" text,"claimedAt" text,"nodeUrl" text,"leaseExpiresAt" text,
       "createdAt" datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" datetime NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
     await ds.transaction(manager=>new AddManagedProxyFoundation1789614000000().up(manager.queryRunner!));
+    await ds.transaction(manager=>new AddSessionRuntimeAttempts1789617600000().up(manager.queryRunner!));
     registry=new ProxyRegistryService(ds,new ProxySecretService(new ConfigService({PROXY_SECRET_ACTIVE_KEY_ID:'fixture',PROXY_SECRET_KEYS_JSON:JSON.stringify({fixture:Buffer.alloc(32,7).toString('base64')})})));
     service=new ProxyReconfigurationService(ds,registry,context as unknown as ProxyAllocationContextService);
     deployment=new ProxyDeploymentService(ds,registry); operations=new ProxyOperationService(ds); jobs=new ProxyJobStoreService(ds);
   });
   afterEach(async()=>{jest.restoreAllMocks();if(ds?.isInitialized)await ds.destroy();});
-  async function proxy(capacity=2){const p=await registry.create({name:'fixture',scheme:'http',host:'proxy.example',port:8080,authMethod:'none'});await deployment.deploy(p.id,{capacity});return p.id;}
+  async function proxy(capacity=2){const p=await registry.create({name:'fixture',scheme:'http',host:'proxy.example',port:8080,authMethod:'none'});await ds.getRepository(Proxy).update(p.id,{lastTestStatus:'SUCCEEDED',lastTestAt:new Date()}); await deployment.deploy(p.id,{capacity});return p.id;}
   async function session(proxyId:string|null=null,intent='UNSPECIFIED'){
     const id=randomUUID();await ds.query(`INSERT INTO sessions(id,name,status,phone,"assignedProxyId","lifecycleIntent","nodeId","leaseExpiresAt") VALUES (?,?,?,?,?,?,?,?)`,[id,id,'ready','123',proxyId,intent,'owner',new Date(Date.now()+600000).toISOString()]);return id;
   }
   const command=(proxyId:string|null,sessionIds:string[],extra:Partial<AssignmentCommand>={}):AssignmentCommand=>({actorId:'admin',scope:sessionIds.length===1?'single':'bulk',proxyId,sessionIds,...extra});
+  it('adds, tests, deploys, assigns and tracks while rejecting stale tests and bound deletion', async()=>{
+    const p = await registry.create({name:'fixture',scheme:'http',host:'proxy.example',port:8080,authMethod:'none'});
+    const tests = new ProxyTestService(ds,registry,new ConfigService({PROXY_TEST_EGRESS_URL:'https://egress.example/ip',PROXY_TEST_ALLOWED_PORTS:'8080'}));
+    jest.spyOn(transport,'probeProxy').mockResolvedValue({ok:true,ip:'1.1.1.1',latencyMs:25});
+    await expect(deployment.deploy(p.id,{capacity:1})).rejects.toMatchObject({response:{code:'PROXY_TEST_REQUIRED'}});
+    await tests.test(p.id,'admin');
+    await deployment.deploy(p.id,{capacity:1});
+    const id = await session(null,'RUN');
+    const request = command(p.id,[id]);
+    await ds.getRepository(Proxy).update(p.id,{lastTestAt:new Date(1)});
+    await expect(service.assign(request)).rejects.toMatchObject({response:{code:'PROXY_TEST_REQUIRED'}});
+    await ds.getRepository(Proxy).update(p.id,{lastTestAt:new Date()});
+    const result = await service.assign(request);
+    expect(await operations.get(result.response.id)).toMatchObject({sessions:[{sessionId:id,status:'PENDING'}]});
+    await expect(service.deleteProxy(p.id,'admin',()=>{throw new Error('blocked');})).rejects.toThrow();
+    expect(await registry.load(ds.manager,p.id)).toMatchObject({status:'DEPLOYED'});
+  });
   it('commits versions and jobs with the assignment, and exposes only safe operation data',async()=>{
     const p=await proxy(),id=await session(null,'RUN');const result=await service.assign(command(p,[id]));
     expect(result.response).toMatchObject({status:'ACCEPTED',pendingCount:1});
@@ -122,6 +144,47 @@ describe('proxy reconfiguration / migrated SQLite (fixture compatibility)',()=>{
     expect(await sessions.findOneByOrFail({ id })).toMatchObject({ status: 'ready' });
   });
 
+  it('visits every deferred row once across bounded polls even if the first page remains due', async () => {
+    const target = await proxy(30);
+    const ids: string[] = [];
+    for (let index = 0; index < 30; index++) ids.push(await session());
+    await service.assign(command(target, ids));
+    const first = await jobs.due('owner');
+    expect(first).toHaveLength(25);
+    const next = await jobs.due('owner', 25, first[24].id);
+    expect(next).toHaveLength(5);
+    expect([...first, ...next].map(row => row.sessionId).sort()).toEqual(ids.sort());
+  });
+
+  it('keeps restart jobs out of the bounded STOP batch without a runtime ledger', async () => {
+    const target = await proxy(3);
+    const running = await session(null, 'RUN');
+    const starting = await session();
+    const stopped = await session();
+    await service.assign(command(target, [running]));
+    await service.assign(command(target, [starting], { startPolicy: 'start' }));
+    await service.assign(command(target, [stopped]));
+    const due = await jobs.due('owner', 3);
+    expect(due.map(job => job.sessionId)).toEqual([stopped]);
+    expect(await ds.getRepository(ProxyReconfigurationJob).countBy({status:'PENDING', attempts:0})).toBe(3);
+  });
+
+  it.each([
+    [null, 'http://proxy.example:8080'],
+    ['http://proxy.example:8080', null],
+    ['http://proxy.example:8080', 'http://proxy.example:9090'],
+  ] as const)('rejects a stale route between resolution and launch (%s to %s)', async (before, after) => {
+    const id = await session();
+    const sessions = ds.getRepository(Session);
+    await sessions.update(id, { everStarted: false, proxyUrl: before });
+    const resolver = new ProxyResolverService(ds, registry, context as unknown as ProxyAllocationContextService);
+    const route = await resolver.resolve(id);
+    await sessions.update(id, { proxyUrl: after });
+    await expect(resolver.recordLaunchAdmission(route, 'owner')).rejects.toThrow('PROXY_ROUTE_ATTEMPT_RETIRED');
+    expect((await sessions.findOneByOrFail({ id })).everStarted).toBe(false);
+    await expect(resolver.recordLaunchAdmission(await resolver.resolve(id), 'owner')).resolves.toBe(true);
+  });
+
   it('distinguishes the first recorded launch from later and historical launches', async () => {
     const newId = await session();
     const historicalId = await session();
@@ -187,5 +250,36 @@ describe('proxy reconfiguration / migrated SQLite (fixture compatibility)',()=>{
     await expect(resolver.prepareUserStart(historical, 'owner')).rejects.toThrow('PROXY_ROUTE_ATTEMPT_RETIRED');
     await resolver.prepareUserStart(fresh, 'owner');
     expect(await resolver.resolve(fresh)).toMatchObject({ source: 'direct', lifecycleIntent: 'RUN', lifecycleGeneration: 1 });
+  });
+
+  it('assigns an untested proxy offline to stopped/failed legacy sessions under PROXY_ALLOW_UNVERIFIED_LOCAL', async () => {
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      PROXY_REGISTRY_ENABLED: 'true',
+      PROXY_OFFLINE_ASSIGNMENT_ENABLED: 'true',
+      PROXY_RUNTIME_ATTEMPTS_ENABLED: 'true',
+      PROXY_ALLOW_UNVERIFIED_LOCAL: 'true',
+      NODE_URL: '',
+      BROWSER_PACKAGE_CLUSTER_MODE: 'false',
+    });
+    try {
+      const target = await proxy(3);
+      await ds.getRepository(Proxy).update(target, { lastTestStatus: null, lastTestAt: null });
+      const failed = await session(null, 'RUN');
+      const legacyNull = await session(null, 'STOP');
+      await ds.getRepository(Session).update(failed, { status: 'failed', everStarted: true, nodeId: null, claimedAt: null, leaseExpiresAt: null });
+      await ds.getRepository(Session).update(legacyNull, { status: 'disconnected', everStarted: null, nodeId: null, claimedAt: null, leaseExpiresAt: null });
+      const res = await service.assign({ ...command(target, [failed, legacyNull]), offline: true });
+      expect(res.response.status).toBe('COMPLETED');
+      expect((await ds.getRepository(Session).findOneByOrFail({ id: failed })).assignedProxyId).toBe(target);
+      expect((await ds.getRepository(Session).findOneByOrFail({ id: legacyNull })).assignedProxyId).toBe(target);
+      context.capture.mockReturnValue({ runtime: { runtimeKind: null, retirementKind: 'baileys' }, support: () => 'unsupported' });
+      const another = await session(null, 'STOP');
+      await ds.getRepository(Session).update(another, { status: 'created', everStarted: false, nodeId: null, claimedAt: null, leaseExpiresAt: null });
+      await expect(service.assign({ ...command(target, [another]), offline: true }))
+        .rejects.toMatchObject({ response: { code: 'PROXY_ROUTING_UNSUPPORTED' } });
+    } finally {
+      env.restore();
+    }
   });
 });

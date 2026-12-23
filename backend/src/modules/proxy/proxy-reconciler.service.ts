@@ -18,6 +18,7 @@ export class ProxyReconcilerService implements OnApplicationBootstrap, OnModuleD
   private running=false;
   private closing=false;
   private lastDeferredLog=0;
+  private afterJobId?: string;
   constructor(private readonly jobs: ProxyJobStoreService, private readonly contexts: ProxyAllocationContextService,
     private readonly sessions: SessionService, private readonly ownership: SessionOwnershipService,
     private readonly audit: ProxyAuditService) {}
@@ -41,11 +42,20 @@ export class ProxyReconcilerService implements OnApplicationBootstrap, OnModuleD
       // No cross-node maintenance contract yet; known cluster deployments are deferred.
       release=this.contexts.reserve();
       const owner=this.ownership.nodeId;
-      for(const job of await this.jobs.due(owner)) {
+      const batchSize = 25;
+      let batch = await this.jobs.due(owner, batchSize, this.afterJobId);
+      if (!batch.length && this.afterJobId) batch = await this.jobs.due(owner, batchSize);
+      this.afterJobId = batch.length === batchSize ? batch[batchSize - 1].id : undefined;
+      for(const job of batch) {
         if(this.closing) break;
+        // A disabled attempt ledger is not a failed launch. Preserve the retry budget.
+        if (isRestartAction(job.action) && process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED !== 'true') continue;
         try {
           // Do not spend the bounded runtime retry budget on a still-settling local launch.
-          if (this.sessions.isProxyLifecycleBusy(job.sessionId)) continue;
+          if (this.sessions.isProxyLifecycleBusy(job.sessionId)) {
+            recordProxyMetric('deferred_busy');
+            continue;
+          }
           if (job.action === 'STOP_ONLY' || job.action === 'KEEP_STOPPED') {
             await this.sessions.discardVerifiedProxyStopHandle(job.sessionId,job.desiredLifecycleGeneration,job.desiredProxyConfigVersion);
           }
@@ -59,12 +69,27 @@ export class ProxyReconcilerService implements OnApplicationBootstrap, OnModuleD
             }
           }
           // A matching node ID alone is not proof of this process's ownership after restart.
-          if(!this.ownership.owns(job.sessionId)) continue;
+          if(!this.ownership.owns(job.sessionId)) {
+            recordProxyMetric('deferred_owner');
+            continue;
+          }
           const lease=await this.jobs.claim(job.id,owner);
-          if(!lease) continue;
+          if(!lease) {
+            recordProxyMetric('deferred_claim');
+            continue;
+          }
           try {
             if (isRestartAction(job.action)) {
               if (process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED !== 'true') throw restartConflict();
+              const recovered = await this.sessions.recoverProxyReplacement(job.sessionId, lease);
+              if (recovered) {
+                // completeRestart rechecks the lease, active lineage and current evidence
+                // in the same transaction as the terminal write.
+                const completion = await this.jobs.completeRestart(recovered, job.sessionId);
+                recordProxyMetric('restart_recovered');
+                await this.auditCompletion(completion);
+                continue;
+              }
               const runtime = this.sessions.captureProxyStop(job.sessionId);
               if (runtime) {
                 if (!runtime.runtimeAttemptId) throw restartConflict();

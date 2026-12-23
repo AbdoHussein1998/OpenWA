@@ -14,7 +14,7 @@ const denied = (code = 'SESSION_DELETION_FENCED') => new ConflictException({code
  * an occupied row. Never convert this reservation into a lease or recover it by time alone. */
 export class DurableSessionDeletion {
   private readonly reservation: string;
-  constructor(private readonly source: DataSource, private readonly owner: string) {
+  constructor(private readonly source: DataSource, private readonly owner: string, private readonly offlineOnly = false) {
     if (!/^runtime:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(owner)) throw denied();
     this.reservation = `purge:${owner.slice(8)}`;
   }
@@ -22,6 +22,10 @@ export class DurableSessionDeletion {
     assertProxyMutationTransaction(manager);
     if (!isSafeSessionName(row.name) || ![SessionStatus.CREATED,SessionStatus.DISCONNECTED].includes(row.status) ||
         !['STOP','RUN','UNSPECIFIED'].includes(row.lifecycleIntent)) throw denied();
+    // A non-ledger installation may retire only assignments with no runtime history.
+    // Recheck inside both reservation and removal transactions, including retries.
+    if (this.offlineOnly && (row.everStarted !== false || row.assignedProxyId == null ||
+        !['UNSPECIFIED','STOP'].includes(row.lifecycleIntent))) throw denied('PROXY_RETIREMENT_NOT_READY');
     const jobs = await manager.getRepository(ProxyReconfigurationJob).findBy({sessionId:row.id});
     if (jobs.some(j => !['SUCCEEDED','SUPERSEDED'].includes(j.status) || j.leaseOwner != null || j.leaseUntil != null ||
         ((j.retirementRequired || j.action === 'STOP_ONLY') && !j.retirementVerifiedAt)) ||

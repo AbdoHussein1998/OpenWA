@@ -14,11 +14,11 @@ const network: ProxyNetworkConfig = { mode: 'proxy', protocol: 'http', host: '8.
 const route = evidenceRouteIdentity(network)!;
 const key = generateKeyPairSync('ed25519'); // Test-only signer. Never a deployment trust root.
 const checks = {websocket:true,mediaUpload:true,mediaDownload:true,mediaRetry:true,auxiliaryRequests:true,proxyUnavailable:true,
-  authenticationFailure:true,directEgressBlocked:true,directControl:true};
-const report = () => ({schemaVersion:2,verifierVersion:'alhakim-network-v2',deploymentSha256:deployment,runtimeSha256:runtime,
+  authenticationFailure:true,directEgressBlocked:true,directControl:true,reconnect:true,restart:true,reassignment:true,webRtcPolicy:true};
+const report = () => ({schemaVersion:3,verifierVersion:'alhakim-network-v3',deploymentSha256:deployment,runtimeSha256:runtime,
   observerSha256:observer, entries:[{routeSha256:route,checkedAtMs:now-100,expiresAtMs:now+100,checks:{...checks},
-    observationsSha256:'e'.repeat(64), observations:{proxyConnections:4,proxiedOriginRequests:8,directOriginRequests:0,
-      unexpectedDnsRequests:0,unexpectedIpv6Requests:0}}]});
+    get observationsSha256(){return hash(Buffer.from(JSON.stringify(this.observations)));}, observations:{proxyConnections:4,proxiedOriginRequests:8,directOriginRequests:0,
+      unexpectedDnsRequests:0,unexpectedIpv6Requests:0,unexpectedUdpRequests:0,droppedPackets:0}}]});
 const envelope = (value: unknown, signer = key.privateKey) => {
   const payload=Buffer.from(JSON.stringify(value));
   return Buffer.from(JSON.stringify({payload:payload.toString('base64'),signature:sign(null,payload,signer).toString('base64')}));
@@ -54,7 +54,7 @@ describe('signed network evidence (fixture, not engine certification)', () => {
   });
   it('requires independent observations with positive proxy traffic and zero unexpected egress', () => {
     for (const change of [{proxyConnections:0},{proxiedOriginRequests:0},{directOriginRequests:1},
-      {unexpectedDnsRequests:1},{unexpectedIpv6Requests:1}]) {
+      {unexpectedDnsRequests:1},{unexpectedIpv6Requests:1},{unexpectedUdpRequests:1},{droppedPackets:1}]) {
       const value=report();
       Object.assign(value.entries[0].observations, change);
       const bytes=envelope(value);

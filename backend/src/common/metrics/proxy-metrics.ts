@@ -1,5 +1,6 @@
 /** Bounded process-local counters. Never attach session IDs, proxy endpoints or error text. */
 const events = ['allocation_failed', 'route_rejected', 'evidence_unavailable', 'lease_renewal_failed',
+  'deferred_busy', 'deferred_owner', 'deferred_claim', 'restart_recovered',
   'reconciliation_deferred', 'restart_fenced', 'retirement_unverified', 'probe_succeeded', 'probe_failed', 'restart_committed'] as const;
 type ProxyMetricEvent = typeof events[number];
 const counts = new Map<ProxyMetricEvent, number>();

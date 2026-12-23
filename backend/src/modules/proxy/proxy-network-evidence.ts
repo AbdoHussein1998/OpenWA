@@ -7,7 +7,7 @@ import { publicAddress } from './proxy-configuration.policy';
 
 const MAX_BYTES = 128 * 1024;
 const MAX_VALIDITY_MS = 24 * 60 * 60 * 1000;
-const VERIFIER = 'alhakim-network-v2';
+export const VERIFIER = 'alhakim-network-v3';
 const sha256 = (value: string | Buffer): string => createHash('sha256').update(value).digest('hex');
 const digest = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const exact = (value: unknown, keys: readonly string[]): value is Record<string, unknown> =>
@@ -46,13 +46,54 @@ export interface EvidenceRuntime {
   readonly runtimeKind: string | null;
   readonly key: string;
 }
-/** Only the built-in Baileys selection is eligible for this initial Linux staging reader.
+// Cache only the last immutable file fingerprint. Re-open and compare inode,
+// timestamps and size on each check, including atomic file replacement.
+let lastBrowser: { fingerprint: string; digest: string } | undefined;
+
+// Browser evidence requires an explicitly selected, immutable native executable.
+// Wrappers and fallback discovery are ambiguous and cannot be certified here.
+function browserIdentity(runtime: EvidenceRuntime, deployment: string): string | undefined {
+  if (runtime.engine !== 'whatsapp-web.js' || runtime.runtimeKind !== 'chromium-direct') return;
+  const key = JSON.parse(runtime.key);
+  if (!Array.isArray(key) || key.length !== 10) return;
+  const [origin,provider,version,,,settings,,platform,arch,launch] = key;
+  if (origin !== 'built-in' || !['brave','chromium'].includes(provider) || !version ||
+      settings?.type !== provider || settings.strictExecutablePath !== true ||
+      platform !== process.platform || arch !== process.arch || !isAbsolute(settings.executablePath) ||
+      typeof launch?.headless !== 'boolean' || !Array.isArray(launch.args) ||
+      !launch.args.every((arg: unknown) => typeof arg === 'string')) return;
+  const fd = openSync(settings.executablePath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || !(stat.mode & 0o111) || (stat.mode & 0o022) || stat.size > 1024 ** 3) return;
+    const fingerprint = String([stat.dev,stat.ino,stat.size,stat.mtimeMs,stat.ctimeMs]);
+    const identity = (executable: string) => sha256(JSON.stringify([VERIFIER, 'native-browser',
+      deployment, runtime.engine, runtime.runtimeKind, runtime.key, executable, process.version]));
+    if (lastBrowser?.fingerprint === fingerprint) return identity(lastBrowser.digest);
+    const hash = createHash('sha256');
+    const buffer = Buffer.alloc(1024 * 1024);
+    let offset = 0;
+    while (offset < stat.size) {
+      const n = readSync(fd,buffer,0,Math.min(stat.size-offset,buffer.length),offset);
+      if (!n || (!offset && (n < 4 || buffer.readUInt32BE() !== 0x7f454c46))) return;
+      hash.update(buffer.subarray(0,n));
+      offset += n;
+    }
+    if (!offset || fstatSync(fd).ctimeMs !== stat.ctimeMs) return;
+    lastBrowser = {fingerprint,digest:hash.digest('hex')};
+    return identity(lastBrowser.digest);
+  } finally { closeSync(fd); }
+}
+
+/** Built-in Linux runtime identities for isolated acceptance only.
  * The externally measured deployment digest must bind the immutable image, dependencies and
  * egress policy. This process cannot independently attest those host controls. */
 export function evidenceRuntimeIdentity(runtime: EvidenceRuntime, deploymentSha256: string): string | undefined {
-  if (runtime.engine !== 'baileys' || runtime.runtimeKind !== null || process.platform !== 'linux' ||
+  if (process.platform !== 'linux' ||
       !['x64', 'arm64'].includes(process.arch) || !digest(deploymentSha256) || process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0') return;
   try {
+    if (runtime.engine !== 'baileys') return browserIdentity(runtime, deploymentSha256);
+    if (runtime.runtimeKind !== null) return;
     const library: unknown = JSON.parse(runtime.key);
     if (!exact(library, ['name','version']) || library.name !== '@whiskeysockets/baileys' ||
         typeof library.version !== 'string' || !/^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$/.test(library.version)) return;
@@ -86,9 +127,9 @@ export interface NetworkEvidenceSnapshot {
   readonly entries: ReadonlyMap<string, EvidenceEntry>;
 }
 const checks = ['websocket', 'mediaUpload', 'mediaDownload', 'mediaRetry', 'auxiliaryRequests',
-  'proxyUnavailable', 'authenticationFailure', 'directEgressBlocked', 'directControl'] as const;
+  'proxyUnavailable', 'authenticationFailure', 'directEgressBlocked', 'directControl', 'reconnect', 'restart', 'reassignment', 'webRtcPolicy'] as const;
 const observationKeys = ['proxyConnections', 'proxiedOriginRequests', 'directOriginRequests',
-  'unexpectedDnsRequests', 'unexpectedIpv6Requests'] as const;
+  'unexpectedDnsRequests', 'unexpectedIpv6Requests', 'unexpectedUdpRequests', 'droppedPackets'] as const;
 
 function validObservations(value: unknown): boolean {
   if (!exact(value, observationKeys)) return false;
@@ -96,7 +137,8 @@ function validObservations(value: unknown): boolean {
     unexpectedDnsRequests, unexpectedIpv6Requests } = value;
   return typeof proxyConnections === 'number' && Number.isSafeInteger(proxyConnections) && proxyConnections > 0 &&
     typeof proxiedOriginRequests === 'number' && Number.isSafeInteger(proxiedOriginRequests) && proxiedOriginRequests > 0 &&
-    directOriginRequests === 0 && unexpectedDnsRequests === 0 && unexpectedIpv6Requests === 0;
+    directOriginRequests === 0 && unexpectedDnsRequests === 0 && unexpectedIpv6Requests === 0 &&
+    value.unexpectedUdpRequests === 0 && value.droppedPackets === 0;
 }
 /** Authenticate the exact signed payload bytes before parsing them. Do not accept a
  * declared capability, a generic proxy probe, or an unsigned successful result. */
@@ -110,13 +152,14 @@ export function verifyNetworkEvidence(bytes: Buffer, settings: NetworkEvidenceSe
     if (signature.length !== 64 || !verify(null, payload, settings.publicKey, signature)) throw invalid();
     const report: unknown = JSON.parse(payload.toString('utf8'));
     if (!exact(report, ['schemaVersion','verifierVersion','deploymentSha256','runtimeSha256','observerSha256','entries']) ||
-        report.schemaVersion !== 2 || report.verifierVersion !== VERIFIER || report.observerSha256 !== settings.observerSha256 ||
+        report.schemaVersion !== 3 || report.verifierVersion !== VERIFIER || report.observerSha256 !== settings.observerSha256 ||
         report.deploymentSha256 !== settings.deploymentSha256 || report.runtimeSha256 !== runtimeSha256 ||
         !Array.isArray(report.entries) || report.entries.length < 1 || report.entries.length > 256) throw invalid();
     const entries = new Map<string, EvidenceEntry>();
     for (const entry of report.entries) {
       if (!exact(entry,['routeSha256','checkedAtMs','expiresAtMs','checks','observations','observationsSha256']) ||
           !digest(entry.routeSha256) || !digest(entry.observationsSha256) || !validObservations(entry.observations) ||
+          entry.observationsSha256 !== sha256(JSON.stringify(entry.observations)) ||
           typeof entry.checkedAtMs !== 'number' || !Number.isSafeInteger(entry.checkedAtMs) || entry.checkedAtMs < 0 ||
           typeof entry.expiresAtMs !== 'number' || !Number.isSafeInteger(entry.expiresAtMs) ||
           entry.expiresAtMs <= entry.checkedAtMs || entry.expiresAtMs - entry.checkedAtMs > MAX_VALIDITY_MS ||

@@ -414,6 +414,41 @@ describe('WhatsAppWebJsAdapter initialize() retry on a navigation-killed first i
     expect(onError).toHaveBeenCalledTimes(1);
   });
 
+  it('uses native login without writing a local HTML cache after phone sync', async () => {
+    process.env.WWEBJS_WEB_VERSION = 'off';
+    clientInitSpy.mockResolvedValueOnce(undefined);
+    await newAdapter().initialize({ onError: jest.fn() });
+    expect(clientInitSpy.mock.instances[0].options.webVersionCache.type).toBe('none');
+  });
+
+  it('retries an automatically pinned socket-state timeout once with native selection', async () => {
+    process.env.WWEBJS_WEB_VERSION = 'auto';
+    __resetWebVersionCache();
+    try {
+      await resolveWebVersionPin(async () => new Response(JSON.stringify({currentVersion:'2.3000.12345'})));
+      const timeout = Object.assign(new Error('Waiting failed: 30000ms exceeded'), {name:'TimeoutError'});
+      clientInitSpy.mockRejectedValueOnce(timeout).mockResolvedValueOnce(undefined);
+      const onError = jest.fn();
+      await expect(newAdapter().initialize({onError})).resolves.toBeUndefined();
+      expect(clientInitSpy).toHaveBeenCalledTimes(2);
+      expect(clientDestroySpy).toHaveBeenCalledTimes(1);
+      expect(clientInitSpy.mock.instances[0].options.webVersionCache.type).toBe('remote');
+      expect(clientInitSpy.mock.instances[1].options.webVersionCache.type).toBe('none');
+      expect(onError).not.toHaveBeenCalled();
+    } finally {
+      __resetWebVersionCache();
+    }
+  });
+
+  it.each(['off','2.3000.12345'])('preserves %s on a socket-state timeout and reports a login timeout', async version => {
+    process.env.WWEBJS_WEB_VERSION = version;
+    clientInitSpy.mockRejectedValue(Object.assign(new Error('Waiting failed: 30000ms exceeded'), {name:'TimeoutError'}));
+    const onError = jest.fn();
+    await expect(newAdapter().initialize({onError})).rejects.toThrow('auth timeout');
+    expect(clientInitSpy).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith(expect.stringContaining('waiting for login'));
+  });
+
   it('skips the retry when the outer init budget is nearly spent (the lifecycle race must win instead)', async () => {
     jest.useFakeTimers();
     clientInitSpy.mockImplementationOnce(() => {

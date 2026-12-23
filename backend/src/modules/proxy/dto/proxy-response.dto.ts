@@ -7,13 +7,18 @@ import { PROXY_JOB_STATES, PROXY_OPERATION_STATES, PROXY_STATES } from '../domai
 import { NETWORK_PROXY_PROTOCOLS } from '../../../engine/network/effective-network-config';
 
 // Only these internally generated codes can cross a public boundary. Never echo exceptions.
-export const SAFE_PROXY_ERROR_CODES = ['PROXY_NOT_FOUND', 'PROXY_FULL', 'CAPACITY_BELOW_ASSIGNED', 'PROXY_DELETING', 'LIFECYCLE_BUSY', 'PROXY_CONFIGURATION_INVALID', 'PROXY_PROTOCOL_UNSUPPORTED', 'PROXY_AUTHENTICATION_UNSUPPORTED', 'PROXY_ROUTING_UNSUPPORTED', 'PROXY_ELIGIBILITY_UNCERTAIN', 'PROXY_SECRET_UNAVAILABLE', 'RETIREMENT_UNVERIFIED', 'PROXY_RESTART_FENCED', 'PROXY_JOB_LEASE_LOST', 'PROXY_RETRY_REQUESTED', 'PROXY_RETRY_LIMIT', 'PROXY_RETRY_NOT_AVAILABLE', 'PROXY_STORAGE_UNAVAILABLE', 'PROXY_ROUTE_STATE_INVALID', 'PROXY_GENERATION_INVALID', 'PROXY_IDEMPOTENCY_CONFLICT', 'PROXY_TEST_FAILED', 'DNS', 'CONNECT', 'AUTH', 'TLS', 'EGRESS', 'TIMEOUT', 'CONFIG', 'UNKNOWN_PROXY_ERROR'] as const;
+export const SAFE_PROXY_ERROR_CODES = ['PORT_BLOCKED','HTTP_ONLY','TUNNEL_TIMEOUT','TUNNEL_REFUSED','RESTRICTED','EGRESS_DENIED','CERTIFICATE','PROXY_CERTIFICATE','OFFLINE','CONNECT_TIMEOUT','TLS_TIMEOUT','EGRESS_TIMEOUT','PROXY_TLS_TIMEOUT','PROXY_TLS','DESTINATION_TLS','PROXY_TEST_REQUIRED', 'PROXY_NOT_FOUND', 'PROXY_FULL', 'CAPACITY_BELOW_ASSIGNED', 'PROXY_DELETING', 'LIFECYCLE_BUSY', 'PROXY_CONFIGURATION_INVALID', 'PROXY_PROTOCOL_UNSUPPORTED', 'PROXY_AUTHENTICATION_UNSUPPORTED', 'PROXY_ROUTING_UNSUPPORTED', 'PROXY_ELIGIBILITY_UNCERTAIN', 'PROXY_SECRET_UNAVAILABLE', 'RETIREMENT_UNVERIFIED', 'PROXY_RESTART_FENCED', 'PROXY_JOB_LEASE_LOST', 'PROXY_RETRY_REQUESTED', 'PROXY_RETRY_LIMIT', 'PROXY_RETRY_NOT_AVAILABLE', 'PROXY_STORAGE_UNAVAILABLE', 'PROXY_ROUTE_STATE_INVALID', 'PROXY_GENERATION_INVALID', 'PROXY_IDEMPOTENCY_CONFLICT', 'PROXY_TEST_FAILED', 'DNS', 'CONNECT', 'AUTH', 'TLS', 'EGRESS', 'TIMEOUT', 'CONFIG', 'UNKNOWN_PROXY_ERROR'] as const;
 export function safeProxyErrorCode(code: unknown): string | null {
   if (code === null || code === undefined) return null;
   return SAFE_PROXY_ERROR_CODES.includes(code as typeof SAFE_PROXY_ERROR_CODES[number]) ? code as string : 'UNKNOWN_PROXY_ERROR';
 }
 
 export class ProxyResponseDto {
+  @ApiProperty({required:false}) testCurrent?: boolean;
+  @ApiProperty({required:false}) connectionCurrent?: boolean;
+  destinations?: import('../proxy-probe.transport').DestinationResult[];
+  @ApiProperty({required:false,enum:['unknown','unsupported','verified']}) engineEligibility?: 'unknown'|'unsupported'|'verified';
+  @ApiProperty({required:false,type:String,nullable:true}) deferredReason?: string|null;
   @ApiProperty() id!: string;
   @ApiProperty() name!: string;
   @ApiProperty({ enum: [...NETWORK_PROXY_PROTOCOLS] }) scheme!: Proxy['scheme'];

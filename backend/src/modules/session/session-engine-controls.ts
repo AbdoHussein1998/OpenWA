@@ -1,4 +1,5 @@
-import type { DurableSessionDeletion } from './durable-session-deletion';
+import { randomUUID } from 'node:crypto';
+import { DurableSessionDeletion } from './durable-session-deletion';
 import { isDeletionReservation } from './session-deletion-reservation';
 import type { ProxyRestartAdmission } from '../proxy/proxy-restart-admission';
 import type { SessionStartOrigin } from './session-start-origin';
@@ -95,6 +96,7 @@ export interface SessionEngineControlsHost {
  * call time. Method bodies and their comments/docstrings moved verbatim.
  */
 export class SessionEngineControls {
+  private readonly offlineDeleteOwner = 'runtime:' + randomUUID();
   private readonly sessionRepository: Repository<Session>;
   private readonly engineFactory: EngineFactory;
   private readonly engines: EngineRegistry;
@@ -490,12 +492,15 @@ export class SessionEngineControls {
   async delete(id: string, durable?: DurableSessionDeletion): Promise<void> {
     this.logger.event(LogLevel.INFO, 'session.command.delete_requested', 'delete', 'Session deletion requested', { sessionId: id });
     let session = await this.requireSession(id);
-    if (!durable && isDeletionReservation(session.nodeId)) throw new ConflictException({code:'SESSION_DELETION_FENCED'});
     if (!durable && session.assignedProxyId != null) {
-      // Managed rows cannot be safely retired by the old permanent-delete flow.
-      // Phase 9/10 must replace this transitional fence with verified retirement.
-      throw new ConflictException({ code: 'PROXY_RETIREMENT_NOT_READY' });
+      if (session.everStarted !== false ||
+          !resolveFeatureFlags(this.configService).proxyRegistry) {
+        throw new ConflictException({code:'PROXY_RETIREMENT_NOT_READY'});
+      }
+      // Keep the binding and capacity reserved until credential cleanup and DB removal succeed.
+      durable = new DurableSessionDeletion(this.host.dataSource(),this.offlineDeleteOwner,true);
     }
+    if (!durable && isDeletionReservation(session.nodeId)) throw new ConflictException({code:'SESSION_DELETION_FENCED'});
 
     // FENCE #1 — fail-fast on an ALREADY-PENDING credential teardown for this session NAME, BEFORE
     // any lifecycle mutation. A logout teardown that lost its deadline race is still running and ends
@@ -608,7 +613,8 @@ export class SessionEngineControls {
           error instanceof Error ? error.message : String(error),
           { sessionId: id, action: 'session_delete_purge_failed' });
         // FAILED prevents the boot auto-start sweep from recreating a partially purged profile.
-        await this.host.updateStatus(id, SessionStatus.FAILED).catch(() => undefined);
+        // A durable purge reservation already blocks Start and must remain retryable.
+        if (!durable) await this.host.updateStatus(id, SessionStatus.FAILED).catch(() => undefined);
         throw new BadGatewayException({
           statusCode: HttpStatus.BAD_GATEWAY,
           message: 'Session credentials could not be removed securely. The session name remains reserved. Retry deletion after fixing filesystem access.',

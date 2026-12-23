@@ -7,6 +7,50 @@ import { WwebjsMessaging } from './wwebjs-messaging';
 import { type WwebjsEngineHost } from './wwebjs-host';
 import { readWid } from '../types/whatsapp-web-js.types';
 
+type SidebarChat = {
+  id: string;
+  name?: string;
+  timestamp?: number;
+  isGroup: boolean;
+  unreadCount?: number;
+  lastMessage?: { type?: string; body?: string };
+};
+
+// Runs inside WhatsApp Web. The library's full getChats refreshes every group's
+// metadata and resolves missing messages individually. Only read loaded models here.
+export function readSidebarChats(): SidebarChat[] | null {
+  type Preview = { type?: string; body?: string; caption?: string; mediaData?: unknown };
+  type Wid = { _serialized?: string; $1?: string };
+  type Model = {
+    id?: Wid; formattedTitle?: string; t?: number; unreadCount?: number;
+    groupMetadata?: unknown; lastReceivedKey?: Wid;
+  };
+  const wa = window as unknown as { require?: (name: string) => {
+    Chat?: { getModelsArray?: () => Model[] };
+    Msg?: { get?: (key: string) => Preview | undefined };
+  } };
+  try {
+    const collections = wa.require?.('WAWebCollections');
+    const models = collections?.Chat?.getModelsArray?.();
+    if (!Array.isArray(models)) return null;
+    return models.map(chat => {
+      const id = chat.id?._serialized ?? chat.id?.$1 ?? '';
+      const key = chat.lastReceivedKey?._serialized ?? chat.lastReceivedKey?.$1;
+      const msg = key ? collections?.Msg?.get?.(key) : undefined;
+      return {
+        id, name: chat.formattedTitle, timestamp: chat.t, unreadCount: chat.unreadCount,
+        isGroup: Boolean(chat.groupMetadata) || id.endsWith('@g.us'),
+        lastMessage: msg && {
+          type: msg.type,
+          body: msg.type === 'chat' && !msg.mediaData ? msg.body : msg.caption,
+        },
+      };
+    });
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Chat-list operations extracted from WhatsAppWebJsAdapter. The adapter keeps the public methods as
  * thin forwarders and injects the shared host surface (./wwebjs-host) via closures, so the delegate
@@ -24,13 +68,26 @@ export class WwebjsChats {
     return this.host.getClient();
   }
 
-  async getChats(): Promise<ChatSummary[]> {
-  this.host.ensureReady();
+  private pendingList?: { client: Client; result: Promise<ChatSummary[]> };
 
-  let chats: Awaited<ReturnType<Client['getChats']>>;
+  async getChats(): Promise<ChatSummary[]> {
+    this.host.ensureReady();
+    const client = this.client();
+    if (this.pendingList?.client === client) return this.pendingList.result;
+    const result = this.listChats(client);
+    this.pendingList = { client, result };
+    try {
+      return await result;
+    } finally {
+      if (this.pendingList?.result === result) this.pendingList = undefined;
+    }
+  }
+
+  private async listChats(client: Client): Promise<ChatSummary[]> {
+  let chats: SidebarChat[] | Awaited<ReturnType<Client['getChats']>>;
 
   try {
-    chats = await this.client().getChats();
+    chats = (await client.pupPage?.evaluate(readSidebarChats)) ?? await client.getChats();
   } catch (error) {
     /*
      * A Puppeteer protocol timeout is different from a dead page.
@@ -57,7 +114,8 @@ export class WwebjsChats {
       this.host.ensureReady();
 
       try {
-        chats = await this.client().getChats();
+        if (this.client() !== client) throw new EngineTransportError('Chat client changed');
+        chats = (await client.pupPage?.evaluate(readSidebarChats)) ?? await client.getChats();
       } catch (retryError) {
         /*
          * If the retry reveals an actual dead transport, preserve the

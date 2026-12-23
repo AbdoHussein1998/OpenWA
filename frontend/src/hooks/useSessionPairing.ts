@@ -40,7 +40,7 @@ export interface SessionPairing {
  * component that unmounts on every QR<->Phone tab toggle would discard whatever the operator had
  * typed. `Sessions.test.ts` pins this exact case.
  *
- * `applyQrPush` and `dismissQrForSession` are both `useCallback(…, [])` built on the FUNCTIONAL
+ * `applyQrPush` and `dismissQrForSession` are stable callbacks built on the FUNCTIONAL
  * `setQrData` form: reading `qrData` directly would make each a dependency of `applySessionResponse`
  * (held by the page's stop/force-kill/unlink handlers), rotating its identity for a reason none of
  * those callers care about.
@@ -54,59 +54,45 @@ export function useSessionPairing({ sessions, sessionsRef, reloadSessions }: Use
   const [requestingPairing, setRequestingPairing] = useState(false);
   const [pairingError, setPairingError] = useState<string | null>(null);
 
-  const qrRefreshInterval = useRef<ReturnType<typeof setInterval> | null>(null);
-  const currentSessionName = useRef<string>('');
-
-  const fetchQR = useCallback(
-    async (sessionId: string) => {
-      // Guard: if session is already connected, stop polling immediately. Read the ref (not `sessions`)
-      // so fetchQR keeps a stable identity — otherwise the polling interval is torn down and restarted on
-      // every sessions update.
-      const currentSession = sessionsRef.current.find(s => s.id === sessionId);
-      if (currentSession?.status === 'ready') {
-        setQrData(null);
-        currentSessionName.current = '';
-        return;
-      }
-      // Poll only while a QR actually exists to refresh (qr_ready): before that the endpoint 400s
-      // by design (the engine hasn't produced one), and the WS session.qr push covers first display.
-      if (currentSession?.status !== 'qr_ready') return;
-      try {
-        const qr = await sessionApi.getQR(sessionId);
-        setQrData({ sessionId, sessionName: currentSessionName.current, qrCode: qr.qrCode });
-        if (qr.status === 'ready') {
-          setQrData(null);
-          currentSessionName.current = '';
-          reloadSessions();
-        }
-      } catch {
-        // Keep qrData alive so the polling interval keeps retrying until the QR
-        // is ready. Only stop polling if the session itself has failed. 'authenticating' is included so
-        // the modal (and the pairing-code panel mounted in it) survives the brief post-link handshake
-        // instead of being torn down mid-pairing — it closes on the real 'ready'/'failed' transition.
-        const updated = await sessionApi.get(sessionId).catch(() => null);
-        const stillInitializing = updated && ['initializing', 'qr_ready', 'authenticating'].includes(updated.status);
-        if (!stillInitializing) {
-          setQrData(null);
-          currentSessionName.current = '';
-          reloadSessions();
-        }
-      }
-    },
-    [reloadSessions, sessionsRef],
-  );
+  const qrRevision = useRef(0);
+  const openId = qrData?.sessionId;
+  const status = sessions.find(s => s.id === openId)?.status;
 
   useEffect(() => {
-    if (qrData) {
-      currentSessionName.current = qrData.sessionName;
-      qrRefreshInterval.current = setInterval(() => {
-        fetchQR(qrData.sessionId);
-      }, 5000);
+    if (!openId) return;
+    if (status !== 'qr_ready') {
+      if (status !== 'initializing' && status !== 'authenticating') {
+        setQrData(current => current?.sessionId === openId ? null : current);
+      }
+      return;
     }
-    return () => {
-      if (qrRefreshInterval.current) clearInterval(qrRefreshInterval.current);
+    // A socket update can overtake a slow REST response. Never replace a newer QR,
+    // reopen a closed modal, or show a code after the device has linked.
+    let cancelled = false;
+    let inFlight = false;
+    const poll = async () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      const revision = qrRevision.current;
+      try {
+        const qr = await sessionApi.getQR(openId);
+        if (cancelled || revision !== qrRevision.current) return;
+        if (qr.status && qr.status !== 'qr_ready') {
+          await reloadSessions();
+          return;
+        }
+        setQrData(current => current?.sessionId === openId && current.qrCode !== qr.qrCode
+          ? {...current,qrCode:qr.qrCode} : current);
+      } catch {
+        if (!cancelled) await reloadSessions();
+      } finally {
+        inFlight = false;
+      }
     };
-  }, [qrData, fetchQR]);
+    void poll();
+    const timer = setInterval(() => void poll(),5000);
+    return () => {cancelled = true;clearInterval(timer);};
+  }, [openId,status,reloadSessions]);
 
   const handleCloseQRModal = useCallback(() => {
     setQrData(null);
@@ -162,27 +148,17 @@ export function useSessionPairing({ sessions, sessionsRef, reloadSessions }: Use
     // Show loading state immediately so the modal opens and polling starts
     // even before Chromium has finished initializing.
     setQrData({ sessionId: id, sessionName, qrCode: '' });
-    currentSessionName.current = sessionName;
-    // Eager-fetch only when a QR already exists (qr_ready): before that the endpoint 400s BY DESIGN
-    // (the engine hasn't produced one), and the WS session.qr push + gated 5s poll deliver it
-    // without spamming the console with expected failures.
-    if (session?.status === 'qr_ready') {
-      try {
-        const qr = await sessionApi.getQR(id);
-        setQrData({ sessionId: id, sessionName, qrCode: qr.qrCode });
-      } catch (err) {
-        console.error('Failed to get QR:', err);
-        // Do not clear qrData here — keep the loading modal open so the
-        // polling interval (every 5 s) retries until the QR becomes available.
-      }
-    }
   };
 
   // Fill the open QR modal straight from the push — the REST endpoint 400s BY DESIGN until a QR
   // exists, so fetching it eagerly just spams the console with expected failures.
   const applyQrPush = useCallback((event: { sessionId: string; qrCode: string }) => {
-    setQrData(prev => (prev && prev.sessionId === event.sessionId ? { ...prev, qrCode: event.qrCode } : prev));
-  }, []);
+    const state = sessionsRef.current.find(s=>s.id===event.sessionId)?.status;
+    if (state !== 'qr_ready' && state !== 'initializing') return;
+    qrRevision.current++;
+    setQrData(prev => prev?.sessionId === event.sessionId && prev.qrCode !== event.qrCode
+      ? { ...prev, qrCode: event.qrCode } : prev);
+  }, [sessionsRef]);
 
   // Clear the modal when the session that owned it stops, so it never hangs on a disconnected
   // session's stale code. Functional form deliberately: reading `qrData` here would make it a

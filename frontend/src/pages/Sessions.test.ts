@@ -14,6 +14,7 @@
 import '../test-helpers/register-hooks.ts';
 import { test, before, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { MemoryRouter } from 'react-router-dom';
 import { createElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Session } from '../services/api';
@@ -91,6 +92,7 @@ function findFetchCall(method: string, path: string): FetchCall | undefined {
 // Mutable so a test can set the starting value and observe what a PATCH wrote back.
 let sessionConfig = { autoRejectCalls: false, maxReconnectAttempts: null as number | null, reconnectBaseDelay: 5000 };
 let configPatchFails = false;
+let delayedQr:Promise<Response>|undefined;
 
 function installFetchStub(): void {
   globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -148,6 +150,7 @@ function installFetchStub(): void {
 
     const qrMatch = path.match(/^\/api\/sessions\/([^/]+)\/qr$/);
     if (method === 'GET' && qrMatch) {
+      if(delayedQr) return delayedQr;
       const found = SESSIONS.find(s => s.id === qrMatch[1]);
       if (!found) return Promise.resolve(jsonResponse({ message: 'not found' }, 404));
       return Promise.resolve(jsonResponse({ qrCode: 'data:image/png;base64,FAKE', status: found.status }));
@@ -215,7 +218,7 @@ function renderSessions(): { container: HTMLElement } {
     createElement(
       QueryClientProvider,
       { client: queryClient },
-      createElement(RoleProvider, null, createElement(ToastProvider, null, createElement(Sessions))),
+      createElement(RoleProvider, null, createElement(ToastProvider, null, createElement(MemoryRouter,null,createElement(Sessions)))),
     ),
   );
 }
@@ -398,4 +401,21 @@ test('a rejected write reverts the toggle instead of leaving it showing a state 
   // are being auto-rejected when the gateway still has it off.
   await rtl.waitFor(() => assert.equal((rtl.screen.getByRole('checkbox') as HTMLInputElement).checked, false));
   configPatchFails = false;
+});
+
+test('a delayed QR response cannot reopen a stopped session',async()=>{
+  const {screen,fireEvent,within,waitFor,act}=rtl;
+  let resolveQr!:(response:Response)=>void;
+  delayedQr=new Promise(resolve=>{resolveQr=resolve;});
+  try {
+    resetFetchCalls();
+    renderSessions();
+    const card=(await screen.findByText('new-device')).closest('.session-card') as HTMLElement;
+    fireEvent.click(within(card).getByRole('button',{name:'Show QR'}));
+    await waitFor(()=>assert.ok(findFetchCall('GET','/api/sessions/sess-qr-1/qr')));
+    fireEvent.click(within(card).getByRole('button',{name:'Stop'}));
+    await waitFor(()=>assert.ok(!screen.queryByRole('dialog')));
+    await act(async()=>{resolveQr(jsonResponse({status:'qr_ready',qrCode:'stale'}));});
+    assert.ok(!screen.queryByRole('dialog'));
+  } finally { delayedQr=undefined; }
 });

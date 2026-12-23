@@ -570,10 +570,7 @@
       "poll": "Enquete",
       "forward": "Encaminhar",
       "bulk": "Em massa",
-      "template":"Modelos"
-
-
-      
+      "template": "Modelos"
     },
     "messageContent": "Conteúdo da mensagem",
     "messagePlaceholder": "Digite sua mensagem aqui...",
@@ -1037,6 +1034,19 @@
     "deleteWarning": "Affected sessions will disconnect. Their records, WhatsApp authentication and browser profiles will be retained. They will not restart automatically. The proxy is removed only after verified retirement.",
     "estimatedAffected": "Estimated affected sessions",
     "centralCreation": "The server determines the proxy assignment at session creation. Pairing is a separate action.",
+    "engineEligibility": "Compatibilidade do mecanismo",
+    "eligibility": {
+      "verified": "Verificada",
+      "unsupported": "Sem suporte",
+      "unknown": "Não verificada"
+    },
+    "reachable": "TCP conectado",
+    "reachableWarning": "Tráfego não verificado. A sessão pode não conseguir se conectar.",
+    "destinations": "Destinos HTTPS",
+    "testRequired": "A implantação e a atribuição offline exigem conexão TCP nas últimas 24 horas.",
+    "runtimeActive": "Motor correspondente ativo",
+    "runtimeUnconfirmed": "Motor não confirmado",
+    "routingHint": "A atribuição mostra a rota solicitada. O tráfego real ainda não foi confirmado.",
     "badgeHint": "Persisted proxy assignment, not connection status.",
     "badge": {
       "assigned": "Proxy",
@@ -1056,11 +1066,51 @@
       "RUNNING": "Running",
       "SUCCEEDED": "Succeeded"
     },
+    "httpOnly": "HTTP respondeu, mas o túnel HTTPS falhou.",
+    "tunnelTimeout": "Proxy conectado, tempo do túnel HTTPS esgotado.",
+    "tunnelRefused": "O proxy não aceitou o túnel HTTPS.",
+    "portBlocked": "Porta do proxy bloqueada pelo servidor.",
+    "search": "Buscar nome, host ou porta",
+    "actions": "Ações",
+    "untested": "Não testado",
+    "testing": "Testando…",
+    "expired": "Expirado",
+    "wait": "Tente em {{count}} s",
+    "noChanges": "Nenhuma sessão alterada.",
+    "probe": {
+      "working": "Funcionando",
+      "restricted": "Restrito",
+      "httpOnly": "Somente HTTP",
+      "authRequired": "Autenticação necessária",
+      "certificate": "Erro de certificado",
+      "tlsError": "Erro TLS",
+      "tlsTimeout": "Tempo de TLS esgotado",
+      "tunnelTimeout": "Tempo do túnel esgotado",
+      "refused": "Túnel recusado",
+      "connectTimeout": "Tempo de conexão esgotado",
+      "offline": "Offline",
+      "connection": "Falha na conexão",
+      "dns": "Falha de DNS",
+      "invalid": "Configuração inválida",
+      "exitTimeout": "Tempo do IP de saída esgotado",
+      "egress": "Falha ao verificar IP de saída",
+      "timeout": "Tempo esgotado",
+      "details": "Detalhes do teste",
+      "tcp": "TCP",
+      "proxyTls": "TLS do proxy",
+      "tunnel": "Túnel HTTPS",
+      "tls": "TLS do destino",
+      "internet": "IP de saída"
+    },
+    "tlsFailure": "TLS failed. Use HTTP if the proxy supports HTTPS through CONNECT. Choose HTTPS only for a TLS proxy listener.",
+    "offlineHint": "É possível salvar rotas para sessões nunca iniciadas. A inicialização exige suporte verificado do mecanismo.",
+    "noSessions": "No eligible sessions.",
     "probeHint": "A successful test indicates observed proxy reachability, not WhatsApp connectivity or verified engine routing.",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
     "unknownAssignment": "Managed proxy names and capacity are estimates from the latest inventory. The server checks capacity and compatibility atomically.",
     "estimatedNewSlots": "Estimated new slots",
-    "tracking": "Tracking operation. Completion is reported by the server."
+    "tracking": "Tracking operation. Completion is reported by the server.",
+    "unverifiedLocalHint": "O modo local não verificado está ativado: proxies não testados podem ser implantados/atribuídos e sessões Chromium ou Baileys atribuídas podem iniciar sem evidência de rede assinada. Não use em produção."
   }
 }

@@ -72,6 +72,7 @@ import type {
   SessionConnectionStageEvent,
 } from '../hooks/useWebSocket';
 import { useSessionCreateForm } from '../hooks/useSessionCreateForm';
+import { Link } from 'react-router-dom';
 import { ProxyBadge } from '../components/ProxyBadge';
 import { legacyProxyInputEnabled } from '../utils/proxyUi';
 import { PageHeader } from '../components/PageHeader';
@@ -165,6 +166,7 @@ export function Sessions() {
 
   const toast = useToast();
   const {
+    isAdmin,
     canManageSessions,
     canStartSessions,
     canShutdownSessions,
@@ -502,6 +504,9 @@ export function Sessions() {
 
     try {
       await sessionApi.delete(id);
+      dismissQrForSession(id);
+      void queryClient.invalidateQueries({queryKey:queryKeys.proxies});
+      void queryClient.invalidateQueries({queryKey:queryKeys.proxyAssignments});
       setSessions(current =>
         current.filter(
           item => item.id !== id,
@@ -620,11 +625,11 @@ export function Sessions() {
         item => item.id === id,
       );
 
-      if (
-        canManageSessions &&
-        current?.status !== 'ready'
-      ) {
+      if (canManageSessions && current && ['initializing','qr_ready','authenticating'].includes(current.status)) {
         handleShowQR(id);
+      } else if (current?.status !== 'ready') {
+        dismissQrForSession(id);
+        toast.error(t('sessions.toasts.failedTitle'),err instanceof Error ? err.message : t('sessions.toasts.failedDesc'));
       }
     }
   };
@@ -1257,13 +1262,14 @@ export function Sessions() {
     activeConnectionProgress?.events ?? [];
   const latestConnectionEvent =
     activeConnectionEvents.at(-1);
+  const linking = qrData && sessions.some(session =>
+    session.id === qrData.sessionId && session.status === 'authenticating');
   const hasPostLinkProgress =
-    activeConnectionEvents.some(
+    linking || activeConnectionEvents.some(
       event => event.stage !== 'qr_ready',
     );
 
   const connectionProgressPanel =
-    activeConnectionProgress &&
     hasPostLinkProgress ? (
       <div
         className="qr-instructions"
@@ -1314,24 +1320,26 @@ export function Sessions() {
           </p>
         )}
 
-        <p className="input-hint">
-          {t(
-            'sessions.connectionStage.attempt',
-            {
-              defaultValue:
-                'Attempt {{attemptId}} · {{seconds}}s',
-              attemptId:
-                activeConnectionProgress.attemptId.slice(
-                  0,
-                  8,
-                ),
-              seconds: (
-                (latestConnectionEvent?.elapsedMs ??
-                  0) / 1000
-              ).toFixed(1),
-            },
-          )}
-        </p>
+        {activeConnectionProgress && (
+          <p className="input-hint">
+            {t(
+              'sessions.connectionStage.attempt',
+              {
+                defaultValue:
+                  'Attempt {{attemptId}} · {{seconds}}s',
+                attemptId:
+                  activeConnectionProgress.attemptId.slice(
+                    0,
+                    8,
+                  ),
+                seconds: (
+                  (latestConnectionEvent?.elapsedMs ??
+                    0) / 1000
+                ).toFixed(1),
+              },
+            )}
+          </p>
+        )}
       </div>
     ) : null;
 
@@ -2867,6 +2875,12 @@ export function Sessions() {
                 </h3>
                 <div className="session-card-badges">
                   <ProxyBadge proxy={session.proxy} />
+                  {isAdmin && (
+                    <Link to={'/admin/proxies?session=' + encodeURIComponent(session.id)}
+                      onClick={event => event.stopPropagation()}>
+                      {t('proxies.assign')}
+                    </Link>
+                  )}
                   <span
                     className={`status-pill ${session.status}`}
                   >

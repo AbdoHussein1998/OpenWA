@@ -15,3 +15,8 @@ Baseline commit `803f7f66865123f2622bab28750f212ef8adddef`. Implementation contr
 | `SessionEngineLifecycle`, `EngineRegistry` | `src/modules/session/session-engine-lifecycle.service.ts`, `src/engine/engine-registry.service.ts` | Own session ordering and exact live or quarantined handle identity. |
 
 To add an engine, implement `EngineProvider` and an adapter implementing `IWhatsAppEngine`, then register the provider in the `ENGINE_PROVIDERS` list. Advertise only supported features. Supply runtime identity only where the provider has a defined runtime policy. A new durable retirement format requires corresponding ledger and recovery validation. Use the factory contract specs to verify selection, activation, metadata, and unsupported outcomes. The mock provider runs without a WhatsApp link or external network.
+
+
+## QR pairing
+
+See [QR pairing and browser login](qr-pairing.md) for the login sequence, client lifecycle, recovery rules and verification procedure.

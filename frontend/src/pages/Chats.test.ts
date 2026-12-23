@@ -273,6 +273,30 @@ function renderChats(): { container: HTMLElement } {
 
 // ── Smoke tests ──────────────────────────────────────────────────────────────
 
+test('stored messages appear while WhatsApp history is pending and leaving cancels history', async () => {
+  const original = globalThis.fetch;
+  let pending: AbortSignal | null | undefined;
+  globalThis.fetch = (input, init) => {
+    if (String(input).includes('/history?')) {
+      pending = init?.signal;
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('cancelled')), { once: true });
+      });
+    }
+    return original(input, init);
+  };
+  try {
+    const { container } = renderChats();
+    rtl.fireEvent.click(await rtl.screen.findByText('Alice'));
+    await rtl.within(container.querySelector('.room-messages') as HTMLElement).findByText('hello from alice');
+    assert.equal(pending?.aborted, false);
+    rtl.cleanup();
+    assert.equal(pending?.aborted, true);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test('Chats renders: session/chat list loads, a chat opens, and a message sends', async () => {
   const { screen, fireEvent, within, waitFor } = rtl;
   resetFetchCalls();

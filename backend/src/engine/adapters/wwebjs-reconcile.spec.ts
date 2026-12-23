@@ -16,7 +16,7 @@ import type {
 } from './whatsapp-web-js.adapter';
 
 import {
-  QR_CONNECTED_REINJECT_GRACE_MS,
+  QR_SYNC_CHECK_INTERVAL_MS,
   READY_RECONCILE_TIMEOUT_MS,
   WwebjsReadyReconcile,
   type WwebjsReadyReconcileHost,
@@ -424,7 +424,7 @@ describe('WwebjsReadyReconcile', () => {
     reconcile.clearAuthReconcile();
   });
 
-  it('reinjects once after page-confirmed pairing stays runtime-incomplete beyond the grace window', async () => {
+  it('waits for real sync after a link and replays a missed edge once without page reload', async () => {
     const pageProbe:
       PageAuthProbeResult = {
         connected:
@@ -478,60 +478,18 @@ describe('WwebjsReadyReconcile', () => {
       EngineStatus.AUTHENTICATING,
     );
 
-    const internal =
-      reconcile as unknown as {
-        qrConnectedObservedAt:
-          number;
-      };
-
-    internal.qrConnectedObservedAt =
-      Date.now() -
-      QR_CONNECTED_REINJECT_GRACE_MS -
-      1;
-
-    jest.advanceTimersByTime(
-      2_000,
-    );
-
-    await flushPromises();
-
-    const page =
-      client.pupPage as TestPage;
-
-    expect(
-      beginNavigationReinjectWindow,
-    ).toHaveBeenCalledWith(
-      'qr_connected_runtime_reinject',
-    );
-
-    expect(
-      page.reload,
-    ).toHaveBeenCalledTimes(
-      1,
-    );
-
-    expect(
-      beginNavigationReinjectWindow.mock.invocationCallOrder[0],
-    ).toBeLessThan(
-      page.reload.mock.invocationCallOrder[0],
-    );
-
-    expect(
-      recoverFromStuckAuth,
-    ).not.toHaveBeenCalled();
-
-    // The reload budget is one-shot even if readiness remains incomplete.
-    jest.advanceTimersByTime(
-      4_000,
-    );
-
-    await flushPromises();
-
-    expect(
-      page.reload,
-    ).toHaveBeenCalledTimes(
-      1,
-    );
+    const page = client.pupPage as TestPage;
+    page.evaluate.mockResolvedValueOnce(pageProbe)
+      .mockResolvedValueOnce({...pageProbe, hasSynced:true, replayed:true});
+    for (const elapsed of [QR_SYNC_CHECK_INTERVAL_MS,QR_SYNC_CHECK_INTERVAL_MS,95_000]) {
+      await jest.advanceTimersByTimeAsync(elapsed);
+    }
+    expect(page.evaluate).toHaveBeenCalledTimes(3);
+    expect(page.evaluate).toHaveBeenLastCalledWith(expect.any(Function),true,true);
+    expect(beginNavigationReinjectWindow).not.toHaveBeenCalled();
+    expect(page.reload).not.toHaveBeenCalled();
+    expect(recoverFromStuckAuth).not.toHaveBeenCalled();
+    expect(getStatus()).toBe(EngineStatus.AUTHENTICATING);
 
     reconcile.clearReadyReconcile();
   });

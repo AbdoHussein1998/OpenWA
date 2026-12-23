@@ -1,3 +1,4 @@
+import { recentProxyTest } from './proxy-test-policy';
 import { recordProxyMetric } from '../../common/metrics/proxy-metrics';
 import { BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
@@ -80,7 +81,8 @@ export class ProxyAssignmentService {
         if (used === undefined || proxy.status !== 'DEPLOYED' || proxy.capacity === null) throw new Error('PROXY_RECORD_INVALID');
         assertProxyCapacity(proxy.capacity);
         if (used > proxy.capacity || !(proxy.deployedAt instanceof Date) || !Number.isFinite(proxy.deployedAt.getTime())) throw new Error('PROXY_RECORD_INVALID');
-        const eligibility = used === proxy.capacity ? 'unsupported' : context.support(this.registry.network(proxy));
+        const eligibility = used === proxy.capacity ? 'unsupported' :
+          !recentProxyTest(proxy) ? 'unknown' : context.support(this.registry.network(proxy));
         return { id: proxy.id, status: proxy.status, capacity: proxy.capacity, used, deployedAt: proxy.deployedAt, eligibility };
       });
       const decision = selectProxyForCreation(candidates);

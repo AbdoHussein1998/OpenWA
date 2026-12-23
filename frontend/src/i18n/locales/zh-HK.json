@@ -616,8 +616,7 @@
       "poll": "投票",
       "forward": "轉發",
       "bulk": "批量",
-            "template":"Template"
-
+      "template": "Template"
     },
     "messageContent": "訊息內容",
     "messagePlaceholder": "在此輸入你的訊息...",
@@ -1035,6 +1034,19 @@
     "deleteWarning": "Affected sessions will disconnect. Their records, WhatsApp authentication and browser profiles will be retained. They will not restart automatically. The proxy is removed only after verified retirement.",
     "estimatedAffected": "Estimated affected sessions",
     "centralCreation": "The server determines the proxy assignment at session creation. Pairing is a separate action.",
+    "engineEligibility": "引擎相容性",
+    "eligibility": {
+      "verified": "已驗證",
+      "unsupported": "不支援",
+      "unknown": "未驗證"
+    },
+    "reachable": "TCP 已連線",
+    "reachableWarning": "流量尚未驗證。儲存此路由後工作階段可能無法連線。",
+    "destinations": "HTTPS 目標",
+    "testRequired": "部署及離線指派需要在過去 24 小時內成功建立 TCP 連線。",
+    "runtimeActive": "相符的執行個體已啟用",
+    "runtimeUnconfirmed": "執行個體未確認",
+    "routingHint": "指派顯示要求的路由。實際流量尚未確認。",
     "badgeHint": "Persisted proxy assignment, not connection status.",
     "badge": {
       "assigned": "代理",
@@ -1054,11 +1066,51 @@
       "RUNNING": "Running",
       "SUCCEEDED": "Succeeded"
     },
+    "httpOnly": "HTTP 已回應，但 HTTPS 通道失敗。",
+    "tunnelTimeout": "已連線至代理，但 HTTPS 通道逾時。",
+    "tunnelRefused": "代理未接受 HTTPS 通道。",
+    "portBlocked": "伺服器政策封鎖此代理連接埠。",
+    "search": "搜尋名稱、主機或連接埠",
+    "actions": "操作",
+    "untested": "未測試",
+    "testing": "測試中…",
+    "expired": "已過期",
+    "wait": "{{count}} 秒後重試",
+    "noChanges": "未更改任何工作階段。",
+    "probe": {
+      "working": "正常",
+      "restricted": "存取受限",
+      "httpOnly": "僅 HTTP",
+      "authRequired": "需要驗證",
+      "certificate": "憑證錯誤",
+      "tlsError": "TLS 錯誤",
+      "tlsTimeout": "TLS 逾時",
+      "tunnelTimeout": "通道逾時",
+      "refused": "通道被拒",
+      "connectTimeout": "連線逾時",
+      "offline": "離線",
+      "connection": "連線失敗",
+      "dns": "DNS 失敗",
+      "invalid": "設定無效",
+      "exitTimeout": "出口 IP 逾時",
+      "egress": "出口 IP 檢查失敗",
+      "timeout": "逾時",
+      "details": "測試詳情",
+      "tcp": "TCP",
+      "proxyTls": "代理 TLS",
+      "tunnel": "HTTPS 通道",
+      "tls": "目標 TLS",
+      "internet": "出口 IP 檢查"
+    },
+    "tlsFailure": "TLS failed. Use HTTP if the proxy supports HTTPS through CONNECT. Choose HTTPS only for a TLS proxy listener.",
+    "offlineHint": "可為從未啟動的工作階段儲存路由。啟動需要經驗證的引擎支援。",
+    "noSessions": "No eligible sessions.",
     "probeHint": "A successful test indicates observed proxy reachability, not WhatsApp connectivity or verified engine routing.",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
     "unknownAssignment": "Managed proxy names and capacity are estimates from the latest inventory. The server checks capacity and compatibility atomically.",
     "estimatedNewSlots": "Estimated new slots",
-    "tracking": "Tracking operation. Completion is reported by the server."
+    "tracking": "Tracking operation. Completion is reported by the server.",
+    "unverifiedLocalHint": "已啟用未驗證的本機模式：可以部署/分配未經測試的代理，並在沒有簽名網絡證據的情況下啟動已分配的 Chromium 或 Baileys 會話。請勿在生產環境中使用。"
   }
 }

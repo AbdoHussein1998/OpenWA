@@ -1,6 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import type { Session } from '../session/entities/session.entity';
+import { hasSafeCrashLineage } from '../session/session-crash-recovery';
 import { ProxyReconfigurationJob } from './entities/proxy-reconfiguration-job.entity';
 import { SessionRuntimeAttempt } from './entities/session-runtime-attempt.entity';
 import type { ProxyJobLease } from './proxy-job-store.service';
@@ -44,8 +45,7 @@ export async function requireRestartLineage(manager: EntityManager, row: Session
   const history = await manager.getRepository(SessionRuntimeAttempt).findBy({sessionId:row.id});
   const prior = history.filter(a => a.lifecycleGeneration < job.desiredLifecycleGeneration);
   const current = history.filter(a => a.lifecycleGeneration >= job.desiredLifecycleGeneration);
-  if (prior.some(a => a.state !== 'RETIRED' || !a.retiredAt || !a.retirementReference ||
-      a.proxyConfigVersion > job.desiredProxyConfigVersion)) throw restartConflict();
+  if (prior.length && !hasSafeCrashLineage(row, prior)) throw restartConflict();
   if (job.retirementAttemptId && (!job.retirementOwnerId || !prior.some(a =>
       a.retirementReference === job.retirementAttemptId && a.ownerId === job.retirementOwnerId))) throw restartConflict();
   if (current.length > 1 || (current.length && !replacementId)) throw restartConflict();
