@@ -8,8 +8,8 @@ export function timelineFilters(raw:Record<string,unknown>, field:'sessionId'|'r
  if(!validLogId(id)|| (raw[field]!==undefined&&raw[field]!==id))throw Error('invalid_timeline_id');
  return {...raw,[field]:id};
 }
-export function statisticsRange(raw:Record<string,unknown>, retentionHours:number, now=Date.now()){
+export function statisticsRange(raw:Record<string,unknown>, retentionHours:number, now=Date.now(), maxWindowHours=retentionHours){
  const allowed=new Set(['range','from','to']); if(Object.keys(raw).some(k=>!allowed.has(k)))throw Error('invalid_statistics_filters');
  // Share the exact search window validation.
- return parseHotQuery(raw,retentionHours,now);
+ return parseHotQuery(raw,retentionHours,now,maxWindowHours);
 }

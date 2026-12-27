@@ -6,7 +6,7 @@ Built against the latest `src.zip` plus the exact Phase 1, 2 and 3 patch ZIPs. P
 
 ## Execution model
 
-`LoggerService` → sanitized/bounded record → `LogPriorityBuffer` → one serial asynchronous writer → exclusive `.ndjson.open` file → sync/close/rename → immutable `.ndjson` → existing prior-day database archiver.
+`LoggerService` → sanitized/bounded record → `LogPriorityBuffer` → one serial asynchronous writer → exclusive `.ndjson.open` file → sync/close/rename → immutable `.ndjson` → continuous spool ingestor → shared `data` database (`log_events`, `log_ingestion_checkpoints`, `log_incident_*`, `log_archives`; PostgreSQL or SQLite) → 24-hour disk removal.
 
 FATAL (when enabled) bypasses the queue and writes a separate exclusive one-record segment synchronously, using the same event identity and sanitizer. The normal console path remains separate. There is no second queued copy. Actual uncaught exceptions use the existing `uncaughtExceptionMonitor` (not a swallowing handler); bootstrap errors and the second shutdown signal use the same fatal path. Existing unhandled rejection policy is unchanged. Node's own crash print can still include unsanitized exception text on stderr; application log persistence is sanitized, but OS/container stderr must have appropriately restricted access.
 
@@ -58,7 +58,7 @@ Invalid integer settings fall back to defaults. No runtime dashboard changes; re
 
 The existing administrator `/infra/logs/status` returns its original properties plus `writer` (directory omitted): queueBytes/queueCapacityBytes/queuedEvents, droppedByLevel, acceptedEvents, writtenEvents, writeFailures, emergencyWritten/emergencyFailures, uncertainSegments, openFiles/quarantineFiles/unsealedBytes, scanFailed, lastFailure, boot/instance. `backlogBytes` still counts prior-day sealed files only. This is process-level health, not centralized Prometheus metrics; dedicated metrics/infrastructure coverage is planned in Phase 8. A past failure may be reflected in counters and `lastFailure` even if writerFailed is now false.
 
-Phase 5: separate rolling 24-hour indexed store and spool checkpoint/replay. Phase 6: safe cross-process orphan recovery, corrupt archive isolation, disk budgets and historical retention. No change to archive database schema in Phase 4.
+Phase 5/6 (updated 23 December 2026): operational logs are now stored in the shared `data` TypeORM database (`modules/logging/entities/`, dual-dialect migration `1798040000000-AddApplicationLoggingTables.ts`). Local NDJSON spool files are capped at 24 hours on disk and removed after verified commit into `log_events` and `log_archives`; database rows live 6 months (`pg_cron` `TRUNCATE` when available, rolling `DELETE` fallback otherwise).
 
 ## Verification evidence
 

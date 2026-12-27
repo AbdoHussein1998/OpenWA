@@ -222,9 +222,13 @@ describe('DockerService managed specs ↔ docker-compose.yml parity', () => {
   it('postgres: healthcheck resolves to the same pg_isready command as compose', async () => {
     const cfg = await capture('postgres');
     const composeTest = compose.services.postgres.healthcheck!.test;
-    // Compose interpolates the manual-path user default; the built-in user is always al-hakim.
+    // Compose interpolates the manual-path user/db defaults; the built-in defaults are al-hakim.
     expect(cfg.Healthcheck!.Test[0]).toBe(composeTest[0]);
-    expect(cfg.Healthcheck!.Test[1]).toBe(composeTest[1].replace('${DATABASE_USERNAME:-al-hakim}', 'al-hakim'));
+    expect(cfg.Healthcheck!.Test[1]).toBe(
+      composeTest[1]
+        .replace('${DATABASE_USERNAME:-al-hakim}', 'al-hakim')
+        .replace('${DATABASE_NAME:-al-hakim}', 'al-hakim'),
+    );
   });
 
   it('postgres: publishes no host ports, like compose', async () => {
@@ -475,8 +479,8 @@ describe('PostgreSQL client is not older than the servers the stack ships', () =
 
   it('the Dockerfile client covers both the compose server and the managed-container server', () => {
     const client = major('Dockerfile', /postgresql-client-(\d+)/);
-    const composeServer = major('docker-compose.yml', /image:\s*postgres:(\d+)/);
-    const managedServer = major('src/modules/docker/docker.service.ts', /image: 'postgres:(\d+)/);
+    const composeServer = major('docker-compose.yml', /image:\s*(?:al-hakim-postgres-pgcron|postgres):(\d+)/);
+    const managedServer = major('src/modules/docker/docker.service.ts', /image: '(?:al-hakim-postgres-pgcron|postgres):(\d+)/);
 
     // Reported together so a failure names every version at once rather than the first mismatch.
     expect({

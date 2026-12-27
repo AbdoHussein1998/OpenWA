@@ -2,7 +2,7 @@
 
 ## Contract and event semantics
 
-Use the Phase 5 API `/api/infra/logs?range=24h&sessionId=...` with existing administrator credentials. Filter by `eventType`, `engineGenerationId`, `browserInstanceId` or `correlationId` as appropriate. Events emitted inside Phase 3 contexts use the session UUID and runtime identifiers; older unscoped standalone calls may still use their configured session name. `session.command.*.completed` only means that command's promise fulfilled, not that the engine is connected. Likewise `session.engine.initialize_returned` and `engine.baileys.connect_returned` are promise outcomes, not readiness assertions.
+Use the Phase 5 API `/api/infra/logs?range=24h&sessionId=...` (or explicit `from`/`to` up to 6 months on the shared `data` database) with existing administrator credentials. Filter by `eventType`, `engineGenerationId`, `browserInstanceId` or `correlationId` as appropriate. Events emitted inside Phase 3 contexts use the session UUID and runtime identifiers; older unscoped standalone calls may still use their configured session name. `session.command.*.completed` only means that command's promise fulfilled, not that the engine is connected. Likewise `session.engine.initialize_returned` and `engine.baileys.connect_returned` are promise outcomes, not readiness assertions.
 
 | Event | Evidence |
 |---|---|

@@ -19,7 +19,7 @@ Canonical keys are reserved even if absent. Operational fields are promoted only
 
 ## Storage and API compatibility
 
-Storage threshold defaults to trace. Console threshold remains managed by the existing `LOG_LEVEL`/Infrastructure code. The archive destination, retention and rotation are unchanged. No new database or migration. `archiveLevel` is widened from a literal trace to a string/level because an operator can now select another threshold; downstream clients with an exact literal type may need to widen it too. Existing archive readers consume JSON, not a strict V2-only schema.
+Storage threshold defaults to `trace` (all levels `fatal` through `trace` are captured into the spool and persisted in the shared `data` database unless explicitly narrowed via `LOG_STORAGE_LEVEL`). Console threshold remains managed by the existing `LOG_LEVEL`/Infrastructure code. Database storage uses the shared `data` TypeORM connection (PostgreSQL or SQLite) with camelCase entity columns matching `Session` and `Message`. `archiveLevel` is widened from a literal trace to a string/level because an operator can now select another threshold; downstream clients with an exact literal type may need to widen it too. Existing archive readers consume JSON, not a strict V2-only schema.
 
 ## Limitations and follow-up
 

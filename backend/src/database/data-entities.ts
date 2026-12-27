@@ -22,6 +22,7 @@ const DATA_ENTITY_DIRECTORIES = [
   'modules/integration',
   'modules/status-store',
   'modules/automation',
+  'modules/logging',
 ] as const;
 
 // Fail during database setup if any of these required entities is not registered,
@@ -37,6 +38,14 @@ const REQUIRED_ENTITY_NAMES = [
   'WebhookOutboxEvent',
   'StatusUpdate',
   'LidMapping',
+  'LogEvent',
+  'LogIngestionCheckpoint',
+  'LogIncidentProjection',
+  'LogIncidentScope',
+  'LogIncidentEvidence',
+  'LogIncident',
+  'LogIncidentLink',
+  'LogArchive',
 ] as const;
 
 function collectEntityFiles(directory: string, extension: string, files: string[]): void {

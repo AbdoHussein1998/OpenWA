@@ -1,27 +1,37 @@
-# Phase 6 — Storage contract
+# Phase 6 — Spool Lifecycle, Database Archives, and 6-Month `pg_cron` Retention
 
-## Sources and state transitions
+> **Updated 23 December 2026:** The filesystem-only `cold/` archive catalog (`LogArchiveCatalog`) has been superseded by the shared **`data`** database (`log_events` + `log_archives`). Local disk holds NDJSON spool segments strictly as a crash-safe write buffer for at most **24 hours**, while database rows live for **6 months** and are truncated every 6 months via PostgreSQL `pg_cron`.
 
-`LoggerService -> priority writer -> .ndjson.open -> .ndjson -> verified archive -> source retention expiry -> unlink`. The spool stays authoritative for the hot window. Archive completion does not permit deletion of recent sources. Archive expiry skips rows whose sealed source still exists. A separate bounded retention traversal advances a keyset cursor on each pass.
+## Lifecycle and state transitions
 
-New writer ownership markers contain only PID, Linux kernel boot ID and PID namespace identity. Markers are written before opening a segment and removed after sealing/quarantine. Unproven `.open` files remain readable by the indexer but cannot be claimed. Malformed sealed files and proven-dead open files are moved to quarantine without overwriting another file; a recovery pass parses complete newline-terminated records using bounded buffering. Recovery writes a new immutable file, preserves original event IDs, and publishes a hash/count manifest. Duplicate recovered records are eliminated in hot storage by event ID; the raw evidence remains unchanged. No reconstruction of torn records is attempted. Valid recovered lines are identifiable through the manifest rather than rewriting canonical log records.
+`LoggerService (all levels)` → priority writer → `.ndjson.open` → `.ndjson` → `LogHotStorageService` commits batches to `log_events` + `log_ingestion_checkpoints` (`complete = true`) → `LogArchiveService` inserts `log_archives` metadata → local sealed `.ndjson` file is unlinked.
 
-## Archival isolation
+- **24-hour local disk ceiling (`LOG_DISK_RETENTION_HOURS=24`):**
+  - Sealed `.ndjson` files are deleted immediately after both `log_ingestion_checkpoints.complete = true` and the `log_archives` row commit.
+  - Orphan `.open` files from other boots older than 24 hours are quarantined, salvaged, ingested, archived, and removed.
+  - Stale `.quarantine`, `.recovery.json`, and `.owner` markers older than 24 hours are removed once recovered data is committed in the database.
+  - Legacy `cold/*.ndjson.gz` + `.archive.json` files are imported idempotently into `log_events` + `log_archives` and then removed.
+- **6-month database retention (`LOG_DB_TRUNCATE_MONTHS=6`, `LOG_RETENTION_DAYS=180`):**
+  - Built-in PostgreSQL builds from `backend/docker/postgres-pgcron.Dockerfile` (`postgres:16-bookworm` + `postgresql-16-cron`) and starts with `-c shared_preload_libraries=pg_cron -c cron.database_name=${DATABASE_NAME:-al-hakim}`. By default, leave `DATABASE_*` and `COMPOSE_PROFILES` unset in `.env` so the app starts on SQLite (`/app/data/al-hakim.sqlite`) and remains switchable to PostgreSQL from the Dashboard Infrastructure page (`DockerService` checks for the locally built `al-hakim-postgres-pgcron:16` image before pulling). If pinning PostgreSQL via `.env`, also set `COMPOSE_PROFILES=postgres` (or pass `--profile postgres`).
+  - `backend/scripts/postgres-init-schema.sh` creates the `pg_cron` extension on first initialization when preloaded.
+  - On startup, `ensureLogPgCronJob()` idempotently verifies/enables `pg_cron` and registers cron job **`al_hakim_log_truncate_6m`** on schedule **`0 0 1 */6 *`** (UTC):
+    ```sql
+    TRUNCATE TABLE "<schema>"."log_incident_links", "<schema>"."log_incidents",
+      "<schema>"."log_incident_evidence", "<schema>"."log_incident_scopes",
+      "<schema>"."log_events", "<schema>"."log_archives" RESTART IDENTITY;
+    UPDATE "<schema>"."log_incident_projection" SET "cursor" = 0, "lostRows" = 0 WHERE "id" = 1;
+    ```
+  - `log_ingestion_checkpoints` is retained across `TRUNCATE` (and pruned separately after 48 hours once spool files are gone) so active spool tailing never duplicates committed offsets.
+  - **Graceful fallback:** On SQLite or external PostgreSQL instances without `pg_cron` preloaded/permitted, `retentionMode` reports `rolling-delete` and periodic maintenance deletes expired rows older than `LOG_RETENTION_DAYS` (default `180` days) in bounded batches.
 
-Maintenance processes a bounded number of candidate files in rotating order. Failed sources use independent exponential backoff; a catalog connectivity failure stops the archive pass. A malformed source is quarantined rather than blocking healthy files. Hot archive backfill likewise advances beyond individual failed archives and reports `failedArchives` and partial coverage until retried. Catalog-wide errors retry without claiming coverage.
+## Archive downloads and history queries
 
-Database destination keeps version-1 chunks and existing archive metadata. Optional version-2 destination publishes gzip to a persistent filesystem before catalog commit, verifies uncompressed SHA-256, bytes and line count, then verifies the committed archive before deleting a source outside hot retention. File publication is exclusive and retryable. Legacy endpoints and archive IDs are retained. Catalog expiry is transactional; file unlink follows so an interruption can leave an orphan, not a catalog entry pointing to a deliberately deleted file. Offline reconciliation is required for abandoned temporary/orphan artifacts. No destructive migration of prior database archives is performed.
+- `GET /api/infra/logs/archives` lists committed `log_archives` rows from the `'data'` database.
+- `GET /api/infra/logs/history?dateUtc=YYYY-MM-DD` queries `log_events` directly for that UTC day.
+- `GET /api/infra/logs/archives/:archiveId/download` streams gzipped NDJSON generated on-the-fly from `log_events` matching that archive's UTC day and `bootId`. No `cold/` files are required after the 24-hour disk window expires.
 
-## Capacity policy
+## Capacity and safety
 
-Normal writer admission samples spool usage and filesystem availability; bytes written between samples are charged locally. Low severity cannot consume the disk reserve. At the soft ceiling the writer drops newly processed records and reports severity and pressure drop counts. Critical records have priority, not an unlimited guarantee. Cold destination checks a conservative uncompressed-size estimate plus gzip overhead against its capacity; database destination uses catalog completed-byte totals. Hot worker checks logical occupied SQLite pages and free disk, permits pruning, pauses ingestion when over budget, and exposes partial coverage. Physical SQLite, WAL and filesystem overhead are not hard capped. Quarantine over-budget is reported; raw evidence is never automatically destroyed by pressure alone.
-
-## Operational acceptance
-
-1. Confirm phase 1–6 tests and full app build in the actual project.
-2. Start with database archive destination; verify existing downloads, current-day logs and 24h search.
-3. Simulate malformed sealed files and one corrupt historical archive. Later healthy segments must still archive/index.
-4. Stop a staging writer abruptly, restart and check recovery; use offline utility if ownership cannot be proven.
-5. Set a small temporary spool budget in staging, verify lower severities drop and counters reflect pressure, free capacity and check recovery.
-6. Verify real TypeORM catalog commit, retention and downloads with filesystem destination on Windows/Linux as applicable. Do not enable until backup/restore of catalog plus gzip directory works.
-7. Run long-duration representative workloads and adjust budgets to fit at least 24 hours of diagnostic history. Review partial, quarantine and orphan evidence before any manual deletion.
+- Normal writer admission continues to enforce `LOG_SPOOL_MAX_SIZE_MB`, `LOG_DISK_MIN_FREE_MB`, and `LOG_QUARANTINE_MAX_SIZE_MB` with priority reservation for `warn`/`error`/`fatal`.
+- `export-tables.ts` excludes all 8 logging tables from `/api/infra/data/export` so operational logs cannot bloat or 413 config backups.
+- Database backup/restore of PostgreSQL automatically covers operational logs and incident history alongside `sessions` and `messages`.

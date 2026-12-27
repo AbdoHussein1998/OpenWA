@@ -356,6 +356,12 @@ services:
       - SEARCH_PROVIDER=${SEARCH_PROVIDER:-}
       - SEARCH_LIMIT_MAX=${SEARCH_LIMIT_MAX:-}
       - LOG_FORMAT=${LOG_FORMAT:-}
+      - LOG_STORAGE_LEVEL=${LOG_STORAGE_LEVEL:-}
+      - LOG_RETENTION_DAYS=${LOG_RETENTION_DAYS:-}
+      - LOG_DISK_RETENTION_HOURS=${LOG_DISK_RETENTION_HOURS:-}
+      - LOG_DB_TRUNCATE_MONTHS=${LOG_DB_TRUNCATE_MONTHS:-}
+      - LOG_PG_CRON_ENABLED=${LOG_PG_CRON_ENABLED:-}
+      - LOG_PG_CRON_SCHEDULE=${LOG_PG_CRON_SCHEDULE:-}
       - BASE_URL=${BASE_URL:-}
       - DASHBOARD_URL=${DASHBOARD_URL:-http://localhost:2886}
 
@@ -465,12 +471,24 @@ services:
       - 'com.al-hakim.service=nginx'
       - 'com.al-hakim.core=true'
 
-  # ===== OPTIONAL: Built-in PostgreSQL =====
+  # ===== OPTIONAL: Built-in PostgreSQL (with pg_cron for 6-month log truncation) =====
   postgres:
-    image: postgres:16-alpine
+    build:
+      context: ./backend/docker
+      dockerfile: postgres-pgcron.Dockerfile
+    image: al-hakim-postgres-pgcron:16
     container_name: al-hakim-postgres
     profiles: ['postgres', 'full']
     restart: unless-stopped
+
+    command:
+      [
+        'postgres',
+        '-c',
+        'shared_preload_libraries=pg_cron',
+        '-c',
+        'cron.database_name=${DATABASE_NAME:-al-hakim}',
+      ]
 
     networks:
       - al-hakim-network
@@ -489,7 +507,7 @@ services:
       - ./backend/scripts/postgres-init-schema.sh:/docker-entrypoint-initdb.d/01-create-schema.sh:ro
 
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U ${DATABASE_USERNAME:-al-hakim}']
+      test: ['CMD-SHELL', 'pg_isready -U ${DATABASE_USERNAME:-al-hakim} -d ${DATABASE_NAME:-al-hakim}']
       interval: 5s
       timeout: 3s
       retries: 5

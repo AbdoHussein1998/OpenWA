@@ -1,8 +1,9 @@
 import { AppLogLevel, LOG_LEVEL_ORDER } from './log-entry.interface';
 
-/** Runtime settings; only console level and retention can be changed from Infrastructure. */
-let retentionDays = Number(process.env.LOG_RETENTION_DAYS ?? 30);
-if (!Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 365) retentionDays = 30;
+/** Runtime settings; only console level and retention can be changed from Infrastructure.
+ * Default DB retention is 180 days (6 months); local disk spool retention is capped at 24 hours. */
+let retentionDays = Number(process.env.LOG_RETENTION_DAYS ?? 180);
+if (!Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 365) retentionDays = 180;
 export function getRetentionDays(): number { return retentionDays; }
 export function setRetentionDays(days: number): void {
   if (!Number.isInteger(days) || days < 1 || days > 365) throw new Error('invalid_log_retention_days');
@@ -10,8 +11,8 @@ export function setRetentionDays(days: number): void {
 }
 
 
-/** Environment-only in Phase 2. Keep legacy TRACE capture unless explicitly changed.
- * INFO is the minimum capture threshold so lifecycle and failure evidence is retained. */
+/** Environment-only threshold. Defaults to TRACE so all levels (fatal through trace)
+ * are persisted into the shared application database unless explicitly restricted. */
 export function getStorageLevel(env: NodeJS.ProcessEnv = process.env): AppLogLevel {
   const value = env.LOG_STORAGE_LEVEL?.trim().toLowerCase() as AppLogLevel;
   return LOG_LEVEL_ORDER.indexOf(value) >= LOG_LEVEL_ORDER.indexOf('info') ? value : 'trace';
@@ -52,11 +53,12 @@ export function getWriterSettings(env: NodeJS.ProcessEnv = process.env) {
 }
 export type LogWriterSettings = ReturnType<typeof getWriterSettings>;
 
-/** Dedicated hot index settings. Source spool remains authoritative. */
+/** Dedicated DB log index settings. Source spool lives on disk at most 24 hours; DB stores 6 months. */
 export function getHotLogSettings(env: NodeJS.ProcessEnv = process.env) {
   return {
     enabled: env.LOG_HOT_STORAGE_ENABLED?.trim().toLowerCase() !== 'false',
     retentionHours: boundedInt(env.LOG_HOT_RETENTION_HOURS, 24, 24, 168),
+    diskRetentionHours: boundedInt(env.LOG_DISK_RETENTION_HOURS, 24, 1, 24),
     intervalMs: boundedInt(env.LOG_INDEX_INTERVAL_MS, 1000, 250, 60_000),
     batchSize: boundedInt(env.LOG_INDEX_BATCH_SIZE, 500, 1, 1000),
     busyTimeoutMs: boundedInt(env.LOG_SQLITE_BUSY_TIMEOUT_MS, 5000, 100, 30_000),
@@ -64,10 +66,24 @@ export function getHotLogSettings(env: NodeJS.ProcessEnv = process.env) {
   };
 }
 export type HotLogSettings = ReturnType<typeof getHotLogSettings>;
-/** Keep source files for the entire searchable period, even if indexing is offline.
- * UTC-day granularity intentionally retains up to one extra day. */
+
+/** Database-backed retention and optional PostgreSQL `pg_cron` 6-month truncation schedule. */
+export function getDbLogRetentionSettings(env: NodeJS.ProcessEnv = process.env) {
+  const rawSchedule = env.LOG_PG_CRON_SCHEDULE?.trim() || '0 0 1 */6 *';
+  const pgCronSchedule = /^[0-9*/,\- ]{9,64}$/.test(rawSchedule) ? rawSchedule : '0 0 1 */6 *';
+  return {
+    diskRetentionHours: boundedInt(env.LOG_DISK_RETENTION_HOURS, 24, 1, 24),
+    truncateMonths: boundedInt(env.LOG_DB_TRUNCATE_MONTHS, 6, 1, 12),
+    pgCronEnabled: env.LOG_PG_CRON_ENABLED?.trim().toLowerCase() !== 'false',
+    pgCronSchedule,
+    pgCronJobName: 'al_hakim_log_truncate_6m',
+  };
+}
+export type DbLogRetentionSettings = ReturnType<typeof getDbLogRetentionSettings>;
+
+/** Disk source cutoff day (capped at 24 hours so local spool never outlives its 24h ceiling). */
 export function hotSourceCutoffDay(now = Date.now()): string {
-  return new Date(now - getHotLogSettings().retentionHours * 3_600_000 - 300_000).toISOString().slice(0, 10);
+  return new Date(now - getDbLogRetentionSettings().diskRetentionHours * 3_600_000).toISOString().slice(0, 10);
 }
 
 /** Soft per-spool admission budgets; no deletion of unverified evidence by default. */
@@ -95,7 +111,7 @@ export function getResourceLogSettings(env: NodeJS.ProcessEnv = process.env) {
 }
 
 export function getIncidentLogSettings(env:NodeJS.ProcessEnv=process.env) {
-  return {enabled:env.LOG_INCIDENT_TRACKING_ENABLED?.trim().toLowerCase()!=='false',retentionDays:boundedInt(env.LOG_INCIDENT_RETENTION_DAYS,30,1,365),maxScopeEvidence:boundedInt(env.LOG_INCIDENT_MAX_SCOPE_EVIDENCE,512,32,2048)};
+  return {enabled:env.LOG_INCIDENT_TRACKING_ENABLED?.trim().toLowerCase()!=='false',retentionDays:boundedInt(env.LOG_INCIDENT_RETENTION_DAYS,180,1,365),maxScopeEvidence:boundedInt(env.LOG_INCIDENT_MAX_SCOPE_EVIDENCE,512,32,2048)};
 }
 export type IncidentLogSettings=ReturnType<typeof getIncidentLogSettings>;
 

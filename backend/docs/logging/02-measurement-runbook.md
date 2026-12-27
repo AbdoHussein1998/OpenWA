@@ -1,3 +1,5 @@
+> **Update (23 December 2026):** Operational logs are stored in the shared **`data`** database (`log_events`, `log_incidents*`, `log_archives`; PostgreSQL in production with `pg_cron` 6-month `TRUNCATE`, SQLite in single-file local mode). Local NDJSON spool files serve solely as a crash-safe write buffer with a strict 24-hour disk lifetime. Measure spool disk overhead only over that 24-hour buffer and measure 6-month log table growth on the shared `data` database.
+
 # Phase 1 — baseline measurement runbook
 
 ## Install and run

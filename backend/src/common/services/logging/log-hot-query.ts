@@ -12,7 +12,7 @@ function timestamp(value: unknown): number {
   if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0,19) !== value.slice(0,19)) invalid();
   return ms;
 }
-export function parseHotQuery(raw: Record<string, unknown>, retentionHours: number, now = Date.now()): HotQuery {
+export function parseHotQuery(raw: Record<string, unknown>, retentionHours: number, now = Date.now(), maxWindowHours = retentionHours): HotQuery {
   let cursor: HotCursor | undefined;
   if (raw.cursor !== undefined) {
     if (typeof raw.cursor !== 'string' || !/^[A-Za-z0-9_-]{1,2048}$/.test(raw.cursor)) invalid();
@@ -38,9 +38,10 @@ export function parseHotQuery(raw: Record<string, unknown>, retentionHours: numb
   if ((raw.from === undefined) !== (raw.to === undefined)) invalid();
   const to = raw.to !== undefined ? timestamp(raw.to) : cursor?.to ?? now;
   const from = raw.from !== undefined ? timestamp(raw.from) : cursor?.from ?? to - 86_400_000;
+  const effectiveHours = Math.max(retentionHours, maxWindowHours);
   // Allow a small cursor grace window; retention can still expire between pages.
-  if (from >= to || to > now + 1000 || from < now - retentionHours * 3_600_000 - (cursor ? 300_000 : 1000) ||
-    to - from > retentionHours * 3_600_000 || (cursor && (from !== cursor.from || to !== cursor.to))) invalid();
+  if (from >= to || to > now + 1000 || from < now - effectiveHours * 3_600_000 - (cursor ? 300_000 : 1000) ||
+    to - from > effectiveHours * 3_600_000 || (cursor && (from !== cursor.from || to !== cursor.to))) invalid();
   const limit = raw.limit === undefined ? 200 : Number(raw.limit);
   if (raw.limit !== undefined && (typeof raw.limit !== 'string' || !/^\d{1,4}$/.test(raw.limit))) invalid();
   if (!Number.isInteger(limit) || limit < 1 || limit > 1000) invalid();

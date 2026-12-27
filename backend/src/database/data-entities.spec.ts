@@ -19,6 +19,7 @@ describe('data entity registration', () => {
     );
     expect(names).toEqual(expect.arrayContaining([
       'Session', 'Proxy', 'ProxyOperation', 'ProxyReconfigurationJob', 'SessionRuntimeAttempt', 'ProxyBackupHistory', 'WebhookDeliveryFailure', 'WebhookOutboxEvent', 'StatusUpdate', 'LidMapping',
+      'LogEvent', 'LogIngestionCheckpoint', 'LogIncidentProjection', 'LogIncidentScope', 'LogIncidentEvidence', 'LogIncident', 'LogIncidentLink', 'LogArchive',
     ]));
   });
 

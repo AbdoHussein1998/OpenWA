@@ -1,3 +1,5 @@
+> **Update (23 December 2026):** Operational logs are now persisted in the shared **`data`** TypeORM database (PostgreSQL with `pg_cron` 6-month `TRUNCATE`, or SQLite in local mode), following the same entity pattern as `Session` and `Message`. Local NDJSON spool files are retained for at most 24 hours and deleted once committed in `log_events` and `log_archives`; the standalone `application-logs.sqlite` sidecar is retired. See `docs/logging/06-phase5-hot-storage.md` and `docs/logging/07-phase6-archive-retention.md`.
+
 # Logging Engine V2 — Phase 4: reliable writer
 
 Apply this additive/replacement patch at the backend repository root **after Phases 1–3**. Stop all backend processes sharing the log spool before upgrading; do not mix pre-Phase-4 and Phase-4 writers against a shared spool. Preserve the existing spool and database, and back them up before deployment. No new packages or database migrations are required. Node 22 is the verified test runtime.

@@ -1,3 +1,5 @@
+> **Update (23 December 2026 — Unified `data` Database Storage):** `DailyLogArchiveService`, `application-daily-log.entity.ts` (on the always-SQLite `main` connection), the standalone `application-logs.sqlite` sidecar, and the filesystem-only `cold/` archive catalog have been superseded. Operational logs, spool checkpoints, derived incident projections, and archive metadata now live as camelCase TypeORM entities (`LogEvent`, `LogIngestionCheckpoint`, `LogIncidentProjection`, `LogIncidentScope`, `LogIncidentEvidence`, `LogIncident`, `LogIncidentLink`, `LogArchive`) in the shared **`data`** database (PostgreSQL or SQLite), following the same pattern as `Session` and `Message`. See [06-phase5-hot-storage.md](06-phase5-hot-storage.md) and [07-phase6-archive-retention.md](07-phase6-archive-retention.md). Legacy migration `migrations-main/1794873600000-AddApplicationDailyLogs.ts` is retained untouched on `main` as historical record.
+
 # Logging V2 — Phase 1 baseline and compatibility contract
 
 Status: source inventory completed; standalone tool tests passed; application-suite and production measurement gates pending. This phase introduces no runtime changes.

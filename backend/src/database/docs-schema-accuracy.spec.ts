@@ -33,6 +33,7 @@ describe('docs/05 documents the real column names', () => {
     'engine',
     'modules/integration',
     'modules/status-store',
+    'modules/logging',
   ].map(entities);
 
   // MAIN owns auth/audit plus the Team Leader / Agent principals referenced by ApiKey relations.

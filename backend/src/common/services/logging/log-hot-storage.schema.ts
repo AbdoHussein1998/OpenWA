@@ -49,3 +49,13 @@ export const HOT_FILTER_COLUMNS = {
   browserProviderId: 'provider_id', proxyId: 'proxy_id', jobId: 'job_id', installationId: 'installation_id',
   errorCode: 'error_code', status: 'status', bootId: 'boot_id',
 } as const;
+
+/** Column mapping for the unified TypeORM `data` database entities (camelCase, matching Session/Message). */
+export const DB_FILTER_COLUMNS = {
+  level: 'level', component: 'component', eventType: 'eventType', sessionId: 'sessionId',
+  incidentId: 'incidentId', correlationId: 'correlationId', requestId: 'requestId',
+  operationId: 'operationId', engineGenerationId: 'engineGenerationId',
+  connectionAttemptId: 'connectionAttemptId', browserInstanceId: 'browserInstanceId',
+  browserProviderId: 'providerId', proxyId: 'proxyId', jobId: 'jobId', installationId: 'installationId',
+  errorCode: 'errorCode', status: 'status', bootId: 'bootId',
+} as const;

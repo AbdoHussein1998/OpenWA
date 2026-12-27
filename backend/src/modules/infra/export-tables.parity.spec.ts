@@ -42,6 +42,7 @@ const DATA_ENTITY_ROOTS = [
   'modules/integration',
   'modules/status-store',
   'modules/automation',
+  'modules/logging',
 ];
 
 // The main-connection entity roots. Their tables belong to the separate management/auth database

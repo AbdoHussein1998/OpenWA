@@ -259,16 +259,17 @@ export class DockerService implements OnModuleInit {
         securityOpt: ['no-new-privileges:true'],
       },
       postgres: {
-        image: 'postgres:16-alpine',
+        image: 'al-hakim-postgres-pgcron:16',
         name: 'al-hakim-postgres',
         alias: 'postgres',
+        cmd: ['postgres', '-c', 'shared_preload_libraries=pg_cron', '-c', 'cron.database_name=al-hakim'],
         // Fixed built-in credentials — the dashboard saves these same values to
         // data/.env.generated (infra-config.controller) and the production boot guard exempts them only
         // for the built-in, internal-host deployment (see the getContainerSpec docblock).
         env: ['POSTGRES_USER=al-hakim', 'POSTGRES_PASSWORD=al-hakim', 'POSTGRES_DB=al-hakim'],
         volumes: [{ name: 'al-hakim_postgres-data', path: '/var/lib/postgresql/data' }],
         healthcheck: {
-          test: ['CMD-SHELL', 'pg_isready -U al-hakim'],
+          test: ['CMD-SHELL', 'pg_isready -U al-hakim -d al-hakim'],
           interval: 5000000000,
           timeout: 3000000000,
           retries: 5,
@@ -344,17 +345,29 @@ export class DockerService implements OnModuleInit {
         return true;
       }
 
-      // Pull image first
-      this.logger.log(`Pulling image: ${spec.image}`);
-      await new Promise<void>((resolve, reject) => {
-        void this.docker!.pull(spec.image, (err: Error | null, stream: NodeJS.ReadableStream) => {
-          if (err) return reject(err);
-          this.docker!.modem.followProgress(stream, (err2: Error | null) => {
-            if (err2) return reject(err2);
-            resolve();
+      // Check for a locally built image first (e.g. al-hakim-postgres-pgcron:16) before pulling.
+      let imageAvailable = false;
+      if (typeof this.docker.getImage === 'function') {
+        try {
+          await this.docker.getImage(spec.image).inspect();
+          imageAvailable = true;
+          this.logger.log(`Using local image: ${spec.image}`);
+        } catch {
+          imageAvailable = false;
+        }
+      }
+      if (!imageAvailable) {
+        this.logger.log(`Pulling image: ${spec.image}`);
+        await new Promise<void>((resolve, reject) => {
+          void this.docker!.pull(spec.image, (err: Error | null, stream: NodeJS.ReadableStream) => {
+            if (err) return reject(err);
+            this.docker!.modem.followProgress(stream, (err2: Error | null) => {
+              if (err2) return reject(err2);
+              resolve();
+            });
           });
         });
-      });
+      }
 
       // Create volume if needed
       if (spec.volumes) {

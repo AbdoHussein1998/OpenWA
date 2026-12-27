@@ -10,6 +10,7 @@ import { LogHotStorageService } from './log-hot-storage.service';
 import { parseHotQuery, type HotQuery } from './log-hot-query';
 import { parseIncidentQuery, incidentIdValid, incidentLimit, type IncidentQuery } from './log-incident-query';
 import { LogArchiveService } from './log-archive.service';
+import { getRetentionDays } from './logging-settings';
 
 function validDay(day: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day + 'T00:00:00.000Z')))
@@ -36,21 +37,26 @@ export class LogQueryController {
   constructor(private readonly logs: LogArchiveService, @Optional() private readonly hot?: LogHotStorageService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Search indexed rolling 24-hour operational logs (admin-only)' })
+  @ApiOperation({ summary: 'Search operational logs in the shared application database (admin-only)' })
   async search(@Query() raw: Record<string, unknown>) {
-    if (!this.hot) throw new ServiceUnavailableException('Hot log index unavailable');
+    if (!this.hot) throw new ServiceUnavailableException('Log storage unavailable');
     let query: HotQuery;
-    try { query = parseHotQuery(raw, this.hot.settings.retentionHours); }
-    catch { throw new BadRequestException('Invalid hot log filters, cursor or UTC time range'); }
+    try {
+      query = parseHotQuery(raw, this.hot.settings.retentionHours, Date.now(), getRetentionDays() * 24);
+    } catch {
+      throw new BadRequestException('Invalid log filters, cursor or UTC time range');
+    }
     try { return await this.hot.search(query); }
-    catch { throw new ServiceUnavailableException('Hot log index unavailable or busy'); }
+    catch { throw new ServiceUnavailableException('Log storage unavailable or busy'); }
   }
 
   private activeStreams=0;
   @Get('statistics')
   async statistics(@Query() raw:Record<string,unknown>){
-    if(!this.hot)throw new ServiceUnavailableException('Hot log index unavailable');
-    let q:HotQuery;try{q=statisticsRange(raw,this.hot.settings.retentionHours);}catch{throw new BadRequestException('Invalid statistics time range');}
+    if(!this.hot)throw new ServiceUnavailableException('Log storage unavailable');
+    let q:HotQuery;
+    try{q=statisticsRange(raw,this.hot.settings.retentionHours,Date.now(),getRetentionDays()*24);}
+    catch{throw new BadRequestException('Invalid statistics time range');}
     try{return await this.hot.statistics(q.from,q.to);}catch{throw new ServiceUnavailableException('Log statistics unavailable');}
   }
   @Get('events/:eventId')
@@ -105,11 +111,11 @@ export class LogQueryController {
   }
 
   @Get('archives')
-  @ApiOperation({ summary: 'List completed filesystem log archives (not audit logs)' })
+  @ApiOperation({ summary: 'List committed operational log archive records in the application database (not audit logs)' })
   archives(@Query('dateUtc') date?: string) { return this.logs.listArchives(date ? validDay(date) : undefined); }
 
   @Get('history')
-  @ApiOperation({ summary: 'Search past sanitized archived log events by UTC date' })
+  @ApiOperation({ summary: 'Search past sanitized operational log events in the application database by UTC date' })
   history(@Query('dateUtc') date?: string, @Query('limit') limit?: string,
     @Query('sessionId') sessionId?: string, @Query('incidentId') incidentId?: string) {
     if (!date) throw new BadRequestException('dateUtc is required');

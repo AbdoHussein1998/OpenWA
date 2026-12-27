@@ -1,233 +1,763 @@
-import type { AdminLogEvent, LogStatistics, LiveBatch } from './log-admin-query';
-import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
-import { Worker } from 'node:worker_threads';
-import { resolve, join } from 'node:path';
-import { createHash } from 'node:crypto';
-import { Readable } from 'node:stream';
-import { createGunzip } from 'node:zlib';
-import { LogArchiveService } from './log-archive.service';
-import { applicationLogWriter, emergencyLog } from './log-writer';
-import { getHotLogSettings, getIncidentLogSettings } from './logging-settings';
-import { frameLogChunk, type HotLogStorage } from './log-hot-storage';
-import type { HotWorkerCommand } from './log-hot-storage.worker';
-import type { HotQuery } from './log-hot-query';
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import type { DataSource, QueryRunner } from 'typeorm';
+import type { AdminLogEvent, LiveBatch, LogStatistics } from './log-admin-query';
+import { LOG_LEVEL_ORDER } from './log-entry.interface';
+import { encodeHotCursor, type HotQuery } from './log-hot-query';
+import { frameLogChunk } from './log-hot-storage';
+import { DB_FILTER_COLUMNS } from './log-hot-storage.schema';
 import type { IncidentQuery } from './log-incident-query';
-import type { LogIncidentService } from './log-incident.service';
-import type { LogArchiveRecord } from './log-archive-catalog';
+import { LogDbIncidentService } from './log-db-incident.service';
+import { backfillLegacyHotSqlite, type LegacyBackfillResult } from './log-legacy-backfill';
+import { ensureLogPgCronJob, type PgCronStatus } from './log-pg-cron';
+import { isOpenLogFile, isQuarantinedLogFile, isSealedLogFile } from './log-segment.manager';
+import { fromSqlBool, fromSqlNumber, isPostgresDataSource, runLogQuery, sqlBool, toSqlDate } from './log-sql.helper';
+import { applicationLogWriter, emergencyLog } from './log-writer';
+import {
+  getDbLogRetentionSettings,
+  getHotLogSettings,
+  getIncidentLogSettings,
+  getRetentionDays,
+} from './logging-settings';
 
-type WorkerStatus = ReturnType<HotLogStorage['status']> & {capacityBlocked?:boolean;logicalBytes?:number;maxLogicalBytes?:number;incidents?:ReturnType<LogIncidentService['status']>&{projectionFailed:boolean}};
-type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
+interface DbCheckpoint {
+  byteOffset: number;
+  discarding: boolean;
+  invalidCount: number;
+  identity: string;
+  complete: boolean;
+}
+
+const READ_BYTES = 256 * 1024;
+const SCAN_BYTES = 8 * 1024 * 1024;
+const INSERT_CHUNK = 40; // 40 * 22 = 880 bind params (safe on SQLite's 999 limit & PostgreSQL)
+const PRUNE_INTERVAL_MS = 5 * 60_000;
+
+const shortText = (v: unknown): string | null => (typeof v === 'string' && v.length <= 160 ? v : null);
+const validEventId = (v: unknown): string | null =>
+  typeof v === 'string' && /^[A-Za-z0-9_.+:-]{1,160}$/.test(v) ? v : null;
+const dayAt = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/**
+ * Database-backed operational log storage and query service using the shared `data`
+ * TypeORM connection (PostgreSQL or SQLite), following the same entity pattern as
+ * `Session` and `Message`. Replaces the standalone `application-logs.sqlite` worker.
+ *
+ * - Local NDJSON spool files serve solely as a crash-safe non-blocking write buffer
+ *   (removed once ingested and capped at 24 hours on disk).
+ * - All log levels (`fatal` through `trace`) are persisted into `log_events`.
+ * - Database retention is 6 months (`pg_cron` TRUNCATE when available; rolling DELETE fallback).
+ */
 @Injectable()
 export class LogHotStorageService implements OnModuleInit, OnModuleDestroy {
   readonly settings = getHotLogSettings();
   readonly incidentSettings = getIncidentLogSettings();
-  private worker?: Worker;
-  private termination?: Promise<number>;
-  private pending = new Map<number, Pending>();
-  private sequence = 0;
+  readonly retentionSettings = getDbLogRetentionSettings();
+  readonly incidents: LogDbIncidentService;
+
   private timer?: ReturnType<typeof setTimeout>;
   private stopped = false;
   private busy = false;
-  private archiveBusy = false;
-  private archiveAfter = '';
-  private archiveDay = '';
-  private archiveSweepAt: string | null = null;
-  private archiveFailure = false;
-  private archiveRetryAt = 0;
-  private readonly archiveFailures = new Map<string, {day:string; retryAt:number; failures:number}>();
-  private lastStatus?: WorkerStatus;
   private failed = false;
-  private archiveInput?: Readable;
-  constructor(private readonly archives: LogArchiveService) {}
+  private initialized = false;
+  private nextFile = '';
+  private lastPruneAt = 0;
+  private pgCronStatus: PgCronStatus = {
+    mode: 'rolling-delete',
+    available: false,
+    registered: false,
+    jobName: null,
+    schedule: null,
+    error: null,
+  };
+  private backfillResult: LegacyBackfillResult = {
+    found: false,
+    migratedEvents: 0,
+    migratedCheckpoints: 0,
+    removed: false,
+    error: null,
+  };
+  private scanState = {
+    scannedAt: null as string | null,
+    pendingFiles: 0,
+    failedFiles: 0,
+    quarantineFiles: 0,
+    scanFailed: false,
+    invalidRecords: 0,
+    lastIndexedEventAt: null as string | null,
+  };
+  private lastIncidentStatus: {
+    enabled: boolean;
+    cursor: number;
+    latestRowId: number;
+    projectionPending: boolean;
+    lostRows: number;
+    overflowScopes: number;
+    retentionDays: number;
+    projectionFailed: boolean;
+  } | null = null;
 
-  onModuleInit(): void { if (this.settings.enabled) this.schedule(0); }
+  constructor(@InjectDataSource('data') private readonly dataSource: DataSource) {
+    this.incidents = new LogDbIncidentService(dataSource, this.incidentSettings);
+  }
+
+  private get pg(): boolean {
+    return isPostgresDataSource(this.dataSource);
+  }
+
+  private dbCutoffMs(now = Date.now()): number {
+    return now - getRetentionDays() * 86_400_000;
+  }
+
+  onModuleInit(): void {
+    if (this.settings.enabled) {
+      this.schedule(0);
+    }
+  }
+
   private schedule(delay: number): void {
     if (this.stopped) return;
-    this.timer=setTimeout(()=> { void this.tick(); },delay); this.timer.unref();
+    this.timer = setTimeout(() => {
+      void this.tick();
+    }, delay);
+    this.timer.unref();
   }
-  private failWorker(worker: Worker): void {
-    if (this.worker !== worker) return;
-    if (!this.failed && !this.stopped) emergencyLog('hot_log_worker_unavailable');
-    this.worker=undefined; this.lastStatus=undefined; this.failed=true;
-    this.archiveSweepAt=null; this.archiveAfter='';
-    for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(new Error('hot_log_worker_unavailable')); }
-    this.pending.clear();
-    this.termination=worker.terminate();
-    void this.termination.catch(()=>undefined).finally(()=>{ this.termination=undefined; });
+
+  private async initializeOnce(): Promise<void> {
+    if (this.initialized) return;
+    await this.incidents.ensureProjectionRow();
+    this.pgCronStatus = await ensureLogPgCronJob(this.dataSource, this.retentionSettings);
+
+    const legacySqlitePath = resolve(
+      process.env.LOG_HOT_STORAGE_DIR || join(applicationLogWriter.directory, 'hot'),
+      'application-logs.sqlite',
+    );
+    this.backfillResult = await backfillLegacyHotSqlite(this.dataSource, legacySqlitePath);
+    if (this.backfillResult.error) {
+      emergencyLog('legacy_sqlite_backfill_failed');
+    }
+    this.initialized = true;
   }
-  private getWorker(): Worker {
-    if (this.stopped || !this.settings.enabled || this.termination) throw new Error('hot_log_storage_unavailable');
-    if (this.worker) return this.worker;
-    const filename=resolve(process.env.LOG_HOT_STORAGE_DIR || join(applicationLogWriter.directory,'hot'),'application-logs.sqlite');
-    const worker=new Worker(join(__dirname,'log-hot-storage.worker.js'),{workerData:{filename,settings:this.settings},resourceLimits:{maxOldGenerationSizeMb:128}});
-    this.worker=worker;
-    worker.on('message', (reply: {id:number;ok:boolean;result:unknown})=>{
-      if (this.worker!==worker) return;
-      const pending=this.pending.get(reply.id); if (!pending) return;
-      this.pending.delete(reply.id); clearTimeout(pending.timer);
-      if (reply.ok) pending.resolve(reply.result); else pending.reject(new Error('hot_log_operation_failed'));
-    });
-    worker.on('error',()=>this.failWorker(worker)); worker.on('exit',()=>this.failWorker(worker));
-    return worker;
-  }
-  private async call<T>(command: HotWorkerCommand): Promise<T> {
-    // Bound the worker's message backlog, even if many administrators query simultaneously.
-    if (this.pending.size>=8) throw new Error('hot_log_worker_busy');
-    const worker=this.getWorker(), id=++this.sequence;
-    return new Promise<T>((resolve,reject)=>{
-      const timer=setTimeout(()=>{ this.failWorker(worker); },this.settings.queryTimeoutMs);
-      this.pending.set(id,{resolve:value=>resolve(value as T),reject,timer});
-      try { worker.postMessage({id,command}); }
-      catch { this.failWorker(worker); }
-    });
-  }
+
   private async tick(): Promise<void> {
     if (this.stopped || this.busy) return;
-    this.busy=true;
+    this.busy = true;
     try {
-      await this.call({kind:'scan',directory:applicationLogWriter.directory});
-      if(this.incidentSettings.enabled) await this.call({kind:'incidentProject'});
-      await this.call({kind:'prune'});
-      this.lastStatus=await this.call<WorkerStatus>({kind:'status'});
-      this.failed=false;
-      // Archive backfill runs separately; decompression/DB reads must not delay live spool scanning.
-      if (!this.lastStatus.capacityBlocked && !this.archiveBusy && Date.now()>=this.archiveRetryAt) void this.backfillStep();
-    } catch {
-      if (!this.failed) emergencyLog('hot_log_index_unavailable');
-      this.failed=true;
-    } finally { this.busy=false; this.schedule(this.failed ? Math.max(5000,this.settings.intervalMs) : this.settings.intervalMs); }
-  }
-  private async backfillStep(): Promise<void> {
-    this.archiveBusy=true;
-    try {
-      const day=new Date(Date.now()-this.settings.retentionHours*3_600_000-300_000).toISOString().slice(0,10);
-      if (day!==this.archiveDay) { this.archiveDay=day; this.archiveAfter=''; this.archiveSweepAt=null; for(const [id,f] of this.archiveFailures) if(f.day<day) this.archiveFailures.delete(id); }
-      const rows=await this.archives.hotArchivePage(day,this.archiveAfter);
-      if (!rows.length) { this.archiveAfter=''; this.archiveSweepAt=new Date().toISOString(); this.archiveFailure=this.archiveFailures.size>0; return; }
-      for (const row of rows) {
-        if (this.stopped) return;
-        const failure=this.archiveFailures.get(row.id);
-        if(failure&&failure.retryAt>Date.now()) { this.archiveAfter=row.id; continue; }
+      await this.initializeOnce();
+      await this.scanSpool(applicationLogWriter.directory);
+      if (this.incidentSettings.enabled) {
         try {
-          if (!(await this.call<boolean>({kind:'archiveDone',archiveId:row.id}))) {
-            this.archiveSweepAt=null;
-            await this.importArchive(row);
-            this.archiveFailures.delete(row.id);
-            this.archiveAfter=row.id;
-            return; // At most one newly indexed archive per step.
-          }
-          this.archiveFailures.delete(row.id);
+          await this.incidents.project();
+          this.lastIncidentStatus = { ...(await this.incidents.status()), projectionFailed: false };
         } catch {
-          const failures=(failure?.failures??0)+1;
-          this.archiveFailures.set(row.id,{day:row.dateUtc,failures,retryAt:Date.now()+Math.min(3600000,5000*2**Math.min(failures-1,10))});
-          this.archiveFailure=true; this.archiveSweepAt=null;
-          emergencyLog('hot_log_archive_backfill_segment_failed');
-          // Yield to live scans and advance past the failed archive. Retry independently next sweep.
-          this.archiveAfter=row.id; return;
+          this.lastIncidentStatus = {
+            ...(this.lastIncidentStatus ?? {
+              enabled: true,
+              cursor: 0,
+              latestRowId: 0,
+              projectionPending: true,
+              lostRows: 0,
+              overflowScopes: 0,
+              retentionDays: this.incidentSettings.retentionDays,
+            }),
+            projectionFailed: true,
+          };
         }
-        this.archiveAfter=row.id;
       }
+      if (Date.now() - this.lastPruneAt >= PRUNE_INTERVAL_MS) {
+        this.lastPruneAt = Date.now();
+        await this.pruneDatabase();
+      }
+      await this.refreshStats();
+      this.failed = false;
     } catch {
-      if (!this.archiveFailure) emergencyLog('hot_log_archive_backfill_failed');
-      this.archiveFailure=true; this.archiveSweepAt=null;
-      this.archiveRetryAt=Date.now()+Math.max(5000,this.settings.intervalMs);
-      // Catalog/worker failure retries the page; individual corrupt archives are tracked separately.
-    } finally { this.archiveBusy=false; }
+      if (!this.failed) emergencyLog('log_db_ingest_unavailable');
+      this.failed = true;
+    } finally {
+      this.busy = false;
+      this.schedule(this.failed ? Math.max(5000, this.settings.intervalMs) : this.settings.intervalMs);
+    }
   }
-  private async importArchive(row: LogArchiveRecord): Promise<void> {
-    const worker=this.worker;
-    if (!worker || !(await this.archives.verifyHotArchive(row)) || this.worker!==worker || this.stopped) throw new Error('archive_verification_failed');
-    const source=Readable.from(this.archives.compressedChunks(row.id));
-    const gunzip=createGunzip();
-    // pipe alone does not propagate source errors to the destination.
-    source.on('error',error=>gunzip.destroy(error)); source.pipe(gunzip);
-    this.archiveInput=gunzip;
-    let carry: Buffer=Buffer.alloc(0);
-    let discarding=false, invalid=0, bytes=0, lineCount=0;
-    const hash=createHash('sha256');
-    try {
-      for await (const chunk of gunzip) {
-        if (this.stopped || this.worker!==worker) throw new Error('hot_log_shutdown_or_worker_restarted');
-        const buf=Buffer.from(chunk); bytes+=buf.length; hash.update(buf);
-        if (bytes>row.uncompressedBytes) throw new Error('archive_size_mismatch');
-        for (const byte of buf) if (byte===10) lineCount++;
-        const data=Buffer.concat([carry,buf]);
-        const frame=frameLogChunk(data,discarding);
-        carry=Buffer.from(data.subarray(frame.consumed)); discarding=frame.discarding; invalid+=frame.invalid;
-        // Gunzip emits bounded chunks; keep RPC payloads bounded by both source chunks and record count.
-        for (let i=0;i<frame.lines.length;i+=this.settings.batchSize) {
-          invalid+=await this.call<number>({kind:'archiveBatch',day:row.dateUtc,lines:frame.lines.slice(i,i+this.settings.batchSize)});
-        }
-      }
-      if (carry.length || discarding || bytes!==row.uncompressedBytes || lineCount!==row.entryCount || hash.digest('hex')!==row.sha256) throw new Error('archive_verification_failed');
-      if (this.worker!==worker) throw new Error('hot_log_worker_restarted');
-      await this.call({kind:'finishArchive',archiveId:row.id,day:row.dateUtc,invalid});
-    } finally { this.archiveInput=undefined; source.destroy(); gunzip.destroy(); }
-  }
-  status() {
-    const writer=applicationLogWriter.getStatus();
-    const issues: string[]=[];
-    if (!this.settings.enabled) issues.push('disabled');
-    if (this.failed || !this.lastStatus) issues.push('index_unavailable_or_initializing');
-    const age=this.lastStatus?.scannedAt ? Math.max(0,Date.now()-Date.parse(this.lastStatus.scannedAt)) : null;
-    if (age===null || age>Math.max(5000,this.settings.intervalMs*3)) issues.push('scan_stale');
-    if (this.lastStatus?.scanFailed || this.lastStatus?.failedFiles) issues.push('source_scan_failed');
-    if (this.lastStatus?.capacityBlocked) issues.push('hot_storage_capacity_pressure');
-    if (this.lastStatus?.pendingFiles) issues.push('source_backlog');
-    if (this.lastStatus?.quarantineFiles || writer.uncertainSegments) issues.push('uncertain_segments');
-    if (this.lastStatus?.invalidRecords) issues.push('invalid_records');
-    if (!this.archiveSweepAt || this.archiveFailure || this.archiveFailures.size) issues.push('archive_backfill_pending_or_failed');
-    if (writer.dropped || writer.writerFailed || writer.scanFailed || writer.emergencyFailures) issues.push('writer_loss_or_failure');
-    if (writer.queuedEvents) issues.push('writer_queue_pending');
-    return {enabled:this.settings.enabled,retentionHours:this.settings.retentionHours,available:this.settings.enabled&&!this.failed&&!!this.lastStatus,
-      completeness:issues.length ? 'partial' : 'best_effort',issues,scanAgeMs:age,archiveSweepAt:this.archiveSweepAt,failedArchives:this.archiveFailures.size,
-      ...(this.lastStatus ?? {})};
-  }
-  async search(query: HotQuery) {
-    if (!this.settings.enabled || this.failed || !this.lastStatus) throw new Error('hot_log_index_unavailable');
-    const result=await this.call<ReturnType<HotLogStorage['query']>>({kind:'query',query});
-    return {...result,coverage:this.status()};
-  }
-  private assertReadable():void {
-    if(!this.settings.enabled||this.failed||!this.lastStatus||!this.worker||this.stopped)throw Error('hot_log_index_unavailable');
-  }
-  async eventDetail(eventId:string):Promise<AdminLogEvent|null>{
-    this.assertReadable(); return this.call<AdminLogEvent|null>({kind:'eventDetail',eventId});
-  }
-  async statistics(from:number,to:number){
-    this.assertReadable(); const result=await this.call<LogStatistics>({kind:'statistics',from,to});return {...result,coverage:this.status()};
-  }
-  /** A stream cannot silently continue across worker replacement. */
-  async openLiveFeed(){
-    this.assertReadable(); const owner=this.worker;
-    const read=async(after:number|null):Promise<LiveBatch>=>{
-      this.assertReadable(); if(this.worker!==owner)throw Error('live_feed_worker_replaced');
-      const batch=await this.call<LiveBatch>({kind:'liveBatch',after});
-      if(this.worker!==owner)throw Error('live_feed_worker_replaced');return batch;
+
+  private async loadCheckpoint(runner: QueryRunner, sourceKey: string): Promise<DbCheckpoint | null> {
+    const rows = await runLogQuery<
+      Array<{
+        byteOffset: unknown;
+        discarding: unknown;
+        invalidCount: unknown;
+        identity: string;
+        complete: unknown;
+      }>
+    >(
+      runner,
+      this.pg,
+      `SELECT "byteOffset", "discarding", "invalidCount", "identity", "complete" FROM "log_ingestion_checkpoints" WHERE "sourceKey" = ?`,
+      [sourceKey],
+    );
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      byteOffset: fromSqlNumber(row.byteOffset),
+      discarding: fromSqlBool(row.discarding),
+      invalidCount: fromSqlNumber(row.invalidCount),
+      identity: row.identity ?? '',
+      complete: fromSqlBool(row.complete),
     };
-    return {initial:await read(null),read};
   }
+
+  private async saveCheckpoint(runner: QueryRunner, sourceKey: string, day: string, cp: DbCheckpoint): Promise<void> {
+    const pg = this.pg;
+    await runLogQuery(
+      runner,
+      pg,
+      `INSERT INTO "log_ingestion_checkpoints" (
+        "sourceKey", "day", "byteOffset", "discarding", "invalidCount", "identity", "complete", "updatedAt"
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT ("sourceKey") DO UPDATE SET
+        "byteOffset" = excluded."byteOffset",
+        "discarding" = excluded."discarding",
+        "invalidCount" = excluded."invalidCount",
+        "identity" = excluded."identity",
+        "complete" = excluded."complete",
+        "updatedAt" = excluded."updatedAt"`,
+      [
+        sourceKey,
+        day,
+        cp.byteOffset,
+        sqlBool(cp.discarding, pg),
+        cp.invalidCount,
+        cp.identity,
+        sqlBool(cp.complete, pg),
+        toSqlDate(new Date(), pg),
+      ],
+    );
+  }
+
+  private async insertLines(runner: QueryRunner, lines: string[], cutoffMs: number, day: string): Promise<number> {
+    let invalid = 0;
+    const rows: unknown[][] = [];
+
+    for (const line of lines) {
+      let e: Record<string, unknown>;
+      try {
+        e = JSON.parse(line) as Record<string, unknown>;
+      } catch {
+        invalid++;
+        continue;
+      }
+      if (!e || typeof e !== 'object' || Array.isArray(e)) {
+        invalid++;
+        continue;
+      }
+      const eventId = validEventId(e.eventId);
+      const ts = typeof e.timestamp === 'string' ? Date.parse(e.timestamp) : NaN;
+      if (!eventId || !Number.isFinite(ts) || dayAt(ts) !== day || !LOG_LEVEL_ORDER.some(l => l === e.level)) {
+        invalid++;
+        continue;
+      }
+      if (ts < cutoffMs) continue;
+      const sequence =
+        typeof e.sequenceNumber === 'number' && Number.isSafeInteger(e.sequenceNumber) && e.sequenceNumber >= 0
+          ? e.sequenceNumber
+          : 0;
+      const error = e.error && typeof e.error === 'object' ? (e.error as Record<string, unknown>) : {};
+      rows.push([
+        eventId,
+        ts,
+        shortText(e.bootId) ?? '',
+        sequence,
+        e.level as string,
+        shortText(e.component) ?? shortText(e.context),
+        shortText(e.eventType),
+        shortText(e.sessionId),
+        shortText(e.incidentId),
+        shortText(e.correlationId),
+        shortText(e.requestId),
+        shortText(e.operationId),
+        shortText(e.engineGenerationId),
+        shortText(e.connectionAttemptId),
+        shortText(e.browserInstanceId),
+        shortText(e.browserProviderId),
+        shortText(e.proxyId),
+        shortText(e.jobId),
+        shortText(e.installationId),
+        shortText(error.code),
+        shortText(e.status),
+        line,
+      ]);
+    }
+
+    const pg = this.pg;
+    const rowPlaceholder = `(${Array(22).fill('?').join(',')})`;
+    for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
+      const slice = rows.slice(i, i + INSERT_CHUNK);
+      const valuesSql = slice.map(() => rowPlaceholder).join(',');
+      const flatParams = slice.flat();
+      await runLogQuery(
+        runner,
+        pg,
+        `INSERT INTO "log_events" (
+          "eventId","ts","bootId","sequenceNo","level","component","eventType",
+          "sessionId","incidentId","correlationId","requestId","operationId",
+          "engineGenerationId","connectionAttemptId","browserInstanceId","providerId",
+          "proxyId","jobId","installationId","errorCode","status","record"
+        ) VALUES ${valuesSql} ON CONFLICT ("eventId") DO NOTHING`,
+        flatParams,
+      );
+    }
+    return invalid;
+  }
+
+  async scanSpool(directory: string, now = Date.now()) {
+    const cutoffMs = this.dbCutoffMs(now);
+    const minDay = dayAt(cutoffMs);
+    let names: string[];
+    try {
+      names = readdirSync(directory);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') names = [];
+      else {
+        this.scanState = { ...this.scanState, scanFailed: true };
+        return this.scanState;
+      }
+    }
+
+    const files = names
+      .filter(n => n.slice(0, 10) >= minDay && (isSealedLogFile(n) || isOpenLogFile(n) || isQuarantinedLogFile(n)))
+      .sort();
+    const start = files.findIndex(n => n > this.nextFile);
+    const ordered = start < 0 ? files : [...files.slice(start), ...files.slice(0, start)];
+
+    let remaining = SCAN_BYTES;
+    let pendingFiles = 0;
+    let failedFiles = 0;
+
+    for (const name of ordered) {
+      if (this.stopped) break;
+      if (remaining <= 0) {
+        pendingFiles++;
+        continue;
+      }
+      this.nextFile = name;
+      const sourceKey = 'file:' + name.replace(/\.(?:open|quarantine)$/, '');
+      const filename = join(directory, name);
+      let fd: number | undefined;
+      try {
+        const st = lstatSync(filename);
+        if (!st.isFile() || st.isSymbolicLink()) {
+          failedFiles++;
+          continue;
+        }
+        fd = openSync(filename, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+        const stat = fstatSync(fd);
+        if (!stat.isFile() || stat.ino !== st.ino || stat.dev !== st.dev) {
+          failedFiles++;
+          continue;
+        }
+        const identity = `${stat.dev}:${stat.ino}`;
+
+        const runner = this.dataSource.createQueryRunner();
+        await runner.connect();
+        try {
+          const existing = await this.loadCheckpoint(runner, sourceKey);
+          const cp: DbCheckpoint = existing ?? {
+            byteOffset: 0,
+            discarding: false,
+            invalidCount: 0,
+            identity,
+            complete: false,
+          };
+          if (cp.complete && cp.identity === identity && stat.size === cp.byteOffset) {
+            continue;
+          }
+          // If an inode was replaced by salvage/recovery on the same key with a smaller file, reset safely.
+          const effectiveCp: DbCheckpoint =
+            existing && existing.identity !== identity
+              ? { byteOffset: 0, discarding: false, invalidCount: existing.invalidCount, identity, complete: false }
+              : cp;
+          if (stat.size < effectiveCp.byteOffset) {
+            failedFiles++;
+            continue;
+          }
+          const length = Math.min(READ_BYTES, remaining, stat.size - effectiveCp.byteOffset);
+          if (!length) {
+            // A file that was fully read while `.open` and later sealed with no extra bytes (or is empty)
+            // must transition to `complete = true` so LogArchiveService can commit & remove it from disk.
+            if (!isOpenLogFile(name) && !effectiveCp.complete) {
+              await runner.startTransaction();
+              try {
+                await this.saveCheckpoint(runner, sourceKey, name.slice(0, 10), {
+                  ...effectiveCp,
+                  complete: true,
+                });
+                await runner.commitTransaction();
+              } catch (err) {
+                await runner.rollbackTransaction().catch(() => undefined);
+                throw err;
+              }
+            }
+            continue;
+          }
+          const buf = Buffer.allocUnsafe(length);
+          const bytes = readSync(fd, buf, 0, length, effectiveCp.byteOffset);
+          remaining -= bytes;
+          const final = !isOpenLogFile(name) && effectiveCp.byteOffset + bytes === stat.size;
+          const framed = frameLogChunk(buf.subarray(0, bytes), effectiveCp.discarding, final, this.settings.batchSize);
+
+          await runner.startTransaction();
+          try {
+            const invalid = await this.insertLines(runner, framed.lines, cutoffMs, name.slice(0, 10));
+            const offset = effectiveCp.byteOffset + framed.consumed;
+            await this.saveCheckpoint(runner, sourceKey, name.slice(0, 10), {
+              byteOffset: offset,
+              discarding: framed.discarding,
+              invalidCount: effectiveCp.invalidCount + invalid + framed.invalid,
+              identity,
+              complete: final && offset === stat.size,
+            });
+            await runner.commitTransaction();
+          } catch (err) {
+            await runner.rollbackTransaction().catch(() => undefined);
+            throw err;
+          }
+          if (effectiveCp.byteOffset + framed.consumed < stat.size) pendingFiles++;
+        } finally {
+          await runner.release();
+        }
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'ENOENT') pendingFiles++;
+        else failedFiles++;
+      } finally {
+        if (fd !== undefined) closeSync(fd);
+      }
+    }
+
+    this.scanState = {
+      ...this.scanState,
+      scannedAt: new Date().toISOString(),
+      pendingFiles,
+      failedFiles,
+      quarantineFiles: files.filter(isQuarantinedLogFile).length,
+      scanFailed: false,
+    };
+    return this.scanState;
+  }
+
+  private async pruneDatabase(now = Date.now()): Promise<void> {
+    if (this.pgCronStatus.mode === 'pg_cron') {
+      // Truncation every 6 months is owned by pg_cron; keep incidents tidy only if desired.
+      return;
+    }
+    const cutoffMs = this.dbCutoffMs(now);
+    const pg = this.pg;
+    const runner = this.dataSource.createQueryRunner();
+    await runner.connect();
+    await runner.startTransaction();
+    try {
+      await this.incidents.notePrunedRows(runner, cutoffMs);
+      await runLogQuery(
+        runner,
+        pg,
+        `DELETE FROM "log_events" WHERE "rowId" IN (SELECT "rowId" FROM "log_events" WHERE "ts" < ? ORDER BY "rowId" ASC LIMIT 5000)`,
+        [cutoffMs],
+      );
+      await runner.commitTransaction();
+    } catch {
+      await runner.rollbackTransaction().catch(() => undefined);
+    } finally {
+      await runner.release();
+    }
+    await this.incidents.prune(now).catch(() => undefined);
+  }
+
+  private async refreshStats(): Promise<void> {
+    const pg = this.pg;
+    const minDay = dayAt(this.dbCutoffMs());
+    const invalidRows = await runLogQuery<Array<{ n: unknown }>>(
+      this.dataSource,
+      pg,
+      `SELECT COALESCE(SUM("invalidCount"), 0) AS "n" FROM "log_ingestion_checkpoints" WHERE "day" >= ?`,
+      [minDay],
+    );
+    const latestRows = await runLogQuery<Array<{ ts: unknown }>>(
+      this.dataSource,
+      pg,
+      `SELECT MAX("ts") AS "ts" FROM "log_events"`,
+    );
+    const latestTs = latestRows[0]?.ts;
+    this.scanState = {
+      ...this.scanState,
+      invalidRecords: fromSqlNumber(invalidRows[0]?.n),
+      lastIndexedEventAt: latestTs == null ? null : new Date(fromSqlNumber(latestTs)).toISOString(),
+    };
+  }
+
+  status() {
+    const writer = applicationLogWriter.getStatus();
+    const issues: string[] = [];
+    if (!this.settings.enabled) issues.push('disabled');
+    if (this.failed || !this.initialized) issues.push('index_unavailable_or_initializing');
+    const age = this.scanState.scannedAt ? Math.max(0, Date.now() - Date.parse(this.scanState.scannedAt)) : null;
+    if (age === null || age > Math.max(5000, this.settings.intervalMs * 3)) issues.push('scan_stale');
+    if (this.scanState.scanFailed || this.scanState.failedFiles) issues.push('source_scan_failed');
+    if (this.scanState.pendingFiles) issues.push('source_backlog');
+    if (this.scanState.quarantineFiles || writer.uncertainSegments) issues.push('uncertain_segments');
+    if (this.scanState.invalidRecords) issues.push('invalid_records');
+    if (this.backfillResult.error) issues.push('legacy_sqlite_backfill_failed');
+    if (writer.dropped || writer.writerFailed || writer.scanFailed || writer.emergencyFailures) {
+      issues.push('writer_loss_or_failure');
+    }
+    if (writer.queuedEvents) issues.push('writer_queue_pending');
+
+    return {
+      enabled: this.settings.enabled,
+      storageBackend: 'database',
+      databaseType: this.dataSource.options.type,
+      retentionHours: this.settings.retentionHours,
+      retentionDays: getRetentionDays(),
+      retentionMonths: this.retentionSettings.truncateMonths,
+      diskRetentionHours: this.retentionSettings.diskRetentionHours,
+      retentionMode: this.pgCronStatus.mode,
+      pgCronJobName: this.pgCronStatus.jobName,
+      pgCronSchedule: this.pgCronStatus.schedule,
+      pgCronRegistered: this.pgCronStatus.registered,
+      pgCronError: this.pgCronStatus.error,
+      available: this.settings.enabled && !this.failed && this.initialized,
+      completeness: issues.length ? 'partial' : 'best_effort',
+      issues,
+      scanAgeMs: age,
+      archiveSweepAt: this.scanState.scannedAt,
+      failedArchives: 0,
+      backfill: this.backfillResult,
+      ...this.scanState,
+      incidents: this.lastIncidentStatus ?? undefined,
+    };
+  }
+
+  private assertReadable(): void {
+    if (!this.settings.enabled || this.failed || this.stopped) {
+      throw new Error('log_db_storage_unavailable');
+    }
+  }
+
+  async search(query: HotQuery) {
+    this.assertReadable();
+    const pg = this.pg;
+    const snapshot =
+      query.cursor?.snapshot ??
+      fromSqlNumber(
+        (
+          await runLogQuery<Array<{ n: unknown }>>(
+            this.dataSource,
+            pg,
+            `SELECT COALESCE(MAX("rowId"), 0) AS "n" FROM "log_events"`,
+          )
+        )[0]?.n,
+      );
+
+    const args: unknown[] = [query.from, query.to, snapshot];
+    const where: string[] = ['"ts" >= ?', '"ts" < ?', '"rowId" <= ?'];
+    for (const [field, value] of Object.entries(query.filters)) {
+      const column = DB_FILTER_COLUMNS[field as keyof typeof DB_FILTER_COLUMNS];
+      if (!column) throw new Error('invalid_filter');
+      if (field === 'incidentId') {
+        where.push(
+          '("incidentId" = ? OR "eventId" IN (SELECT "eventId" FROM "log_incident_links" WHERE "incidentId" = ?))',
+        );
+        args.push(value, value);
+      } else {
+        where.push(`"${column}" = ?`);
+        args.push(value);
+      }
+    }
+    if (query.cursor) {
+      where.push('("ts", "bootId", "sequenceNo", "eventId") < (?, ?, ?, ?)');
+      args.push(...query.cursor.last);
+    }
+
+    const fetchLimit = Math.min(query.limit, 64);
+    args.push(fetchLimit + 1);
+    const rows = await runLogQuery<
+      Array<{ ts: unknown; bootId: string; sequenceNo: unknown; eventId: string; record: string }>
+    >(
+      this.dataSource,
+      pg,
+      `SELECT "ts", "bootId", "sequenceNo", "eventId", "record" FROM "log_events" WHERE ${where.join(' AND ')} ORDER BY "ts" DESC, "bootId" DESC, "sequenceNo" DESC, "eventId" DESC LIMIT ?`,
+      args,
+    );
+
+    const selected = rows.slice(0, fetchLimit);
+    const last = selected[selected.length - 1];
+    const eventIds = selected.map(r => r.eventId);
+    const incidentMap = new Map<string, string[]>();
+    if (eventIds.length) {
+      const marks = eventIds.map(() => '?').join(',');
+      const linkRows = await runLogQuery<Array<{ eventId: string; incidentId: string }>>(
+        this.dataSource,
+        pg,
+        `SELECT "eventId", "incidentId" FROM "log_incident_links" WHERE "eventId" IN (${marks}) ORDER BY "incidentId" ASC`,
+        eventIds,
+      );
+      for (const link of linkRows) {
+        const list = incidentMap.get(link.eventId) ?? [];
+        if (list.length < 8) list.push(link.incidentId);
+        incidentMap.set(link.eventId, list);
+      }
+    }
+
+    const events = selected.map(r => {
+      const e = JSON.parse(r.record) as AdminLogEvent;
+      const ids = incidentMap.get(r.eventId);
+      return ids?.length
+        ? {
+            ...e,
+            incidentId:
+              e.incidentId ??
+              (query.filters.incidentId && ids.includes(query.filters.incidentId)
+                ? query.filters.incidentId
+                : ids[0]),
+            incidentIds: ids,
+          }
+        : e;
+    });
+
+    return {
+      events,
+      nextCursor:
+        rows.length > fetchLimit && last
+          ? encodeHotCursor({
+              from: query.from,
+              to: query.to,
+              snapshot,
+              hash: query.hash,
+              last: [fromSqlNumber(last.ts), last.bootId, fromSqlNumber(last.sequenceNo), last.eventId],
+            })
+          : null,
+      from: new Date(query.from).toISOString(),
+      to: new Date(query.to).toISOString(),
+      snapshot,
+      limitApplied: fetchLimit,
+      coverage: this.status(),
+    };
+  }
+
+  async eventDetail(eventId: string, now = Date.now()): Promise<AdminLogEvent | null> {
+    this.assertReadable();
+    const pg = this.pg;
+    const rows = await runLogQuery<Array<{ record: string }>>(
+      this.dataSource,
+      pg,
+      `SELECT "record" FROM "log_events" WHERE "eventId" = ? AND "ts" >= ? AND "ts" < ?`,
+      [eventId, this.dbCutoffMs(now), now + 1000],
+    );
+    if (!rows.length) return null;
+    const event = JSON.parse(rows[0].record) as AdminLogEvent;
+    const links = await runLogQuery<Array<{ incidentId: string }>>(
+      this.dataSource,
+      pg,
+      `SELECT "incidentId" FROM "log_incident_links" WHERE "eventId" = ? ORDER BY "incidentId" ASC LIMIT 8`,
+      [eventId],
+    );
+    const ids = links.map(x => x.incidentId);
+    return ids.length ? { ...event, incidentId: event.incidentId ?? ids[0], incidentIds: ids } : event;
+  }
+
+  async statistics(from: number, to: number) {
+    this.assertReadable();
+    const pg = this.pg;
+    const rows = await runLogQuery<Array<{ ts: unknown; level: string }>>(
+      this.dataSource,
+      pg,
+      `SELECT "ts", "level" FROM "log_events" WHERE "ts" >= ? AND "ts" < ? ORDER BY "ts" DESC, "bootId" DESC, "sequenceNo" DESC, "eventId" DESC LIMIT 10001`,
+      [from, to],
+    );
+    const byLevel: Record<string, number> = Object.fromEntries(LOG_LEVEL_ORDER.map(l => [l, 0]));
+    const bins = new Map<string, number>();
+    for (const r of rows.slice(0, 10000)) {
+      if (Object.prototype.hasOwnProperty.call(byLevel, r.level)) byLevel[r.level]++;
+      const hour = new Date(Math.floor(fromSqlNumber(r.ts) / 3_600_000) * 3_600_000).toISOString();
+      bins.set(hour, (bins.get(hour) ?? 0) + 1);
+    }
+    const stats: LogStatistics = {
+      from: new Date(from).toISOString(),
+      to: new Date(to).toISOString(),
+      countedEvents: Math.min(rows.length, 10000),
+      truncated: rows.length > 10000,
+      byLevel,
+      hourly: [...bins].sort(([a], [b]) => a.localeCompare(b)).map(([hour, count]) => ({ hour, count })),
+    };
+    return { ...stats, coverage: this.status() };
+  }
+
+  async openLiveFeed() {
+    this.assertReadable();
+    const read = async (after: number | null): Promise<LiveBatch> => {
+      this.assertReadable();
+      const pg = this.pg;
+      const highRows = await runLogQuery<Array<{ n: unknown }>>(
+        this.dataSource,
+        pg,
+        `SELECT COALESCE(MAX("rowId"), 0) AS "n" FROM "log_events"`,
+      );
+      const high = fromSqlNumber(highRows[0]?.n);
+      if (after === null) return { cursor: high, events: [], gap: false };
+      if (after > high || high - after > 4096) return { cursor: high, events: [], gap: true };
+      const rows = await runLogQuery<Array<{ rowId: unknown; ts: unknown; record: string }>>(
+        this.dataSource,
+        pg,
+        `SELECT "rowId", "ts", "record" FROM "log_events" WHERE "rowId" > ? ORDER BY "rowId" ASC LIMIT 16`,
+        [after],
+      );
+      const cutoff = this.dbCutoffMs();
+      const events = rows
+        .filter(r => fromSqlNumber(r.ts) >= cutoff)
+        .map(r => JSON.parse(r.record) as AdminLogEvent);
+      return {
+        cursor: rows.length ? fromSqlNumber(rows[rows.length - 1].rowId) : after,
+        events,
+        gap: false,
+      };
+    };
+    return { initial: await read(null), read };
+  }
+
   private incidentCoverage() {
-    const hot=this.status(); const projection=this.lastStatus?.incidents;
-    const issues=[...hot.issues];
-    if(!projection||projection.projectionFailed)issues.push('incident_projection_unavailable_or_failed');
-    if(projection?.projectionPending)issues.push('incident_projection_pending');
-    if(projection?.lostRows)issues.push('incident_source_rows_expired_before_projection');
-    if(projection?.overflowScopes)issues.push('incident_scope_evidence_capped');
-    return {completeness:issues.length?'partial':'best_effort',issues,projection,hotRetentionHours:this.settings.retentionHours};
+    const hot = this.status();
+    const projection = this.lastIncidentStatus;
+    const issues = [...hot.issues];
+    if (!projection || projection.projectionFailed) issues.push('incident_projection_unavailable_or_failed');
+    if (projection?.projectionPending) issues.push('incident_projection_pending');
+    if (projection?.lostRows) issues.push('incident_source_rows_expired_before_projection');
+    if (projection?.overflowScopes) issues.push('incident_scope_evidence_capped');
+    return {
+      completeness: issues.length ? 'partial' : 'best_effort',
+      issues,
+      projection,
+      hotRetentionHours: this.settings.retentionHours,
+      retentionDays: getRetentionDays(),
+    };
   }
-  async listIncidents(query:IncidentQuery) {
-    if(!this.incidentSettings.enabled||!this.settings.enabled||this.failed||!this.lastStatus)throw Error('incidents_unavailable');
-    const result=await this.call<ReturnType<LogIncidentService['list']>>({kind:'incidentList',query});return {...result,coverage:this.incidentCoverage()};
+
+  async listIncidents(query: IncidentQuery) {
+    if (!this.incidentSettings.enabled || !this.settings.enabled || this.failed) {
+      throw new Error('incidents_unavailable');
+    }
+    const result = await this.incidents.list(query);
+    return { ...result, coverage: this.incidentCoverage() };
   }
-  async getIncident(incidentId:string,limit:number) {
-    if(!this.incidentSettings.enabled||!this.settings.enabled||this.failed||!this.lastStatus)throw Error('incidents_unavailable');
-    const result=await this.call<ReturnType<LogIncidentService['detail']>>({kind:'incidentDetail',incidentId,limit});return result?{...result,coverage:this.incidentCoverage()}:null;
+
+  async getIncident(incidentId: string, limit: number) {
+    if (!this.incidentSettings.enabled || !this.settings.enabled || this.failed) {
+      throw new Error('incidents_unavailable');
+    }
+    const result = await this.incidents.detail(incidentId, limit);
+    return result ? { ...result, coverage: this.incidentCoverage() } : null;
   }
-  async onModuleDestroy(): Promise<void> {
-    this.stopped=true; if (this.timer) clearTimeout(this.timer); this.archiveInput?.destroy();
-    if (this.worker) this.failWorker(this.worker);
-    // Hot index is rebuildable. Do not delay existing writer shutdown on a blocked native call.
-    if (this.termination) await Promise.race([this.termination.catch(()=>undefined),new Promise<void>(resolve=>{ const t=setTimeout(resolve,1000); t.unref(); })]);
+
+  onModuleDestroy(): void {
+    this.stopped = true;
+    if (this.timer) clearTimeout(this.timer);
   }
 }

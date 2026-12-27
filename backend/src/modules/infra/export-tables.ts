@@ -248,5 +248,13 @@ export const EXPORT_TABLE_EXCLUSIONS: Readonly<Record<string, string>> = {
   session_runtime_attempts: 'Online backup gated; offline v2 archives retired attempts without executable proof.',
   proxy_reconfiguration_jobs: 'Online backup gated; offline v2 archives completed job history.',
   proxy_backup_history: 'Offline v2 archive-only history; not live retirement evidence. Online backup remains gated.',
+  log_events: 'Operational telemetry retained for 6 months in the data DB; exported separately via /api/infra/logs/export and archive downloads to avoid bloating config backups.',
+  log_ingestion_checkpoints: 'Per-spool ingestion offset metadata; regenerated from active spool files and excluded from portable config backups.',
+  log_incident_projection: 'Derived incident projection cursor singleton; rebuilt automatically from log_events.',
+  log_incident_scopes: 'Derived operational incident scope counters; excluded from config backups.',
+  log_incident_evidence: 'Derived operational incident evidence; exported separately via /api/infra/logs/export.',
+  log_incidents: 'Derived operational incident summaries; exported separately via /api/infra/logs/export.',
+  log_incident_links: 'Derived operational incident-to-event link index; excluded from config backups.',
+  log_archives: 'Committed log segment metadata matching log_events in this DB; excluded from portable config backups.',
   // proxy_allocation_lock is migration-owned infrastructure (not entity metadata); never export its singleton row.
 };
