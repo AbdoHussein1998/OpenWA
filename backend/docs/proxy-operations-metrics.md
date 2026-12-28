@@ -17,6 +17,9 @@ Additional metrics for the existing authenticated `/api/metrics` endpoint. Confi
 
 | Metric | Type | Labels | Meaning |
 |---|---|---|---|
+| `al_hakim_session_recovery_total` | counter | outcome | Process-local start refusals, evidence evaluations, deduplication, recoveries, restores and drain results |
+| `al_hakim_session_last_drain_seconds` | gauge | none | Last completed or failed session drain in this process |
+| `al_hakim_session_last_restore_queue_seconds` | gauge | none | Last successful delayed restore from enqueue through startup |
 | `al_hakim_proxy_stats_available` | gauge | none | 1 if proxy DB query succeeded, otherwise 0 (other proxy DB gauges omitted) |
 | `al_hakim_proxy_deployed` | gauge | none | Number of deployed proxies |
 | `al_hakim_proxy_deleting` | gauge | none | Deletion tombstones |

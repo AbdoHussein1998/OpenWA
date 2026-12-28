@@ -1,4 +1,117 @@
 {
+  "sessionRuntime": {
+    "checking": "正在检查…",
+    "fallback": "列表已刷新",
+    "reviewAgain": "重新检查",
+    "restart": "重启",
+    "restartConfirmTitle": "重启会话？",
+    "restartConfirmBody": "这将关闭当前浏览器实例，并使用相同的配置文件和代理启动一个替换实例。已保存的凭据会被保留。",
+    "restartConfirmAction": "确认重启",
+    "cooldown": "{{seconds}} 秒后可重试",
+    "state": {
+      "connected": "已连接",
+      "offline": "离线",
+      "waiting": "等待中",
+      "unresponsive": "无响应",
+      "unknown": "未知",
+      "remote": "由其他节点托管",
+      "required": "需要恢复"
+    },
+    "op": {
+      "stopping": "正在停止浏览器…",
+      "verifying": "正在验证关闭…",
+      "starting": "正在启动替换实例…",
+      "connected": "已重启",
+      "pairing_required": "需要配对",
+      "failed": "重启失败",
+      "blocked": "重启已阻止",
+      "interrupted": "重启已中断",
+      "launched": "替换实例已启动"
+    },
+    "reason": {
+      "OWNED_ELSEWHERE": "正在其他节点运行",
+      "RECOVERY_REQUIRED": "先前关闭未经验证",
+      "LIFECYCLE_PENDING": "状态变更进行中",
+      "ENGINE_CHANGED": "检查期间会话已变化",
+      "NOT_LOADED": "引擎未加载",
+      "PROBE_FAILED": "活性探测失败",
+      "PROBE_UNSUPPORTED": "不支持探测",
+      "PROXY_RETIREMENT_PENDING": "等待代理下线",
+      "RESTART_STATE_CHANGED": "状态已变化，请刷新后重试",
+      "RETIREMENT_UNVERIFIED": "关闭未经验证",
+      "RETIREMENT_FAILED": "无法停止浏览器",
+      "START_FAILED": "无法启动替换实例",
+      "START_NOT_READY": "替换实例未就绪",
+      "REPLACEMENT_MISSING": "缺少替换尝试记录",
+      "SESSION_DRAINING": "服务器正在关闭",
+      "LIFECYCLE_BUSY": "另一个操作正在进行",
+      "PROXY_STOP_INTENT": "会话已标记为停止",
+      "INTERRUPTED_RECONCILED": "先前重启已对账"
+    }
+  },
+  "sessionRecovery": {
+    "confirm": "恢复会话?",
+    "pending": "连接中",
+    "required": "需要恢复",
+    "blocked": "无法确认之前的浏览器已关闭。",
+    "remote": "其他服务器",
+    "review": "检查恢复",
+    "recover": "恢复会话",
+    "refresh": "刷新状态",
+    "waiting": "等待验证",
+    "connected": "上次连接",
+    "lease": "租约到期",
+    "observed": "检测到退出",
+    "contact": "请联系管理员",
+    "recoverReconnect": "恢复并重新连接",
+    "identity": {
+      "verified": "已验证配置文件和节点",
+      "legacy": "在此节点找到旧配置文件，首次使用时将记录其身份。",
+      "mismatch": "无法在此节点验证该配置文件。"
+    },
+    "resume": "会话已停止，确认后将恢复。",
+    "clear": "没有冲突的操作。",
+    "localProbe": {
+      "profile": "配置目录",
+      "profileFound": "已找到",
+      "profileMissing": "缺失",
+      "owner": "先前所有者",
+      "ownerAlive": "仍在运行",
+      "ownerDead": "已停止",
+      "ownerUnknown": "未验证",
+      "browser": "浏览器进程",
+      "browserStopped": "无运行实例",
+      "browserRunning": "运行中 ({{count}})",
+      "browserUnknown": "未验证",
+      "verdict": {
+        "NO_BROWSER_OWNER_DEAD": "已找到配置目录且无浏览器运行。恢复将保留已保存凭据并启动一个新浏览器。",
+        "ORPHAN_BROWSER_ALIVE": "先前所有者的浏览器进程仍在运行，已拒绝启动重复实例。",
+        "LIVE_OWNER_OR_BROWSER": "先前所有者或其他浏览器仍在使用此配置，恢复已阻止。",
+        "UNKNOWN_UNVERIFIED": "无法验证本地配置和浏览器状态，恢复保持阻止。",
+        "PROFILE_MISSING_OWNER_DEAD": "未找到已保存的浏览器配置且无运行中的浏览器。清除过期锁后可删除此会话或重新开始。"
+      }
+    },
+    "clearForDelete": "清除锁以便删除"
+  },
+  "historyControls": {
+    "older": "加载更早的500条消息",
+    "refresh": "重新获取",
+    "end": "没有更早的消息",
+    "error": "历史记录不可用",
+    "local": "仅已保存的消息",
+    "resume": "从上次位置继续",
+    "gap": "部分消息已隐藏"
+  },
+  "operationalLogs": {
+    "polling": "轮询",
+    "connected": "已连接",
+    "reconnecting": "正在重连",
+    "pendingStream": "待发送",
+    "ackDelay": "确认延迟",
+    "lastAck": "上次确认",
+    "retries": "重连次数",
+    "lastSweep": "上次清理"
+  },
   "toast": {
     "connectionLost": {
       "title": "服务器连接已断开",

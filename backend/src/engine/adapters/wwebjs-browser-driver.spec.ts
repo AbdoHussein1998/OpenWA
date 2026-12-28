@@ -65,6 +65,25 @@ describe('WwebjsLifecycle browser-neutral driver integration', () => {
     return { lifecycle, host, manager, driver, release, attempt, calls };
   }
 
+  it('proves a rejected profile lease never entered Chromium and refuses reuse', async () => {
+    const fixture = makeFixture();
+    jest.mocked(fixture.manager.acquireProfileLease).mockRejectedValue(new Error('PROFILE_LOCKED'));
+    expect(fixture.lifecycle.captureUnlaunchedAttempt('a')).toBeUndefined();
+    await expect(fixture.lifecycle.initialize()).rejects.toThrow('PROFILE_LOCKED');
+    const handle = fixture.lifecycle.captureUnlaunchedAttempt('a');
+    expect(handle?.attemptId).toBe('chromium-direct-unlaunched:a');
+    await handle!.retire();
+    await expect(fixture.lifecycle.initialize()).rejects.toThrow('BROWSER_ATTEMPT_RETIRED');
+    expect(initialize).not.toHaveBeenCalled();
+  });
+
+  it('never treats a rejected Puppeteer launch as pre-launch proof', async () => {
+    const fixture = makeFixture();
+    initialize.mockRejectedValueOnce(new Error('browser state unknown'));
+    await expect(fixture.lifecycle.initialize()).rejects.toThrow('browser state unknown');
+    expect(fixture.lifecycle.captureUnlaunchedAttempt('a')).toBeUndefined();
+  });
+
   it('uses injected executable, keeps the existing profile, and owns the lease markers', async () => {
     const fixture = makeFixture();
     await fixture.attempt();

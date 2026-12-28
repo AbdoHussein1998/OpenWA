@@ -8,6 +8,10 @@ import { TemplateModule } from '../template/template.module';
 import { ChatMediaModule } from '../chat-media/chat-media.module';
 import { TeamLeaderModule } from '../teamleader/teamleader.module';
 
+import { ChatHistoryService } from './chat-history.service';
+import { ChatHistoryController } from './chat-history.controller';
+import { HistoryAttempt } from './entities/chat-history-attempt.entity';
+import { HistoryAdmission } from './chat-history-admission.service';
 import { Message } from './entities/message.entity';
 import { MessageBatch } from './entities/message-batch.entity';
 import { Session } from '../session/entities/session.entity';
@@ -29,6 +33,7 @@ import { PLUGIN_MESSAGE_PORT } from '../../core/plugins/plugin-host-ports';
       [
         Message,
         MessageBatch,
+        HistoryAttempt,
         Session,
       ],
       'data',
@@ -48,10 +53,13 @@ import { PLUGIN_MESSAGE_PORT } from '../../core/plugins/plugin-host-ports';
   ],
 
   controllers: [
+    ChatHistoryController,
     MessageController,
   ],
 
   providers: [
+    HistoryAdmission,
+    ChatHistoryService,
     MessageService,
     MessageSendService,
     BulkMessageService,

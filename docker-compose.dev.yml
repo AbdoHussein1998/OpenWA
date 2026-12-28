@@ -14,6 +14,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: al-hakim-api-dev
+    hostname: ${API_HOSTNAME:-al-hakim-api-dev}
     stop_grace_period: 45s
     # Container hardening — same posture as production (same Dockerfile/entrypoint).
     security_opt:
@@ -293,6 +294,17 @@ services:
       - SEARCH_PROVIDER=${SEARCH_PROVIDER:-}
       - SEARCH_LIMIT_MAX=${SEARCH_LIMIT_MAX:-}
       - LOG_FORMAT=${LOG_FORMAT:-}
+      - LOG_STREAM_ENABLED=${LOG_STREAM_ENABLED:-}
+      - LOG_STREAM_TRANSPORT=${LOG_STREAM_TRANSPORT:-}
+      - LOG_STREAM_BATCH_INTERVAL_MS=${LOG_STREAM_BATCH_INTERVAL_MS:-}
+      - LOG_STREAM_BATCH_SIZE=${LOG_STREAM_BATCH_SIZE:-}
+      - LOG_STREAM_BATCH_MAX_BYTES=${LOG_STREAM_BATCH_MAX_BYTES:-}
+      - LOG_STREAM_ACK_TIMEOUT_MS=${LOG_STREAM_ACK_TIMEOUT_MS:-}
+      - LOG_STREAM_RECONNECT_MIN_MS=${LOG_STREAM_RECONNECT_MIN_MS:-}
+      - LOG_STREAM_RECONNECT_MAX_MS=${LOG_STREAM_RECONNECT_MAX_MS:-}
+      - LOG_SHUTDOWN_FLUSH_TIMEOUT_MS=${LOG_SHUTDOWN_FLUSH_TIMEOUT_MS:-}
+      - LOG_INDEX_INTERVAL_MS=${LOG_INDEX_INTERVAL_MS:-}
+      - LOG_ARCHIVE_MAINTENANCE_MS=${LOG_ARCHIVE_MAINTENANCE_MS:-}
       - LOG_STORAGE_LEVEL=${LOG_STORAGE_LEVEL:-}
       - LOG_RETENTION_DAYS=${LOG_RETENTION_DAYS:-}
       - LOG_DISK_RETENTION_HOURS=${LOG_DISK_RETENTION_HOURS:-}

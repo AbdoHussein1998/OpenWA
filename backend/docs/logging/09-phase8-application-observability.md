@@ -1,3 +1,5 @@
+> **Current delivery behavior (27 December 2026).** `GET /api/infra/logs/status` now reports transport mode, acknowledgement delay, pending records and bytes, reconnect count and recovery state under `hotStorage.stream`. Transport errors avoid the application logger to prevent recursion. See [streaming and shutdown](10-realtime-streaming-and-shutdown.md).
+
 # Phase 8 — Application-wide observability contract
 
 ## Boundaries and evidence

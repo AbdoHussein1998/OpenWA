@@ -12,7 +12,14 @@ describe('RoleCapabilityPolicy', () => {
     );
   });
 
+  it.each(Object.values(ApiKeyRole))('manual history for %s', role => {
+    expect(RoleCapabilityPolicy.hasCapability(key(role), ApiCapability.CHAT_HISTORY_MANAGE))
+      .toBe(role === ApiKeyRole.ADMIN || role === ApiKeyRole.OPERATOR);
+  });
+
   it.each([
+    ApiCapability.SESSION_RECOVER,
+    ApiCapability.SESSION_RESTART,
     ApiCapability.PROXY_READ,
     ApiCapability.PROXY_CREATE,
     ApiCapability.PROXY_UPDATE,

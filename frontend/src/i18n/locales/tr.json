@@ -1,4 +1,117 @@
 {
+  "sessionRuntime": {
+    "checking": "Kontrol ediliyor…",
+    "fallback": "Liste yenilendi",
+    "reviewAgain": "Tekrar incele",
+    "restart": "Yeniden başlat",
+    "restartConfirmTitle": "Oturum yeniden başlatılsın mı?",
+    "restartConfirmBody": "Mevcut tarayıcı kapatılır ve aynı profil ve proxy ile tek bir yedek başlatılır. Kayıtlı kimlik bilgileri korunur.",
+    "restartConfirmAction": "Yeniden başlatmayı onayla",
+    "cooldown": "{{seconds}} sn sonra tekrar dene",
+    "state": {
+      "connected": "Bağlı",
+      "offline": "Çevrimdışı",
+      "waiting": "Beklemede",
+      "unresponsive": "Yanıt vermiyor",
+      "unknown": "Bilinmiyor",
+      "remote": "Başka düğümde",
+      "required": "Kurtarma gerekli"
+    },
+    "op": {
+      "stopping": "Tarayıcı durduruluyor…",
+      "verifying": "Kapanış doğrulanıyor…",
+      "starting": "Yedek başlatılıyor…",
+      "connected": "Yeniden başlatıldı",
+      "pairing_required": "Eşleştirme gerekli",
+      "failed": "Yeniden başlatma başarısız",
+      "blocked": "Yeniden başlatma engellendi",
+      "interrupted": "Yeniden başlatma kesildi",
+      "launched": "Yedek başlatıldı"
+    },
+    "reason": {
+      "OWNED_ELSEWHERE": "Başka bir düğümde çalışıyor",
+      "RECOVERY_REQUIRED": "Önceki kapanış doğrulanmadı",
+      "LIFECYCLE_PENDING": "Durum değişikliği sürüyor",
+      "ENGINE_CHANGED": "Kontrol sırasında oturum değişti",
+      "NOT_LOADED": "Motor yüklenmedi",
+      "PROBE_FAILED": "Kontrol başarısız oldu",
+      "PROBE_UNSUPPORTED": "Kontrol desteklenmiyor",
+      "PROXY_RETIREMENT_PENDING": "Proxy kapanışı bekleniyor",
+      "RESTART_STATE_CHANGED": "Durum değişti; yenileyip tekrar deneyin",
+      "RETIREMENT_UNVERIFIED": "Kapanış doğrulanmadı",
+      "RETIREMENT_FAILED": "Tarayıcı durdurulamadı",
+      "START_FAILED": "Yedek başlatılamadı",
+      "START_NOT_READY": "Yedek hazır duruma geçmedi",
+      "REPLACEMENT_MISSING": "Yedek denemesi eksik",
+      "SESSION_DRAINING": "Sunucu kapanıyor",
+      "LIFECYCLE_BUSY": "Başka bir işlem sürüyor",
+      "PROXY_STOP_INTENT": "Oturum durduruldu olarak işaretli",
+      "INTERRUPTED_RECONCILED": "Önceki yeniden başlatma uzlaştırıldı"
+    }
+  },
+  "sessionRecovery": {
+    "confirm": "Oturumu kurtar?",
+    "pending": "Bağlanıyor…",
+    "required": "Kurtarma gerekli",
+    "blocked": "Önceki tarayıcının kapandığı doğrulanamadı.",
+    "remote": "Başka sunucu",
+    "review": "İncele",
+    "recover": "Oturumu kurtar",
+    "refresh": "Yenile",
+    "waiting": "Doğrulama bekleniyor",
+    "connected": "Son bağlantı",
+    "lease": "Kira bitişi",
+    "observed": "Kapanış gözlendi",
+    "contact": "Yöneticiye başvurun",
+    "recoverReconnect": "Kurtar ve yeniden bağlan",
+    "identity": {
+      "verified": "Profil ve düğüm doğrulandı",
+      "legacy": "Bu düğümde eski bir profil bulundu. İlk kullanımda kimliği kaydedilecek.",
+      "mismatch": "Profil bu düğümde doğrulanamadı."
+    },
+    "resume": "Oturum durduruldu. Sürdürmek için onaylayın.",
+    "clear": "Çakışan işlem yok.",
+    "localProbe": {
+      "profile": "Profil dizini",
+      "profileFound": "Bulundu",
+      "profileMissing": "Eksik",
+      "owner": "Önceki sahip",
+      "ownerAlive": "Hâlâ çalışıyor",
+      "ownerDead": "Durduruldu",
+      "ownerUnknown": "Doğrulanmadı",
+      "browser": "Tarayıcı işlemi",
+      "browserStopped": "Çalışan yok",
+      "browserRunning": "Çalışıyor ({{count}})",
+      "browserUnknown": "Doğrulanmadı",
+      "verdict": {
+        "NO_BROWSER_OWNER_DEAD": "Profil bulundu ve çalışan tarayıcı yok. Kurtarma kayıtlı kimlik bilgilerini korur ve tek bir yeni tarayıcı başlatır.",
+        "ORPHAN_BROWSER_ALIVE": "Önceki sahibe ait bir tarayıcı hâlâ çalışıyor. Çift tarayıcı başlatma reddedildi.",
+        "LIVE_OWNER_OR_BROWSER": "Önceki sahip veya başka bir tarayıcı bu profili hâlâ kullanıyor. Kurtarma engellendi.",
+        "UNKNOWN_UNVERIFIED": "Yerel profil ve tarayıcı durumu doğrulanamadı. Kurtarma engelli kalıyor.",
+        "PROFILE_MISSING_OWNER_DEAD": "Kayıtlı tarayıcı profili bulunamadı ve çalışan tarayıcı yok. Bu oturumu silmek veya sıfırdan başlamak için eski kilidi temizleyin."
+      }
+    },
+    "clearForDelete": "Silmek için kilidi temizle"
+  },
+  "historyControls": {
+    "older": "500 eski mesaj yükle",
+    "refresh": "Yenile",
+    "end": "Eski mesaj yok",
+    "error": "Geçmiş kullanılamıyor",
+    "local": "Yalnızca kayıtlı mesajlar",
+    "resume": "Kaldığın yerden devam et",
+    "gap": "Bazı mesajlar gizli"
+  },
+  "operationalLogs": {
+    "polling": "Yoklama",
+    "connected": "Bağlı",
+    "reconnecting": "Yeniden bağlanıyor",
+    "pendingStream": "Bekliyor",
+    "ackDelay": "Onay süresi",
+    "lastAck": "Son onay",
+    "retries": "Yeniden bağlantılar",
+    "lastSweep": "Son temizlik"
+  },
   "toast": {
     "connectionLost": {
       "title": "Sunucu Bağlantısı Kesildi",

@@ -1,0 +1,9 @@
+services:
+  al-hakim-api:
+    volumes:
+      - type: bind
+        source: ${OPENWA_EXIT_DIRECTORY:?absolute trusted host directory required}
+        target: /run/openwa-exits
+        read_only: true
+        bind:
+          create_host_path: false

@@ -186,11 +186,14 @@ function installFetchStub(): void {
     if (method === 'GET' && path === `/api/sessions/${SESSION.id}/contacts`) {
       return Promise.resolve(jsonResponse([CONTACT]));
     }
-    if (method === 'GET' && path.startsWith(`/api/sessions/${SESSION.id}/messages?`)) {
+    if ((path.endsWith("/window") || path.endsWith("/window/fill"))) {
       return Promise.resolve(
-        jsonResponse({ messages: [DB_MESSAGE, OMITTED_MEDIA_MESSAGE, OMITTED_MEDIA_MESSAGE_2], total: 3 }),
+        jsonResponse({ messages: [DB_MESSAGE, OMITTED_MEDIA_MESSAGE, OMITTED_MEDIA_MESSAGE_2], oldestCursor: DB_MESSAGE.id, total: 3 }),
       );
     }
+    if(path.endsWith('/history-actions/older')) return Promise.resolve(jsonResponse({messages:[{...DB_MESSAGE,id:'historic',waMessageId:'historic',body:'older fixture'}],oldestCursor:'historic'}));
+    if(path.endsWith('/history-actions/refetch')) return Promise.resolve(jsonResponse({messages:[DB_MESSAGE],oldestCursor:DB_MESSAGE.id}));
+    if(path.endsWith('/history-actions')) return Promise.resolve(jsonResponse({ready:true,remaining:3,serverNow:Date.now(),refetchUntil:0,olderUntil:0}));
     // The media route answers bytes, not JSON — Content-Disposition: attachment.
     if (method === 'GET' && (path === MEDIA_PATH || path === MEDIA_PATH_2)) {
       const bytes = () => new Response(new Blob(['jpeg-bytes']), { status: 200 });
@@ -277,7 +280,7 @@ test('stored messages appear while WhatsApp history is pending and leaving cance
   const original = globalThis.fetch;
   let pending: AbortSignal | null | undefined;
   globalThis.fetch = (input, init) => {
-    if (String(input).includes('/history?')) {
+    if (String(input).includes('/window/fill')) {
       pending = init?.signal;
       return new Promise<Response>((_, reject) => {
         init?.signal?.addEventListener('abort', () => reject(new Error('cancelled')), { once: true });
@@ -551,4 +554,19 @@ test('two media downloads in flight do not clobber each other', async () => {
     true,
     "B's download was still open — A settling must not re-enable it",
   );
+});
+
+test('manual actions retain older rows across refetch', async()=>{
+ const {screen,fireEvent,waitFor}=rtl;
+ renderChats();
+ fireEvent.click(await screen.findByText('Alice'));
+ const older=await screen.findByRole('button',{name:/Load 500 older/});
+ await waitFor(()=>assert.equal((older as HTMLButtonElement).disabled,false));
+ fireEvent.click(older);
+ await screen.findByText('older fixture');
+ const refresh=screen.getByRole('button',{name:/Refetch/});
+ await waitFor(()=>assert.equal((refresh as HTMLButtonElement).disabled,false));
+ fireEvent.click(refresh);
+ await waitFor(()=>assert.equal((refresh as HTMLButtonElement).disabled,false));
+ assert.ok(screen.getByText('older fixture'));
 });

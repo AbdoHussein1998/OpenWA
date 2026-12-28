@@ -165,6 +165,8 @@ export enum AuditAction {
 
   SESSION_CREATED = 'session_created',
 
+  SESSION_RESTART_RESULT = 'session_restart_result',
+  SESSION_RECOVERED = 'session_recovered',
   SESSION_STARTED = 'session_started',
 
   SESSION_STOPPED = 'session_stopped',

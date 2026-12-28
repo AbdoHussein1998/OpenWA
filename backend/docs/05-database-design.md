@@ -11,8 +11,12 @@ Entity columns are **camelCase** across both connections. The exception is **`me
 
 ## Operational Logging Storage & Retention
 
+See the [logging table guide for investigating agents](logging/12-logging-tables-and-agent-diagnostics.md) for each table's purpose, join keys, example queries and interpretation.
+
+[Real-time ingestion](logging/10-realtime-streaming-and-shutdown.md) targets the notified file on the shared `data` connection. Event insertion and checkpoint advancement are atomic. Socket acknowledgement follows commit. No new table or migration is required. Recovery, shutdown and polling fallback can still scan the directory.
+
 - All 8 logging entities live under `backend/src/modules/logging/entities/` on the shared `data` connection (same TypeORM style as `Session` and `Message`), created by dual-dialect migration `1798040000000-AddApplicationLoggingTables.ts`.
-- Local NDJSON spool files serve solely as a crash-safe write buffer capped at **24 hours on disk** (`LOG_DISK_RETENTION_HOURS=24`) and unlinked once committed into `log_events` and `log_archives`.
+- Local NDJSON spool files serve solely as a crash-safe write buffer with a **24-hour cleanup policy** (`LOG_DISK_RETENTION_HOURS=24`) and unlinked once committed into `log_events` and `log_archives`.
 - All log levels (`fatal` through `trace`) are persisted by default (`LOG_STORAGE_LEVEL=trace`).
 - Database rows live for **6 months** (`LOG_RETENTION_DAYS=180`), truncated every 6 months via PostgreSQL `pg_cron` job `al_hakim_log_truncate_6m` (`0 0 1 */6 *`) when available, or rolling batched DELETE fallback otherwise.
 - All 8 logging tables are excluded from `/api/infra/data/export` via `EXPORT_TABLE_EXCLUSIONS`.
@@ -625,3 +629,11 @@ CREATE TABLE "team_leaders" (
   "updatedAt" timestamp NOT NULL
 );
 ```
+
+## Chat history controls
+
+The data table chat_history_attempts uses a nullable unique active session key and indexes on sessionId plus started and on started alone. It stores quota and audit state independently of messages. See [operations](chat-history-operations.md).
+
+## Session recovery records
+
+Data migration 1798047200000 adds session_runtime_bindings keyed by browserId and indexed by attemptId. Each observed direct launch stores its session, process incarnation, fingerprint and binding time before launch. session_recovery_operations uses requestId for idempotency and stores the actor, reviewed revision, completion time, result, evidence and audit delivery flag. Neither table backfills historical attempts. Preserve both with the runtime ledger. See [recovery operations](session-recovery-runbook.md).

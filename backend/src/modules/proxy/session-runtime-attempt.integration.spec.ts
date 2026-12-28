@@ -1,3 +1,9 @@
+import { SessionRestartService } from '../session/session-restart.service';
+import { SessionRestartOperation } from '../session/entities/session-restart-operation.entity';
+import { AddSessionRestarts1798048000000 } from '../../database/migrations/1798048000000-AddSessionRestarts';
+import { RecoveryOperation, RuntimeBinding } from './entities/runtime-binding.entity';
+import { AddSessionRecoveryEvidence1798047200000 } from '../../database/migrations/1798047200000-AddSessionRecoveryEvidence';
+import * as evidence from './runtime-evidence';
 import { ConfigService } from '@nestjs/config';
 import { fork } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -38,7 +44,7 @@ describe('durable session runtime attempts', () => {
   beforeEach(async () => {
     oldFlag = process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED;
     process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED = 'true';
-    const entities = [Session,Proxy,ProxyOperation,ProxyReconfigurationJob,SessionRuntimeAttempt];
+    const entities = [SessionRestartOperation,RecoveryOperation,RuntimeBinding,Session,Proxy,ProxyOperation,ProxyReconfigurationJob,SessionRuntimeAttempt];
     if (postgres) {
       schema = 'attempt_test_' + randomUUID().replace(/-/g, '');
       ds = await new DataSource({type:'postgres', entities, schema, synchronize:false,
@@ -59,6 +65,8 @@ describe('durable session runtime attempts', () => {
       "createdAt" ${created} NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" ${created} NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
     await ds.transaction(manager => new AddManagedProxyFoundation1789614000000().up(manager.queryRunner!));
     await ds.transaction(manager => new AddSessionRuntimeAttempts1789617600000().up(manager.queryRunner!));
+    await ds.transaction(manager=>new AddSessionRecoveryEvidence1798047200000().up(manager.queryRunner!));
+    await ds.transaction(manager=>new AddSessionRestarts1798048000000().up(manager.queryRunner!));
     ledger = new SessionRuntimeAttemptService(ds);
     ownership = new SessionOwnershipService(ds.getRepository(Session),new ConfigService({session:{nodeId:'fixture-owner'}}),ledger);
     const context = {capture: () => ({runtime:{engine:'baileys',key:'fixture',runtimeKind:null,retirementKind:'baileys'},support:()=> 'verified'}),
@@ -279,6 +287,109 @@ describe('durable session runtime attempts', () => {
     expect(await ledger.hasHistory(ds.manager,id)).toBe(false);
   });
 
+  it('requires exact external evidence and consumes it once',async()=>{
+    const id=await session();
+    const first=await admit(id);
+    await ledger.activate(first);
+    const now=Date.now();
+    const repo=ds.getRepository(SessionRuntimeAttempt);
+    await repo.update(first.id,{runtimeKind:'chromium-direct',reservedAt:new Date(now-4000)});
+    const row=await repo.findOneByOrFail({id:first.id});
+    await ds.getRepository(Session).update(id,{claimedAt:new Date(now-5000),leaseExpiresAt:new Date(now-500),lifecycleIntent:'RUN',status:SessionStatus.READY});
+    const recovery=new SessionCrashRecovery(ds.getRepository(Session),'runtime:'+randomUUID());
+    const old=process.env.SESSION_RECOVERY_MODE;
+    const spy=jest.spyOn(evidence,'readExit').mockResolvedValue({incarnation:row.incarnation,container:'a'.repeat(64),
+      daemon:'fixture',started:now-10000,finished:now-1000,observed:now});
+    try{
+      process.env.SESSION_RECOVERY_MODE='verified';
+      expect(await recovery.recover(id)).toBe('RUNTIME_UNVERIFIED');
+      const browserId=randomUUID();
+      await ds.getRepository(RuntimeBinding).insert({sessionId:id,browserId,attemptId:first.id,incarnation:row.incarnation,
+        fingerprint:row.providerFingerprint,boundAt:String(now-3000)});
+      process.env.SESSION_RECOVERY_MODE='observe';
+      expect(await recovery.recover(id)).toBe('RUNTIME_UNVERIFIED');
+      process.env.SESSION_RECOVERY_MODE='verified';
+      const review=await recovery.review(id,'admin');
+      expect(review.eligible).toBe(true);
+      const command={revision:review.revision!,requestId:randomUUID()};
+      await expect(recovery.review(id,'other',command)).rejects.toThrow();
+      expect(await ds.getRepository(RecoveryOperation).count()).toBe(0);
+      await expect(recovery.review(id,'admin',command,()=>true)).rejects.toThrow();
+      expect(await recovery.review(id,'admin',command)).toMatchObject({result:'RECOVERED',operationId:command.requestId});
+      expect(await recovery.review(id,'admin',command,()=>true)).toMatchObject({result:'RECOVERED',replayed:true});
+      expect(await ds.getRepository(RecoveryOperation).count()).toBe(1);
+      expect((await repo.findOneByOrFail({id:first.id})).retirementReference).toBe('chromium-direct:'+browserId);
+    }finally{spy.mockRestore();if(old===undefined) delete process.env.SESSION_RECOVERY_MODE;else process.env.SESSION_RECOVERY_MODE=old;}
+  });
+  it('allows one recovery across two independent workers', async () => {
+    const id = await session();
+    const attempt = await admit(id);
+    await ledger.activate(attempt);
+    await retire(attempt);
+    await ds.getRepository(Session).update(id, {
+      claimedAt: new Date(Date.now()-5000), leaseExpiresAt: new Date(Date.now()-500),
+    });
+    const workers = [1,2].map(() => fork(join(__dirname,'../../../scripts/proxy-restart-worker.cjs'), [], {
+      execArgv: [], env: {...process.env, SESSION_RECOVERY_MODE:'off'},
+    }));
+    let ready = 0;
+    try {
+      const results = await Promise.all(workers.map(worker => new Promise<string>((resolve,reject) => {
+        let outcome: string | undefined;
+        const timer = setTimeout(() => worker.kill(), 60000);
+        worker.once('error', reject);
+        worker.once('exit', code => {
+          clearTimeout(timer);
+          if(code===0 && outcome) resolve(outcome);
+          else reject(new Error('Recovery worker exited without a result'));
+        });
+        worker.on('message', (message:string) => {
+          if (message !== 'ready') outcome = message;
+          else if (++ready === workers.length) workers.forEach(child => child.send('go'));
+        });
+        worker.send({options:{...ds.options,entities:undefined},stage:'recover',id});
+      })));
+      expect(results.sort()).toEqual(['RECOVERED','UNCHANGED']);
+      expect(await ds.getRepository(Session).findOneByOrFail({id})).toMatchObject({
+        status:SessionStatus.DISCONNECTED, nodeId:null, phone:'123',
+      });
+    } finally {
+      for (const worker of workers) if (worker.exitCode === null) worker.kill();
+    }
+  },75000);
+
+  it('advances beyond a full page of blocked sessions', async () => {
+    const sessions = ds.getRepository(Session);
+    const expires = new Date(Date.now() - 1000);
+    await sessions.insert(Array.from({length:64}, (_,i) => ({
+      id: 'blocked-'+i, name: 'blocked-'+i, nodeId: 'unknown', leaseExpiresAt: expires,
+    })));
+    await sessions.insert({id:'later',name:'later',everStarted:false,nodeId:'runtime:'+randomUUID(),
+      claimedAt:new Date(Date.now()-5000),leaseExpiresAt:expires});
+    const recovery = new SessionCrashRecovery(sessions,'runtime:'+randomUUID());
+    const restored = jest.fn();
+    expect(await recovery.scanPage(restored)).toEqual({OWNER_FENCED:64});
+    expect(restored).not.toHaveBeenCalled();
+    expect(await recovery.scanPage(restored)).toEqual({RECOVERED:1});
+    expect(restored).toHaveBeenCalledWith('later');
+  });
+
+  it('emits one delayed restore after verified retirement and lease expiry', async () => {
+    const id = await session();
+    const attempt = await admit(id);
+    await ledger.activate(attempt);
+    await retire(attempt);
+    const sessions = ds.getRepository(Session);
+    const recovery = new SessionCrashRecovery(sessions,'runtime:'+randomUUID());
+    const restored = jest.fn();
+    await recovery.scanPage(restored);
+    expect(restored).not.toHaveBeenCalled();
+    await sessions.update(id,{claimedAt:new Date(Date.now()-5000),leaseExpiresAt:new Date(Date.now()-500)});
+    await recovery.scanPage(restored);
+    await recovery.scanPage(restored);
+    expect(restored).toHaveBeenCalledTimes(1);
+    expect(restored).toHaveBeenCalledWith(id);
+  });
   async function session() {
     const id = randomUUID();
     await ds.getRepository(Session).insert({id,name:id,everStarted:false,phone:'123'});
@@ -292,6 +403,35 @@ describe('durable session runtime attempts', () => {
     await ledger.beginRetirement(attempt,ref);
     await ledger.finishRetirement(attempt,ref);
   }
+  it.each([false,true])('controlled restart persists one operation and requires retirement %s',async success=>{
+    const id=await session();
+    let current=await admit(id);
+    await ledger.activate(current);
+    const first=current.id;
+    const audit={logInfo:jest.fn()};
+    const service={
+      restartTarget:()=>current,isProxyLifecycleBusy:()=>false,
+      restartOwned:jest.fn(async (_id:string,_old:string,_gen:number,_v:number,verified:()=>Promise<void>)=>{
+        if(success)await retire(current);
+        await verified();
+        current=await admit(id);
+        await ledger.activate(current);
+      }),
+    };
+    const coordinator=new SessionRestartService(ds,service as never,audit as never);
+    const cmd={requestId:randomUUID(),revision:(await coordinator.review(id,'admin')).revision!};
+    await expect(coordinator.submit(id,'other',cmd)).rejects.toThrow();
+    const requests=await Promise.all([coordinator.submit(id,'admin',cmd),coordinator.submit(id,'admin',cmd)]);
+    expect(requests[0].operationId).toBe(requests[1].operationId);
+    for(let i=0;i<100&&!audit.logInfo.mock.calls.length;i++)await new Promise(r=>setTimeout(r,20));
+    expect(service.restartOwned).toHaveBeenCalledTimes(1);
+    expect(audit.logInfo).toHaveBeenCalledTimes(1);
+    expect(current.id===first).toBe(!success);
+    expect(await coordinator.read(id,cmd.requestId)).toMatchObject({active:false,state:success?'launched':'blocked'});
+    const fresh=await coordinator.review(id,'admin');
+    await expect(coordinator.submit(id,'admin',{requestId:randomUUID(),revision:fresh.revision!})).rejects.toMatchObject({status:429});
+  });
+
   it('tracks repeated launches, persists STOP, and preserves lineage when enrollment is disabled', async () => {
     const id = await session();
     const first = await admit(id);
@@ -529,5 +669,252 @@ describe('durable session runtime attempts', () => {
     expect(await ledger.hasRetiredLineage(ds.manager,id)).toBe(false);
     await admit(await session());
     await expect(ds.transaction(manager => new AddSessionRuntimeAttempts1789617600000().down(manager.queryRunner!))).rejects.toThrow('RUNTIME_ATTEMPT_HISTORY_PREVENTS_DOWNGRADE');
+  });
+
+  it('serializes restart operations, isolates a second session, and supports migration down/up', async () => {
+    const a = await session();
+    const b = await session();
+    const owner = ownership.nodeId;
+    const now = new Date();
+    await ds.getRepository(Session).update(a, { nodeId: owner, claimedAt: now, leaseExpiresAt: new Date(now.getTime() + 60_000), status: SessionStatus.READY });
+    let currentA = await admit(a);
+    await ledger.activate(currentA);
+    const predB = await admit(b);
+    await ledger.activate(predB);
+
+    const restartService = new SessionRestartService(
+      ds,
+      {
+        restartTarget: (id: string) => id === a ? currentA : undefined,
+        isProxyLifecycleBusy: () => false,
+        restartOwned: jest.fn(async (id: string, _pred: string, _g: number, _v: number, retired: () => Promise<void>, verifying?: () => Promise<void>) => {
+          await retire(currentA);
+          await verifying?.();
+          await retired();
+          currentA = await admit(id);
+          await ledger.activate(currentA);
+        }),
+      } as never,
+      { logInfo: jest.fn().mockResolvedValue(undefined) } as never,
+    );
+
+    const review = await restartService.review(a, 'admin-1');
+    const req1 = randomUUID();
+    const req2 = randomUUID();
+    const outcomes = await Promise.allSettled([
+      restartService.submit(a, 'admin-1', { requestId: req1, revision: review.revision! }),
+      restartService.submit(a, 'admin-1', { requestId: req2, revision: review.revision! }),
+    ]);
+    expect(outcomes.filter(o => o.status === 'fulfilled')).toHaveLength(1);
+    expect(outcomes.filter(o => o.status === 'rejected')).toHaveLength(1);
+    expect(await ds.getRepository(SessionRuntimeAttempt).countBy({ sessionId: b, state: 'ACTIVE' })).toBe(1);
+
+    const winningId = outcomes[0].status === 'fulfilled' ? req1 : req2;
+    for (let i = 0; i < 40; i++) {
+      if (!(await restartService.read(a, winningId)).active) break;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    await ds.transaction(m => new AddSessionRestarts1798048000000().down(m.queryRunner!));
+    await ds.transaction(m => new AddSessionRestarts1798048000000().up(m.queryRunner!));
+    expect(await ds.getRepository(SessionRestartOperation).count()).toBe(0);
+  });
+
+  it('retires only a matching direct pre-launch reservation and permits another admission', async () => {
+    const sessionId = await session();
+    const original = await admit(sessionId);
+    const attempt = {...original, kind:'chromium-direct' as const};
+    const attempts = ds.getRepository(SessionRuntimeAttempt);
+    await attempts.update(attempt.id, {runtimeKind:attempt.kind});
+    const proof = 'chromium-direct-unlaunched:' + attempt.id;
+    await expect(ledger.beginRetirement(attempt, 'chromium-direct-unlaunched:' + randomUUID())).rejects.toThrow();
+    await ledger.beginRetirement(attempt,proof);
+    await ledger.finishRetirement(attempt,proof);
+    await ownership.release(sessionId);
+    expect(await ownership.claim(sessionId)).toBe(true);
+    const replacement = await admit(sessionId);
+    await ledger.activate(replacement);
+    await attempts.update(replacement.id, {runtimeKind:attempt.kind});
+    await expect(ledger.beginRetirement({...replacement,kind:attempt.kind},
+      'chromium-direct-unlaunched:' + replacement.id)).rejects.toThrow();
+    expect(await attempts.countBy({sessionId,state:'ACTIVE'})).toBe(1);
+  });
+
+  it('recovers a stopped same-node reservation only on explicit reconnect and fences competing starts', async () => {
+    const id = randomUUID(), incarnation = randomUUID(), attemptId = randomUUID();
+    const ownerId = 'runtime:' + incarnation;
+    const repo = ds.getRepository(Session);
+    const attempts = ds.getRepository(SessionRuntimeAttempt);
+    await repo.insert({id, name:id, phone:'123', status:SessionStatus.FAILED, lifecycleIntent:'STOP',
+      everStarted:true, lifecycleGeneration:3, proxyConfigVersion:0, nodeId:ownerId,
+      claimedAt:new Date(Date.now()-120000), leaseExpiresAt:new Date(Date.now()-50000)});
+    await attempts.insert({id:attemptId, sessionId:id, ownerId, incarnation, lifecycleGeneration:2,
+      proxyConfigVersion:0, runtimeKind:'chromium-direct', providerFingerprint:'local',
+      retirementKind:'chromium-direct', state:'RESERVED', retirementReference:null,
+      reservedAt:new Date(Date.now()-100000), retiredAt:null});
+    const env = jest.replaceProperty(process, 'env', { ...process.env, SESSION_RECOVERY_MODE:'local-single-node' });
+    const probe = jest.fn().mockResolvedValue({verdict:'NO_BROWSER_OWNER_DEAD', profilePresent:true,
+      ownerAlive:false,browserRunning:false,browserCount:0});
+    const recovery = new SessionCrashRecovery(repo, ownership.nodeId, probe);
+    try {
+      expect(await recovery.recover(id)).toBe('RUNTIME_UNVERIFIED');
+      expect(probe).not.toHaveBeenCalled();
+      for (const mismatch of [{lifecycleGeneration:1}, {proxyConfigVersion:1}, {ownerId:'runtime:'+randomUUID()}]) {
+        await attempts.update(attemptId, mismatch);
+        expect((await recovery.review(id,'admin')).eligible).toBe(false);
+        await attempts.update(attemptId, {lifecycleGeneration:2,proxyConfigVersion:0,ownerId});
+      }
+      const review = await recovery.review(id,'admin');
+      expect(review).toMatchObject({eligible:true,canReconnect:true,stopped:true});
+      const command = {requestId:randomUUID(),revision:review.revision!};
+      expect((await recovery.review(id,'admin',command)).eligible).toBe(false);
+      expect((await attempts.findOneByOrFail({id:attemptId})).state).toBe('RESERVED');
+      const explicit = {...command,reconnect:true as const};
+      expect((await recovery.review(id,'admin',explicit)).result).toBe('RECOVERED');
+      expect(await recovery.review(id,'admin',explicit)).toMatchObject({replayed:true});
+      expect(await repo.findOneByOrFail({id})).toMatchObject({lifecycleIntent:'STOP',lifecycleGeneration:3,
+        status:SessionStatus.DISCONNECTED,phone:'123',nodeId:null});
+      expect((await recovery.review(id,'admin')).canReconnect).toBe(true);
+      expect(await ownership.claim(id)).toBe(true);
+      const other = new SessionOwnershipService(repo,undefined,new SessionRuntimeAttemptService(ds));
+      expect(await other.claim(id)).toBe(false);
+      await resolver.prepareUserStart(id, ownership.nodeId);
+      expect(await resolver.resolve(id)).toMatchObject({lifecycleIntent:'RUN',lifecycleGeneration:4});
+    } finally { env.restore(); }
+  });
+
+  it('recovers an unbound same-node chromium-direct attempt only when owner is dead and no browser runs', async () => {
+    const id = randomUUID();
+    const oldOwner = 'runtime:' + randomUUID();
+    const oldIncarnation = oldOwner.slice(8);
+    const attemptId = randomUUID();
+    const now = new Date();
+    const oldClaim = new Date(now.getTime() - 120_000);
+    const expiredLease = new Date(now.getTime() - 60_000);
+    const sessionName = 'local-' + id.slice(0, 8);
+    await ds.getRepository(Session).insert({
+      id,
+      name: sessionName,
+      status: SessionStatus.READY,
+      phone: '201100000000',
+      everStarted: true,
+      lifecycleIntent: 'RUN',
+      lifecycleGeneration: 1,
+      proxyConfigVersion: 1,
+      nodeId: oldOwner,
+      claimedAt: oldClaim,
+      leaseExpiresAt: expiredLease,
+    });
+    await ds.getRepository(SessionRuntimeAttempt).insert({
+      id: attemptId,
+      sessionId: id,
+      ownerId: oldOwner,
+      incarnation: oldIncarnation,
+      lifecycleGeneration: 1,
+      proxyConfigVersion: 1,
+      runtimeKind: 'chromium-direct',
+      providerFingerprint: 'fp-local',
+      retirementKind: 'chromium-direct',
+      retirementReference: null,
+      state: 'ACTIVE',
+      reservedAt: new Date(oldClaim.getTime() + 1000),
+      retiredAt: null,
+    });
+
+    const probe = jest.fn();
+    const env = jest.replaceProperty(process, 'env', { ...process.env, SESSION_RECOVERY_MODE: 'local-single-node' });
+    const recovery = new SessionCrashRecovery(ds.getRepository(Session), ownership.nodeId, probe);
+    try {
+      // Automatic scan never recovers via local-single-node.
+      probe.mockResolvedValue({ verdict: 'NO_BROWSER_OWNER_DEAD', profilePresent: true, ownerAlive: false, browserRunning: false, browserCount: 0 });
+      expect(await recovery.recover(id)).toBe('RUNTIME_UNVERIFIED');
+
+      // Orphan browser / live owner / unknown stay blocked.
+      for (const verdict of ['ORPHAN_BROWSER_ALIVE', 'LIVE_OWNER_OR_BROWSER', 'UNKNOWN_UNVERIFIED'] as const) {
+        probe.mockResolvedValue({ verdict, profilePresent: true, ownerAlive: false, browserRunning: verdict !== 'UNKNOWN_UNVERIFIED', browserCount: verdict === 'ORPHAN_BROWSER_ALIVE' ? 1 : 0 });
+        const blocked = await recovery.review(id, 'admin-1');
+        expect(blocked).toMatchObject({ eligible: false, result: 'RUNTIME_UNVERIFIED', localProbe: { verdict } });
+      }
+
+      // Clean review -> flip to orphan before POST -> must reject with 409 and keep attempt ACTIVE.
+      probe.mockResolvedValue({ verdict: 'NO_BROWSER_OWNER_DEAD', profilePresent: true, ownerAlive: false, browserRunning: false, browserCount: 0 });
+      const review = await recovery.review(id, 'admin-1');
+      expect(review.eligible).toBe(true);
+      expect(review.revision).toBeDefined();
+      probe.mockResolvedValue({ verdict: 'ORPHAN_BROWSER_ALIVE', profilePresent: true, ownerAlive: false, browserRunning: true, browserCount: 1 });
+      await expect(recovery.review(id, 'admin-1', { requestId: randomUUID(), revision: review.revision! })).resolves.toMatchObject({ result: 'RUNTIME_UNVERIFIED', eligible: false });
+      expect((await ds.getRepository(SessionRuntimeAttempt).findOneByOrFail({ id: attemptId })).state).toBe('ACTIVE');
+
+      // NODE_URL disables local-single-node even with clean probe.
+      process.env.NODE_URL = 'http://peer.internal';
+      probe.mockResolvedValue({ verdict: 'NO_BROWSER_OWNER_DEAD', profilePresent: true, ownerAlive: false, browserRunning: false, browserCount: 0 });
+      expect((await recovery.review(id, 'admin-1')).eligible).toBe(false);
+      delete process.env.NODE_URL;
+
+      // Clean GET + POST retires attempt with chromium-direct-local:<requestId>, preserves phone & RUN, allows single claim.
+      const requestId = randomUUID();
+      const recovered = await recovery.review(id, 'admin-1', { requestId, revision: review.revision! });
+      expect(recovered).toMatchObject({ result: 'RECOVERED', operationId: requestId, status: SessionStatus.DISCONNECTED });
+      const retired = await ds.getRepository(SessionRuntimeAttempt).findOneByOrFail({ id: attemptId });
+      expect(retired.state).toBe('RETIRED');
+      expect(retired.retirementReference).toBe(`chromium-direct-local:${requestId}`);
+      expect(await ds.getRepository(Session).findOneByOrFail({ id })).toMatchObject({
+        name: sessionName, phone: '201100000000', lifecycleIntent: 'RUN', nodeId: null, status: SessionStatus.DISCONNECTED,
+      });
+      const op = await ds.getRepository(RecoveryOperation).findOneByOrFail({ requestId });
+      expect(JSON.parse(op.evidence)).toMatchObject({ source: 'same_node_verified', verdict: 'NO_BROWSER_OWNER_DEAD', browserRunning: false });
+      expect(await recovery.review(id, 'admin-1', { requestId, revision: review.revision! })).toMatchObject({ result: 'RECOVERED', replayed: true });
+      expect(await ownership.claim(id)).toBe(true);
+    } finally {
+      env.restore();
+    }
+  });
+
+  it('clears a missing-profile session to STOP and lets single-node deletion remove retired prior-incarnation history', async () => {
+    const id = randomUUID();
+    const oldOwner = 'runtime:' + randomUUID();
+    const oldIncarnation = oldOwner.slice(8);
+    const attemptId = randomUUID();
+    const now = new Date();
+    const oldClaim = new Date(now.getTime() - 120_000);
+    const name = 'missing-' + id.slice(0, 8);
+    await ds.getRepository(Session).insert({
+      id, name, status: SessionStatus.READY, phone: '201100000001', everStarted: true,
+      lifecycleIntent: 'RUN', lifecycleGeneration: 1, proxyConfigVersion: 1,
+      nodeId: oldOwner, claimedAt: oldClaim, leaseExpiresAt: new Date(now.getTime() - 60_000),
+    });
+    await ds.getRepository(SessionRuntimeAttempt).insert({
+      id: attemptId, sessionId: id, ownerId: oldOwner, incarnation: oldIncarnation,
+      lifecycleGeneration: 1, proxyConfigVersion: 1, runtimeKind: 'chromium-direct',
+      providerFingerprint: 'fp-missing', retirementKind: 'chromium-direct', retirementReference: null,
+      state: 'ACTIVE', reservedAt: new Date(oldClaim.getTime() + 1000), retiredAt: null,
+    });
+    const probe = jest.fn().mockResolvedValue({
+      verdict: 'PROFILE_MISSING_OWNER_DEAD', profilePresent: false, ownerAlive: false, browserRunning: false, browserCount: 0,
+    });
+    const env = jest.replaceProperty(process, 'env', { ...process.env, SESSION_RECOVERY_MODE: 'local-single-node' });
+    const recovery = new SessionCrashRecovery(ds.getRepository(Session), ownership.nodeId, probe);
+    try {
+      const review = await recovery.review(id, 'admin-1');
+      expect(review).toMatchObject({ eligible: true, localProbe: { verdict: 'PROFILE_MISSING_OWNER_DEAD' } });
+      const reqId = randomUUID();
+      const cleared = await recovery.review(id, 'admin-1', { requestId: reqId, revision: review.revision! });
+      expect(cleared).toMatchObject({ result: 'RECOVERED', status: SessionStatus.DISCONNECTED, localProbe: { verdict: 'PROFILE_MISSING_OWNER_DEAD' } });
+      expect(await ds.getRepository(Session).findOneByOrFail({ id })).toMatchObject({
+        lifecycleIntent: 'STOP', status: SessionStatus.DISCONNECTED, nodeId: null,
+      });
+
+      // Default strict deletion still rejects prior incarnation history; single-node opt-in allows it once retired.
+      await expect(new DurableSessionDeletion(ds, ownership.nodeId, false, false).reserve(id, name)).rejects.toMatchObject({
+        response: { code: 'SESSION_CREDENTIAL_LOCATION_UNVERIFIED' },
+      });
+      const held = await new DurableSessionDeletion(ds, ownership.nodeId, false, true).reserve(id, name);
+      await withProxyMutationTransaction(ds, async manager => {
+        const current = await new DurableSessionDeletion(ds, ownership.nodeId, false, true).assertCurrent(manager, held);
+        await manager.remove(current);
+      });
+      expect(await ds.getRepository(Session).findOneBy({ id })).toBeNull();
+    } finally {
+      env.restore();
+    }
   });
 });

@@ -1485,3 +1485,42 @@ describe(
   },
 );
 
+describe('SessionController runtime status and restart', () => {
+  it('hides revision and restart/recovery actions from non-admin actors', async () => {
+    const svc = {
+      runtimeCheck: jest.fn().mockResolvedValue({
+        state: 'connected',
+        checkedAt: '2026-12-27T12:00:00.000Z',
+        storedStatus: 'ready',
+        engineLoaded: true,
+        supportedActions: ['refresh', 'restart', 'review_recovery'],
+      }),
+    };
+    const restarts = { review: jest.fn().mockResolvedValue({ revision: '123.' + 'a'.repeat(64) }) };
+    const ctrl = new SessionControllerClass(svc as never, {} as never, {} as never, restarts as never);
+
+    const operator = await ctrl.runtimeStatus('sess-1', { id: 'op-1', role: 'operator' } as never);
+    expect(operator).toMatchObject({ state: 'connected', supportedActions: ['refresh'] });
+    expect((operator as { revision?: string }).revision).toBeUndefined();
+    expect(restarts.review).not.toHaveBeenCalled();
+
+    const admin = await ctrl.runtimeStatus('sess-1', { id: 'ad-1', role: 'admin' } as never);
+    expect(admin).toMatchObject({ state: 'connected', revision: '123.' + 'a'.repeat(64), supportedActions: ['refresh', 'restart', 'review_recovery'] });
+    expect(restarts.review).toHaveBeenCalledWith('sess-1', 'ad-1');
+  });
+
+  it('sets Retry-After header when restart throws 429 cooldown', async () => {
+    const { HttpException } = await import('@nestjs/common');
+    const retryAt = Date.now() + 25_000;
+    const restarts = {
+      submit: jest.fn().mockRejectedValue(new HttpException({ code: 'RESTART_COOLDOWN', retryAt }, 429)),
+    };
+    const res = { setHeader: jest.fn() };
+    const ctrl = new SessionControllerClass({} as never, {} as never, {} as never, restarts as never);
+    await expect(
+      ctrl.restart('sess-1', { id: 'ad-1', role: 'admin' } as never, { requestId: 'r', revision: 'v' }, res as never),
+    ).rejects.toBeInstanceOf(HttpException);
+    expect(res.setHeader).toHaveBeenCalledWith('Retry-After', expect.stringMatching(/^[1-9][0-9]*$/));
+  });
+});
+

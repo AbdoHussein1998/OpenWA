@@ -57,7 +57,7 @@ export function matchesStatusFilter(status: string, filter: string): boolean {
   return (STATUS_GROUPS[filter] ?? []).includes(status);
 }
 
-export function filterSessions<T extends { id: string; name: string; status: string }>(
+export function filterSessions<T extends { id: string; name: string; status: string; runtimeState?:string }>(
   sessions: T[],
   search: string,
   statusFilter: string,
@@ -66,6 +66,6 @@ export function filterSessions<T extends { id: string; name: string; status: str
   return sessions.filter(
     s =>
       (s.name.toLowerCase().includes(needle) || s.id.toLowerCase().includes(needle)) &&
-      matchesStatusFilter(s.status, statusFilter),
+      matchesStatusFilter(s.runtimeState?"disconnected":s.status, statusFilter),
   );
 }

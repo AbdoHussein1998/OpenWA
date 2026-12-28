@@ -4,6 +4,18 @@ import { EngineStatus } from '../interfaces/whatsapp-engine.interface';
 import type { Client } from 'whatsapp-web.js';
 
 describe('I5e: isolated-volume stuck auth cannot delete a legacy profile', () => {
+  it('keeps a saved direct profile intact when authentication stalls', async () => {
+    const deleteProfile = jest.fn(), onError = jest.fn(), claimStuckAuthRecovery = jest.fn(() => true);
+    const host = {
+      config: {sessionId:'saved', preserveProfile:true, browserProfileManager:{deleteProfile}},
+      getCallbacks: () => ({onError, claimStuckAuthRecovery}), setStatus: jest.fn(),
+    } as unknown as WwebjsStuckAuthHost;
+    await new WwebjsStuckAuth(host).recoverFromStuckAuth();
+    expect(claimStuckAuthRecovery).not.toHaveBeenCalled();
+    expect(deleteProfile).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledWith(expect.stringContaining('preserved'));
+  });
+
   it('preserves the entire profile and stops the managed process instead of auto-resetting', async () => {
     const client = new EventEmitter() as unknown as Client;
     const deleteProfile = jest.fn();

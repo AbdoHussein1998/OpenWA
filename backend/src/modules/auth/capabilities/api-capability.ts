@@ -12,11 +12,14 @@ export enum ApiCapability {
   SESSION_CREATE = 'session_create',
   SESSION_MANAGE = 'session_manage',
   SESSION_CONFIGURE = 'session_configure',
+  SESSION_RESTART = 'session_restart',
+  SESSION_RECOVER = 'session_recover',
   SESSION_START = 'session_start',
   SESSION_SHUTDOWN = 'session_shutdown',
 
   // Chat access
   CHAT_READ = 'chat_read',
+  CHAT_HISTORY_MANAGE = 'chat_history_manage',
   CHAT_OPERATE = 'chat_operate',
 
   // Message access

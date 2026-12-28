@@ -1,4 +1,117 @@
 {
+  "sessionRuntime": {
+    "checking": "בודק…",
+    "fallback": "הרשימה רועננה",
+    "reviewAgain": "בדוק שוב",
+    "restart": "הפעל מחדש",
+    "restartConfirmTitle": "להפעיל מחדש את ההפעלה?",
+    "restartConfirmBody": "הדפדפן הנוכחי ייסגר ותופעל חלופה אחת עם אותו פרופיל ופרוקסי. פרטי הכניסה השמורים יישמרו.",
+    "restartConfirmAction": "אשר הפעלה מחדש",
+    "cooldown": "נסה שוב בעוד {{seconds}} שנ׳",
+    "state": {
+      "connected": "מחובר",
+      "offline": "לא מקוון",
+      "waiting": "ממתין",
+      "unresponsive": "לא מגיב",
+      "unknown": "לא ידוע",
+      "remote": "בשרת אחר",
+      "required": "נדרש שחזור"
+    },
+    "op": {
+      "stopping": "עוצר דפדפן…",
+      "verifying": "מאמת סגירה…",
+      "starting": "מפעיל חלופה…",
+      "connected": "הופעל מחדש",
+      "pairing_required": "נדרש צימוד",
+      "failed": "ההפעלה מחדש נכשלה",
+      "blocked": "ההפעלה מחדש נחסמה",
+      "interrupted": "ההפעלה מחדש נקטעה",
+      "launched": "חלופה הופעלה"
+    },
+    "reason": {
+      "OWNED_ELSEWHERE": "פועל בשרת אחר",
+      "RECOVERY_REQUIRED": "סגירה קודמת לא אומתה",
+      "LIFECYCLE_PENDING": "שינוי מצב בתהליך",
+      "ENGINE_CHANGED": "ההפעלה השתנתה בזמן הבדיקה",
+      "NOT_LOADED": "המנוע לא נטען",
+      "PROBE_FAILED": "בדיקת החיות נכשלה",
+      "PROBE_UNSUPPORTED": "בדיקה לא נתמכת",
+      "PROXY_RETIREMENT_PENDING": "ממתין לסגירת פרוקסי",
+      "RESTART_STATE_CHANGED": "המצב השתנה; רענן ונסה שוב",
+      "RETIREMENT_UNVERIFIED": "הסגירה לא אומתה",
+      "RETIREMENT_FAILED": "לא ניתן לעצור דפדפן",
+      "START_FAILED": "לא ניתן להפעיל חלופה",
+      "START_NOT_READY": "החלופה לא מוכנה",
+      "REPLACEMENT_MISSING": "ניסיון החלופה חסר",
+      "SESSION_DRAINING": "השרת בתהליך כיבוי",
+      "LIFECYCLE_BUSY": "פעולה אחרת מתבצעת",
+      "PROXY_STOP_INTENT": "ההפעלה מסומנת כמופסקת",
+      "INTERRUPTED_RECONCILED": "הפעלה מחדש קודמת הוסדרה"
+    }
+  },
+  "sessionRecovery": {
+    "confirm": "שחזור הפעלה?",
+    "pending": "מתחבר",
+    "required": "נדרש שחזור",
+    "blocked": "סגירת הדפדפן הקודם לא אומתה.",
+    "remote": "שרת אחר",
+    "review": "בדיקה",
+    "recover": "שחזור הפעלה",
+    "refresh": "רענון",
+    "waiting": "ממתין לאימות",
+    "connected": "חיבור אחרון",
+    "lease": "תפוגת החכירה",
+    "observed": "זוהתה סגירה",
+    "contact": "פנו למנהל המערכת",
+    "recoverReconnect": "שחזר והתחבר מחדש",
+    "identity": {
+      "verified": "הפרופיל והשרת אומתו",
+      "legacy": "נמצא פרופיל ישן בשרת זה. זהותו תירשם בשימוש הראשון.",
+      "mismatch": "לא ניתן לאמת את הפרופיל בשרת זה."
+    },
+    "resume": "ההפעלה נעצרה. יש לאשר כדי לחדש אותה.",
+    "clear": "אין פעולות מתנגשות.",
+    "localProbe": {
+      "profile": "תיקיית פרופיל",
+      "profileFound": "נמצאה",
+      "profileMissing": "חסרה",
+      "owner": "בעלים קודם",
+      "ownerAlive": "עדיין פועל",
+      "ownerDead": "הופסק",
+      "ownerUnknown": "לא מאומת",
+      "browser": "תהליך דפדפן",
+      "browserStopped": "אין פעיל",
+      "browserRunning": "פועל ({{count}})",
+      "browserUnknown": "לא מאומת",
+      "verdict": {
+        "NO_BROWSER_OWNER_DEAD": "הפרופיל נמצא ואין דפדפן פועל. השחזור שומר על פרטי ההתחברות ומפעיל דפדפן חדש אחד.",
+        "ORPHAN_BROWSER_ALIVE": "תהליך דפדפן מהבעלים הקודם עדיין פועל. הפעלת דפדפן כפול נחסמה.",
+        "LIVE_OWNER_OR_BROWSER": "הבעלים הקודם או דפדפן אחר עדיין משתמשים בפרופיל זה. השחזור חסום.",
+        "UNKNOWN_UNVERIFIED": "לא ניתן היה לאמת את מצב הפרופיל או הדפדפן המקומי. השחזור נשאר חסום.",
+        "PROFILE_MISSING_OWNER_DEAD": "לא נמצא פרופיל דפדפן שמור ואין דפדפן פועל. נקה את הנעילה הישנה כדי למחוק את ההפעלה או להתחיל מחדש."
+      }
+    },
+    "clearForDelete": "נקה נעילה למחיקה"
+  },
+  "historyControls": {
+    "older": "טעינת 500 הודעות קודמות",
+    "refresh": "רענון",
+    "end": "אין הודעות קודמות",
+    "error": "ההיסטוריה אינה זמינה",
+    "local": "הודעות שמורות בלבד",
+    "resume": "המשך מהמיקום האחרון",
+    "gap": "חלק מההודעות מוסתרות"
+  },
+  "operationalLogs": {
+    "polling": "תשאול מחזורי",
+    "connected": "מחובר",
+    "reconnecting": "מתחבר מחדש",
+    "pendingStream": "ממתין למסירה",
+    "ackDelay": "זמן אישור",
+    "lastAck": "אישור אחרון",
+    "retries": "חיבורים מחדש",
+    "lastSweep": "ניקוי אחרון"
+  },
   "toast": {
     "connectionLost": {
       "title": "החיבור לשרת אבד",

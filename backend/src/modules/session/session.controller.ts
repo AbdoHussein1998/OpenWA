@@ -1,3 +1,4 @@
+import { SessionRestartService } from './session-restart.service';
 
 
 
@@ -11,12 +12,17 @@ import {
   Param,
   Query,
   Body,
+  Header,
+  Res,
   HttpCode,
+  HttpException,
   HttpStatus,
   ParseUUIDPipe,
   ForbiddenException,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { SessionTenantAccessService } from '../access-control/session-tenant-access.service';
+import { RoleCapabilityPolicy } from '../access-control/policies/role-capability.policy';
 
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery } from '@nestjs/swagger';
 import { SessionService } from './session.service';
@@ -57,6 +63,18 @@ import { ApiCapability } from '../auth/capabilities/api-capability';
 import { ApiKey, ApiKeyRole } from '../auth/entities/api-key.entity';
 import { ENGINE_NOT_READY_409, PAIRING_NOT_READY_409 } from '../../common/openapi/engine-status-responses';
 
+import { Transform } from 'class-transformer';
+import {Equals, IsUUID, Matches, ValidateIf} from 'class-validator';
+class RecoveryRequest {
+  // Implicit boolean conversion would turn the literal string "false" into consent.
+  @Transform(({obj}) => obj.reconnect)
+  @ValidateIf((_row, value) => value !== undefined)
+  @Equals(true)
+  reconnect?: true;
+  @IsUUID() requestId!:string;
+  @Matches(/^[0-9]{13}[.][a-f0-9]{64}$/) revision!:string;
+}
+
 @ApiTags('sessions')
 @Controller('sessions')
 // The `:sessionId` route param here is a WhatsApp session id, so the ApiKeyGuard enforces a key's
@@ -67,12 +85,17 @@ export class SessionController {
   private readonly sessionService: SessionService,
   private readonly auditService: AuditService,
   private readonly sessionTenantAccessService: SessionTenantAccessService,
+  private readonly restarts?:SessionRestartService,
   ) {}
 
   private transformSession(session: Session): SessionResponseDto {
     // isActive() is the engine map itself, so this is read at response time — a session that just
     // finished reconnecting reports the engine in the same response that reports its status.
-    return SessionResponseDto.fromEntity(session, this.sessionService.isActive(session.id));
+    const dto = SessionResponseDto.fromEntity(session, this.sessionService.isActive(session.id));
+    if (!dto.engineLoaded && session.everStarted && session.phone && ['disconnected','failed'].includes(session.status) &&
+        process.env.SESSION_RECOVERY_MODE === 'local-single-node' && process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED === 'true' &&
+        !process.env.NODE_URL && process.env.BROWSER_PACKAGE_CLUSTER_MODE !== 'true') dto.savedProfileReview = true;
+    return dto;
   }
 
   @Post()
@@ -174,9 +197,12 @@ export class SessionController {
         },
       );
 
-    return sessions.map(session =>
-      this.transformSession(session),
-    );
+    const states=await this.sessionService.runtimeStates?.(sessions);
+    return sessions.map(session => {
+      const dto=this.transformSession(session);
+      dto.runtimeState=states?.get(session.id);
+      return dto;
+    });
   }
 
 
@@ -197,7 +223,9 @@ export class SessionController {
   @ApiResponse({ status: 404, description: 'Session not found' })
   async findOne(@Param('sessionId', ParseUUIDPipe) id: string): Promise<SessionResponseDto> {
     const session = await this.sessionService.findOne(id);
-    return this.transformSession(session);
+    const dto=this.transformSession(session);
+    dto.runtimeState=(await this.sessionService.runtimeStates?.([session]))?.get(id);
+    return dto;
   }
 
   @Get(':sessionId/config')
@@ -256,7 +284,7 @@ export class SessionController {
   @ApiResponse({
     status: 409,
     description:
-      'A credential teardown for the same session name is still in flight (retryable — the body ' +
+      'Unverified runtime closure returns RUNTIME_ATTEMPT_UNVERIFIED. A credential teardown for the same session name is still in flight (retryable — the body ' +
       "carries `code: 'SESSION_NAME_TEARDOWN_PENDING'`; wait for it to settle and retry), OR " +
       "another node currently holds this session's live engine and deleting it here would strip a " +
       'session the owner is running. No destructive side effect runs before either refusal.',
@@ -268,6 +296,70 @@ export class SessionController {
       sessionId: id,
       sessionName: session.name,
     });
+  }
+
+  @Get(':sessionId/runtime-status')
+  @Header('Cache-Control','private, no-store')
+  @RequireCapability(ApiCapability.SESSION_READ)
+  @ApiOperation({summary:'Check the current connection without changing session state'})
+  async runtimeStatus(@Param('sessionId',ParseUUIDPipe) id:string,@CurrentApiKey() actor:ApiKey){
+    const check=await this.sessionService.runtimeCheck(id);
+    const canRestart=RoleCapabilityPolicy.hasCapability(actor,ApiCapability.SESSION_RESTART);
+    if (!canRestart) {
+      return {
+        ...check,
+        ...(check.supportedActions ? { supportedActions: check.supportedActions.filter(a => a !== 'restart' && a !== 'review_recovery') } : {}),
+      };
+    }
+    return {...check,...await this.restarts!.review(id,actor.id)};
+  }
+
+  @Post(':sessionId/restart')
+  @RequireCapability(ApiCapability.SESSION_RESTART)
+  @HttpCode(202)
+  @ApiOperation({summary:'Retire and relaunch the exact reviewed local session'})
+  async restart(
+    @Param('sessionId',ParseUUIDPipe) id:string,
+    @CurrentApiKey() actor:ApiKey,
+    @Body() command:RecoveryRequest,
+    @Res({ passthrough: true }) res?: Response,
+  ){
+    try {
+      return await this.restarts!.submit(id,actor.id,command);
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() === HttpStatus.TOO_MANY_REQUESTS) {
+        const body = error.getResponse();
+        const retryAt = typeof body === 'object' && body !== null && 'retryAt' in body ? Number((body as { retryAt?: unknown }).retryAt) : NaN;
+        if (Number.isFinite(retryAt)) {
+          res?.setHeader('Retry-After', String(Math.max(1, Math.ceil((retryAt - Date.now()) / 1000))));
+        }
+      }
+      throw error;
+    }
+  }
+
+  @Get(':sessionId/restarts/:operationId')
+  @RequireCapability(ApiCapability.SESSION_RESTART)
+  @Header('Cache-Control','private, no-store')
+  @ApiOperation({summary:'Read a session restart result'})
+  restartStatus(@Param('sessionId',ParseUUIDPipe) id:string,@Param('operationId',ParseUUIDPipe) operationId:string){
+    return this.restarts!.read(id,operationId);
+  }
+
+  @Get(':sessionId/recovery')
+  @Header('Cache-Control','private, no-store')
+  @RequireCapability(ApiCapability.SESSION_RECOVER)
+  @ApiOperation({summary:'Review verified runtime closure without changing session state'})
+  reviewRecovery(@Param('sessionId',ParseUUIDPipe) id:string,@CurrentApiKey() actor:ApiKey){
+    return this.sessionService.reviewRecovery(id,actor.id);
+  }
+
+  @Post(':sessionId/recovery')
+  @HttpCode(200)
+  @RequireCapability(ApiCapability.SESSION_RECOVER)
+  @ApiOperation({summary:'Reconcile the exact reviewed session only when retirement was verified'})
+  async recover(@Param('sessionId',ParseUUIDPipe) id:string,@CurrentApiKey() actor:ApiKey,@Body() command:RecoveryRequest){
+    return this.sessionService.reviewRecovery(id,actor.id,command);
   }
 
   @Post(':sessionId/start')
@@ -287,7 +379,7 @@ export class SessionController {
   @ApiResponse({
     status: 409,
     description:
-      'A credential teardown for the same session name is still in flight (e.g. a prior logout ' +
+      'Unverified runtime closure returns RUNTIME_ATTEMPT_UNVERIFIED. A credential teardown for the same session name is still in flight (e.g. a prior logout ' +
       'that owns destructive cleanup). Retryable — the body carries `code: ' +
       'SESSION_NAME_TEARDOWN_PENDING`; wait for it to settle and retry. No destructive side ' +
       'effect runs before this refusal. Also returned when another node currently holds this ' +

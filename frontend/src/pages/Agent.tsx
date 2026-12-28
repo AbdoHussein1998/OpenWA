@@ -1372,9 +1372,8 @@ export function Agent() {
             );
 
           if (
-            current &&
-            current.status !==
-              'ready'
+            current && isSessionStarted(current) &&
+            ['initializing','qr_ready','authenticating'].includes(current.status)
           ) {
             void handleShowQRRef.current(
               current.id,
@@ -3495,7 +3494,7 @@ export function Agent() {
           <span
             className={`agent-status agent-status--${assignedSession.status}`}
           >
-            {statusLabel(
+            {assignedSession.runtimeState ? t("sessionRecovery."+assignedSession.runtimeState) : statusLabel(
               assignedSession.status,
             )}
           </span>
@@ -3596,7 +3595,7 @@ export function Agent() {
                 </button>
               )
             ) : (
-              canStartSessions && (
+              canStartSessions && !assignedSession.runtimeState && (
                 <button
                   type="button"
                   className="btn-primary"
@@ -4099,7 +4098,7 @@ export function Agent() {
           <span
             className={`agent-status agent-status--${assignedSession.status}`}
           >
-            {statusLabel(
+            {assignedSession.runtimeState ? t("sessionRecovery."+assignedSession.runtimeState) : statusLabel(
               assignedSession.status,
             )}
           </span>
@@ -4163,7 +4162,7 @@ export function Agent() {
           <span
             className={`agent-status agent-status--${assignedSession.status}`}
           >
-            {statusLabel(
+            {assignedSession.runtimeState ? t("sessionRecovery."+assignedSession.runtimeState) : statusLabel(
               assignedSession.status,
             )}
           </span>

@@ -1,20 +1,26 @@
-import { useCallback, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   mergeChatMessages,
-  mapEngineHistoryMessage,
   mergeOrAppend,
   updateMessageById,
   removeMessageById,
   type ChatMessageView,
-} from '../utils/chatMessages';
-import { sessionApi } from '../services/api';
+} from "../utils/chatMessages";
+import { sessionApi } from "../services/api";
 
-export const MESSAGE_QUERY_PREFIX = 'messages' as const;
+export const MESSAGE_QUERY_PREFIX = "messages" as const;
 
-export type MessagesQueryKey = readonly [typeof MESSAGE_QUERY_PREFIX, string, string];
+export type MessagesQueryKey = readonly [
+  typeof MESSAGE_QUERY_PREFIX,
+  string,
+  string,
+];
 
-export function messagesQueryKey(sessionId: string, chatId: string): MessagesQueryKey {
+export function messagesQueryKey(
+  sessionId: string,
+  chatId: string,
+): MessagesQueryKey {
   return [MESSAGE_QUERY_PREFIX, sessionId, chatId] as const;
 }
 
@@ -33,37 +39,79 @@ export function messagesQueryKey(sessionId: string, chatId: string): MessagesQue
 export function useChatMessages(sessionId: string, chatId: string | null) {
   // A partial result must never become a completed, indefinitely fresh cache entry.
   const [preview, setPreview] = useState<{
-    sessionId: string; chatId: string | null; signal: AbortSignal; rows: ChatMessageView[];
+    sessionId: string;
+    chatId: string | null;
+    signal: AbortSignal;
+    rows: ChatMessageView[];
   }>();
+  const client = useQueryClient();
   const result = useQuery<ChatMessageView[], Error>({
-    queryKey: messagesQueryKey(sessionId, chatId ?? ''),
+    queryKey: messagesQueryKey(sessionId, chatId ?? ""),
     queryFn: async ({ signal }) => {
       let shown = false;
       const showFirst = (rows: ChatMessageView[]) => {
         if (rows.length && !shown && !signal.aborted) {
           shown = true;
-          setPreview({ sessionId, chatId, signal, rows: mergeChatMessages(rows, []) });
+          setPreview({
+            sessionId,
+            chatId,
+            signal,
+            rows: mergeChatMessages(rows, []),
+          });
         }
         return rows;
       };
-      const [dbRes, historyRes] = await Promise.allSettled([
-        sessionApi.getChatMessages(sessionId, chatId!, 100, signal).then(r => showFirst(r.messages)),
-        sessionApi.getChatHistory(sessionId, chatId!, 100, false, signal)
-          .then(rows => showFirst(rows.map(mapEngineHistoryMessage))),
-      ]);
-      if (!signal.aborted) setPreview(undefined);
-      if (dbRes.status === 'rejected' && historyRes.status === 'rejected') throw dbRes.reason;
-      const dbMessages = dbRes.status === 'fulfilled' ? dbRes.value : [];
-      const history = historyRes.status === 'fulfilled' ? historyRes.value : [];
-      return mergeChatMessages(dbMessages, history);
+      const before = client.getQueryData<ChatMessageView[]>(
+        messagesQueryKey(sessionId, chatId!),
+      );
+      let page = await sessionApi.chatWindow(sessionId, chatId!, signal);
+      showFirst(page.messages);
+      if (page.messages.length < 300 && !signal.aborted) {
+        try {
+          page = await sessionApi.historyAction(
+            sessionId,
+            chatId!,
+            "fill",
+            undefined,
+            signal,
+          );
+        } catch (error) {
+          if (signal.aborted || !page.messages.length) throw error;
+        }
+      }
+      if (signal.aborted) throw new Error("Cancelled");
+      setPreview(undefined);
+      const cached =
+        client.getQueryData<ChatMessageView[]>(
+          messagesQueryKey(sessionId, chatId!),
+        ) ?? [];
+      const cursorKey = ["history-cursor", sessionId, chatId];
+      if (!cached.length || !client.getQueryData(cursorKey))
+        client.setQueryData(cursorKey, page.oldestCursor ?? null);
+      const previous = new Set(before);
+      const changed = cached.filter((row) => !previous.has(row));
+      return mergeChatMessages(
+        changed,
+        mergeChatMessages(page.messages, cached),
+      );
     },
+    retry: false,
     enabled: Boolean(sessionId && chatId),
     staleTime: Infinity,
     gcTime: 5 * 60 * 1000,
   });
-  const partial = preview?.sessionId === sessionId && preview.chatId === chatId &&
-    !preview.signal.aborted && result.isLoading ? preview.rows : undefined;
-  return { data: result.data ?? partial, isLoading: result.isLoading && !partial, isError: result.isError };
+  const partial =
+    preview?.sessionId === sessionId &&
+    preview.chatId === chatId &&
+    !preview.signal.aborted &&
+    result.isLoading
+      ? preview.rows
+      : undefined;
+  return {
+    data: result.data ?? partial,
+    isLoading: result.isLoading && !partial,
+    isError: result.isError,
+  };
 }
 
 /**
@@ -80,17 +128,24 @@ export function useChatMessagesActions() {
       // for a never-opened chat: with staleTime: Infinity that phantom slice would be "fresh", so
       // opening the chat would skip the full-history queryFn and show only this one message (truncated
       // history). Returning undefined from the updater is a no-op when there is no cached data.
-      qc.setQueryData<ChatMessageView[]>(messagesQueryKey(sessionId, chatId), old =>
-        old === undefined ? undefined : mergeOrAppend(old, msg),
+      qc.setQueryData<ChatMessageView[]>(
+        messagesQueryKey(sessionId, chatId),
+        (old) => (old === undefined ? undefined : mergeOrAppend(old, msg)),
       );
     },
     [qc],
   );
 
   const updateMessage = useCallback(
-    (sessionId: string, chatId: string, id: string, patch: Partial<ChatMessageView>) => {
-      qc.setQueryData<ChatMessageView[]>(messagesQueryKey(sessionId, chatId), (old = []) =>
-        updateMessageById(old, id, patch),
+    (
+      sessionId: string,
+      chatId: string,
+      id: string,
+      patch: Partial<ChatMessageView>,
+    ) => {
+      qc.setQueryData<ChatMessageView[]>(
+        messagesQueryKey(sessionId, chatId),
+        (old = []) => updateMessageById(old, id, patch),
       );
     },
     [qc],
@@ -98,8 +153,9 @@ export function useChatMessagesActions() {
 
   const removeMessage = useCallback(
     (sessionId: string, chatId: string, id: string) => {
-      qc.setQueryData<ChatMessageView[]>(messagesQueryKey(sessionId, chatId), (old = []) =>
-        removeMessageById(old, id),
+      qc.setQueryData<ChatMessageView[]>(
+        messagesQueryKey(sessionId, chatId),
+        (old = []) => removeMessageById(old, id),
       );
     },
     [qc],
@@ -113,7 +169,9 @@ export function useChatMessagesActions() {
   const invalidateSessionMessages = useCallback(
     (sessionId: string): Promise<void> => {
       if (!sessionId) return Promise.resolve();
-      return qc.invalidateQueries({ queryKey: [MESSAGE_QUERY_PREFIX, sessionId] });
+      return qc.invalidateQueries({
+        queryKey: [MESSAGE_QUERY_PREFIX, sessionId],
+      });
     },
     [qc],
   );

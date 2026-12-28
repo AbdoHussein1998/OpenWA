@@ -1,3 +1,4 @@
+import { LogStream } from './log-stream';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
@@ -59,7 +60,40 @@ export class LogHotStorageService implements OnModuleInit, OnModuleDestroy {
 
   private timer?: ReturnType<typeof setTimeout>;
   private stopped = false;
-  private busy = false;
+  private serial = Promise.resolve();
+  private recovery = true;
+  private draining = false;
+  private progress = 0;
+  private readonly stream = new LogStream(
+    (name, offset) => this.enqueue(() => this.deliver(name, offset)),
+    () => {
+      this.recovery = true;
+    },
+  );
+
+  private enqueue<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.serial.then(work);
+    this.serial = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+
+  private async deliver(name: string, target: number): Promise<number> {
+    if (this.stopped || this.draining) throw Error('logging_closed');
+    await this.initializeOnce();
+    let last = -1;
+    while (!this.stopped && !this.draining) {
+      const range = { name, target, committed: -1 };
+      await this.scanSpool(applicationLogWriter.directory, Date.now(), range);
+      if (range.committed >= target) return range.committed;
+      if (range.committed <= last) throw Error('log_checkpoint_unconfirmed');
+      last = range.committed;
+    }
+    throw Error('logging_closed');
+  }
+
   private failed = false;
   private initialized = false;
   private nextFile = '';
@@ -113,14 +147,18 @@ export class LogHotStorageService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit(): void {
     if (this.settings.enabled) {
+      if (this.stream.settings.enabled) {
+        applicationLogWriter.onAppend = this.stream.append;
+        this.stream.start();
+      }
       this.schedule(0);
     }
   }
 
   private schedule(delay: number): void {
-    if (this.stopped) return;
+    if (this.stopped || this.draining) return;
     this.timer = setTimeout(() => {
-      void this.tick();
+      void this.enqueue(() => this.tick());
     }, delay);
     this.timer.unref();
   }
@@ -142,11 +180,14 @@ export class LogHotStorageService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async tick(): Promise<void> {
-    if (this.stopped || this.busy) return;
-    this.busy = true;
+    if (this.stopped || this.draining) return;
     try {
       await this.initializeOnce();
-      await this.scanSpool(applicationLogWriter.directory);
+      if (!this.stream.connected || this.recovery) {
+        this.recovery = false;
+        const state = await this.scanSpool(applicationLogWriter.directory);
+        if (state.scanFailed || state.failedFiles || (state.pendingFiles && this.progress)) this.recovery = true;
+      }
       if (this.incidentSettings.enabled) {
         try {
           await this.incidents.project();
@@ -176,7 +217,7 @@ export class LogHotStorageService implements OnModuleInit, OnModuleDestroy {
       if (!this.failed) emergencyLog('log_db_ingest_unavailable');
       this.failed = true;
     } finally {
-      this.busy = false;
+      if (this.failed) this.recovery = true;
       this.schedule(this.failed ? Math.max(5000, this.settings.intervalMs) : this.settings.intervalMs);
     }
   }
@@ -310,12 +351,13 @@ export class LogHotStorageService implements OnModuleInit, OnModuleDestroy {
     return invalid;
   }
 
-  async scanSpool(directory: string, now = Date.now()) {
+  async scanSpool(directory: string, now = Date.now(), range?: { name: string; target: number; committed: number }) {
+    this.progress = 0;
     const cutoffMs = this.dbCutoffMs(now);
     const minDay = dayAt(cutoffMs);
     let names: string[];
     try {
-      names = readdirSync(directory);
+      names = range ? [range.name] : readdirSync(directory);
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') names = [];
       else {
@@ -340,7 +382,7 @@ export class LogHotStorageService implements OnModuleInit, OnModuleDestroy {
         pendingFiles++;
         continue;
       }
-      this.nextFile = name;
+      if (!range) this.nextFile = name;
       const sourceKey = 'file:' + name.replace(/\.(?:open|quarantine)$/, '');
       const filename = join(directory, name);
       let fd: number | undefined;
@@ -369,6 +411,7 @@ export class LogHotStorageService implements OnModuleInit, OnModuleDestroy {
             identity,
             complete: false,
           };
+          if (range && cp.identity === identity) range.committed = cp.byteOffset;
           if (cp.complete && cp.identity === identity && stat.size === cp.byteOffset) {
             continue;
           }
@@ -381,7 +424,13 @@ export class LogHotStorageService implements OnModuleInit, OnModuleDestroy {
             failedFiles++;
             continue;
           }
-          const length = Math.min(READ_BYTES, remaining, stat.size - effectiveCp.byteOffset);
+          const end = range && isOpenLogFile(name) ? Math.min(range.target, stat.size) : stat.size;
+          const length = Math.min(
+            range ? this.stream.settings.bytes : READ_BYTES,
+            remaining,
+            end - effectiveCp.byteOffset,
+          );
+          if (length < 0) continue;
           if (!length) {
             // A file that was fully read while `.open` and later sealed with no extra bytes (or is empty)
             // must transition to `complete = true` so LogArchiveService can commit & remove it from disk.
@@ -393,6 +442,7 @@ export class LogHotStorageService implements OnModuleInit, OnModuleDestroy {
                   complete: true,
                 });
                 await runner.commitTransaction();
+                if (range) range.committed = effectiveCp.byteOffset;
               } catch (err) {
                 await runner.rollbackTransaction().catch(() => undefined);
                 throw err;
@@ -404,7 +454,12 @@ export class LogHotStorageService implements OnModuleInit, OnModuleDestroy {
           const bytes = readSync(fd, buf, 0, length, effectiveCp.byteOffset);
           remaining -= bytes;
           const final = !isOpenLogFile(name) && effectiveCp.byteOffset + bytes === stat.size;
-          const framed = frameLogChunk(buf.subarray(0, bytes), effectiveCp.discarding, final, this.settings.batchSize);
+          const framed = frameLogChunk(
+            buf.subarray(0, bytes),
+            effectiveCp.discarding,
+            final,
+            range ? this.stream.settings.count : this.settings.batchSize,
+          );
 
           await runner.startTransaction();
           try {
@@ -418,6 +473,8 @@ export class LogHotStorageService implements OnModuleInit, OnModuleDestroy {
               complete: final && offset === stat.size,
             });
             await runner.commitTransaction();
+            this.progress += framed.consumed;
+            if (range) range.committed = offset;
           } catch (err) {
             await runner.rollbackTransaction().catch(() => undefined);
             throw err;
@@ -434,6 +491,10 @@ export class LogHotStorageService implements OnModuleInit, OnModuleDestroy {
       }
     }
 
+    if (range) {
+      if (failedFiles) throw Error('log_ingest_failed');
+      return this.scanState;
+    }
     this.scanState = {
       ...this.scanState,
       scannedAt: new Date().toISOString(),
@@ -497,10 +558,14 @@ export class LogHotStorageService implements OnModuleInit, OnModuleDestroy {
   status() {
     const writer = applicationLogWriter.getStatus();
     const issues: string[] = [];
+    const stream = this.stream.status();
+    if (this.settings.enabled && stream.mode === 'reconnecting') issues.push('transport_offline');
+    if (stream.pendingRecords) issues.push('delivery_pending');
     if (!this.settings.enabled) issues.push('disabled');
     if (this.failed || !this.initialized) issues.push('index_unavailable_or_initializing');
     const age = this.scanState.scannedAt ? Math.max(0, Date.now() - Date.parse(this.scanState.scannedAt)) : null;
-    if (age === null || age > Math.max(5000, this.settings.intervalMs * 3)) issues.push('scan_stale');
+    if (!this.stream.connected && (age === null || age > Math.max(5000, this.settings.intervalMs * 3)))
+      issues.push('scan_stale');
     if (this.scanState.scanFailed || this.scanState.failedFiles) issues.push('source_scan_failed');
     if (this.scanState.pendingFiles) issues.push('source_backlog');
     if (this.scanState.quarantineFiles || writer.uncertainSegments) issues.push('uncertain_segments');
@@ -513,6 +578,11 @@ export class LogHotStorageService implements OnModuleInit, OnModuleDestroy {
 
     return {
       enabled: this.settings.enabled,
+      stream: {
+        ...stream,
+        mode: this.settings.enabled ? stream.mode : 'disabled',
+        recovery: this.settings.enabled && this.recovery,
+      },
       storageBackend: 'database',
       databaseType: this.dataSource.options.type,
       retentionHours: this.settings.retentionHours,
@@ -615,9 +685,7 @@ export class LogHotStorageService implements OnModuleInit, OnModuleDestroy {
             ...e,
             incidentId:
               e.incidentId ??
-              (query.filters.incidentId && ids.includes(query.filters.incidentId)
-                ? query.filters.incidentId
-                : ids[0]),
+              (query.filters.incidentId && ids.includes(query.filters.incidentId) ? query.filters.incidentId : ids[0]),
             incidentIds: ids,
           }
         : e;
@@ -711,9 +779,7 @@ export class LogHotStorageService implements OnModuleInit, OnModuleDestroy {
         [after],
       );
       const cutoff = this.dbCutoffMs();
-      const events = rows
-        .filter(r => fromSqlNumber(r.ts) >= cutoff)
-        .map(r => JSON.parse(r.record) as AdminLogEvent);
+      const events = rows.filter(r => fromSqlNumber(r.ts) >= cutoff).map(r => JSON.parse(r.record) as AdminLogEvent);
       return {
         cursor: rows.length ? fromSqlNumber(rows[rows.length - 1].rowId) : after,
         events,
@@ -756,7 +822,55 @@ export class LogHotStorageService implements OnModuleInit, OnModuleDestroy {
     return result ? { ...result, coverage: this.incidentCoverage() } : null;
   }
 
+  // Nest calls this after module destroy hooks but before TypeORM closes the data connection.
+  async beforeApplicationShutdown(): Promise<void> {
+    if (this.stopped) return;
+    if (!this.settings.enabled) {
+      await applicationLogWriter.flushWithin();
+      return;
+    }
+    this.draining = true;
+    // The final sweep reads the sealed files directly. Don't enqueue new socket work behind it.
+    if (applicationLogWriter.onAppend === this.stream.append) applicationLogWriter.onAppend = undefined;
+    if (this.timer) clearTimeout(this.timer);
+    const timeout = applicationLogWriter.settings.shutdownTimeoutMs;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const drain = this.enqueue(async () => {
+        if (this.stopped || !(await applicationLogWriter.flushWithin(timeout))) return false;
+        if (this.stopped) return false;
+        await this.initializeOnce();
+        while (!this.stopped) {
+          const state = await this.scanSpool(applicationLogWriter.directory);
+          if (state.scanFailed || state.failedFiles) return false;
+          if (!state.pendingFiles) return true;
+          if (!this.progress) return false;
+        }
+        return false;
+      });
+      const ok = await Promise.race([
+        drain,
+        new Promise<boolean>(resolve => {
+          timer = setTimeout(() => resolve(false), timeout);
+        }),
+      ]);
+      if (!ok) emergencyLog('log_database_drain_incomplete');
+    } catch {
+      emergencyLog('log_database_drain_failed');
+    } finally {
+      clearTimeout(timer);
+      this.stop();
+    }
+  }
+
   onModuleDestroy(): void {
+    // Keep delivery available for teardown logs until beforeApplicationShutdown.
+    if (this.timer) clearTimeout(this.timer);
+  }
+
+  private stop(): void {
+    if (applicationLogWriter.onAppend === this.stream.append) applicationLogWriter.onAppend = undefined;
+    this.stream.close();
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
   }

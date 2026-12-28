@@ -1,3 +1,5 @@
+> **Current delivery behavior (27 December 2026).** Successful appends and seal operations notify the internal stream. Acknowledgement follows the database transaction. Earlier patch descriptions below record the original rollout. See [streaming and shutdown](10-realtime-streaming-and-shutdown.md).
+
 # Phase 4 — Reliable logging writer
 
 ## Scope
@@ -6,7 +8,7 @@ Built against the latest `src.zip` plus the exact Phase 1, 2 and 3 patch ZIPs. P
 
 ## Execution model
 
-`LoggerService` → sanitized/bounded record → `LogPriorityBuffer` → one serial asynchronous writer → exclusive `.ndjson.open` file → sync/close/rename → immutable `.ndjson` → continuous spool ingestor → shared `data` database (`log_events`, `log_ingestion_checkpoints`, `log_incident_*`, `log_archives`; PostgreSQL or SQLite) → 24-hour disk removal.
+`LoggerService` → sanitized/bounded record → `LogPriorityBuffer` → one serial asynchronous writer → exclusive `.ndjson.open` file → sync/close/rename → immutable `.ndjson` (WebSocket ingestion also reads active files before sealing) → checkpoint reconciliation → shared `data` database (`log_events`, `log_ingestion_checkpoints`, `log_incident_*`, `log_archives`; PostgreSQL or SQLite) → 24-hour disk removal.
 
 FATAL (when enabled) bypasses the queue and writes a separate exclusive one-record segment synchronously, using the same event identity and sanitizer. The normal console path remains separate. There is no second queued copy. Actual uncaught exceptions use the existing `uncaughtExceptionMonitor` (not a swallowing handler); bootstrap errors and the second shutdown signal use the same fatal path. Existing unhandled rejection policy is unchanged. Node's own crash print can still include unsanitized exception text on stderr; application log persistence is sanitized, but OS/container stderr must have appropriately restricted access.
 
@@ -37,7 +39,7 @@ The directory must be owned by the application account and protected from untrus
 
 ## Shutdown
 
-The archive service performs a bounded flush during Nest module destroy. `ShutdownService` emits the final teardown outcome and performs another bounded flush before `process.exit`, because later lifecycle hooks can log after the archive hook. Fatal bootstrap also performs a bounded final flush after teardown. Timeout bounds the wait, not cancellation of an OS filesystem operation. Existing exit semantics remain 0/1/130; an incomplete flush is reported to stderr, not used to redefine teardown success. Two flush waits can add to the shutdown grace; configure the container termination deadline accordingly. The second signal still exits immediately after best-effort fatal persistence (synchronous I/O can itself stall). No changes to existing teardown timeout policy.
+After module destruction, `LogHotStorageService.beforeApplicationShutdown` flushes and seals local records and reconciles them with the database before TypeORM closes. `ShutdownService` retains a bounded local flush for later teardown messages. These may require startup replay. A timeout bounds waiting only. Preserve exit semantics and allow for both waits in the orchestrator deadline.
 
 ## Configuration
 
@@ -48,7 +50,7 @@ The archive service performs a bounded flush during Nest module destroy. `Shutdo
 | LOG_ROTATION_INTERVAL_MINUTES | 60 | 1–1440 |
 | LOG_SEGMENT_MAX_SIZE_MB | 64 | 1–1024 MiB |
 | LOG_FLUSH_INTERVAL_MS | 1000 | 100–60000 ms |
-| LOG_SHUTDOWN_FLUSH_TIMEOUT_MS | 5000 | 100–60000 ms |
+| LOG_SHUTDOWN_FLUSH_TIMEOUT_MS | 10000 | 100–60000 ms |
 | LOG_WRITE_RETRY_INTERVAL_MS | 1000 | 100–60000 ms |
 | LOG_CRASH_PERSISTENCE_ENABLED | true | false disables synchronous fatal sink |
 

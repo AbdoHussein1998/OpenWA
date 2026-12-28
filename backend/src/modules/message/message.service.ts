@@ -268,7 +268,7 @@ export class MessageService implements PluginMessagePort {
    * A `@lid` input forward-resolves to its phone instead of minting `<lid-digits>@c.us` (the lid's
    * digits are NOT a phone), so rows stored under the resolved form still match a raw-lid filter.
    */
-  private resolveJidCandidates(value: string): string[] {
+  resolveJidCandidates(value: string): string[] {
     const parsed = parseWaId(value);
     if (parsed.kind !== 'user' && parsed.kind !== 'lid' && parsed.kind !== 'unknown') {
       return [value];

@@ -169,6 +169,12 @@ export class SessionResponseDto {
   })
   engineLoaded!: boolean;
 
+  @ApiPropertyOptional({enum:['required','remote','waiting'],description:'Runtime override when stored status is stale or another owner is active.'})
+  runtimeState?: 'required'|'remote'|'waiting';
+
+  @ApiPropertyOptional({description:'A saved profile can be reviewed before starting this offline session.'})
+  savedProfileReview?: boolean;
+
   /**
    * Map a Session entity to the public response shape, stripping sensitive
    * engine config fields (`config`, `proxyUrl`, `proxyType`) that must not

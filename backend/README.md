@@ -224,11 +224,15 @@ Named volumes (e.g. `openwa-data`) get their ownership corrected automatically o
 
 ## 🏭 Production Deployment
 
+From the repository root, `npm run docker:up` creates a missing project `.env` with production mode and database synchronization disabled before launching Compose. It preserves any existing file. Direct Compose also works without a project file. Only the npm entry point creates the host file. The API automatically creates `data/.env.generated` on its persistent volume. Host settings take precedence over saved settings.
+
+Production single-node deployments default to runtime tracking when unspecified, including older volumes. Explicit settings are preserved. Independent exit recovery defaults to off. Keep external database selection, credentials, existing API key material and proxy keys available across upgrades. A generated file cannot reconstruct missing secrets.
+
 For production, use the main `docker-compose.yml` with optional services:
 
 ```bash
-# Basic production (SQLite, local storage)
-docker compose up -d
+# Basic production with automatic project .env creation (run from repository root)
+npm run docker:up
 
 # With PostgreSQL database
 docker compose --profile postgres up -d
@@ -460,3 +464,18 @@ See [LICENSE](./LICENSE) for details.
 <sub>Made with ❤️ by <a href="https://github.com/rmyndharis">Yudhi Armyndharis</a> and the OpenWA Community</sub>
 
 </div>
+
+## Operational logging
+
+Start with the [logging tables and agent troubleshooting guide](docs/logging/12-logging-tables-and-agent-diagnostics.md) to trace a session failure or check whether log delivery is complete.
+
+The backend streams local append notifications over a private loopback WebSocket. Keep the data volume mounted across restarts. No published port is needed. The independent cleaner keeps the 24-hour local policy. See [architecture and settings](docs/logging/10-realtime-streaming-and-shutdown.md) and [verification and rollback](docs/logging/11-realtime-operations-runbook.md).
+
+## Chat history controls
+
+Dashboard history controls require a data migration. See [deployment and API](docs/chat-history-operations.md) before rollout.
+
+
+## Stored session recovery
+
+See the [session recovery runbook](docs/session-recovery-runbook.md) for stale connection status, Admin review, migration order and deployment checks. External recovery defaults to off.

@@ -122,6 +122,10 @@ describe('unified data-DB operational logging', () => {
       };
       writeFileSync(seg.sealed, `${JSON.stringify(ev1)}\n${JSON.stringify(ev2)}\n`);
 
+      // Even a sealed file must survive cleanup until its checkpoint is committed.
+      await archives.runMaintenance();
+      expect(existsSync(seg.sealed)).toBe(true);
+      expect(await archives.listArchives(day)).toHaveLength(0);
       await hot.incidents.ensureProjectionRow();
       await hot.scanSpool(dir, now);
       // Scan again verifies idempotent EOF checkpointing without duplicates.

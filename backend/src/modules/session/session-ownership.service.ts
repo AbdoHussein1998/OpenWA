@@ -1,8 +1,9 @@
 import { isDeletionReservation } from './session-deletion-reservation';
-import { SessionCrashRecovery } from './session-crash-recovery';
+import { SessionCrashRecovery, type RecoveryCommand } from './session-crash-recovery';
 import { StrictSessionLease, type SessionLeaseToken } from './strict-session-lease';
 import { SessionRuntimeAttemptService, noOpenRuntimeAttempt } from '../proxy/session-runtime-attempt.service';
 import { withProxyMutationTransaction } from '../proxy/proxy-allocation-lock';
+import { BrowserProfileManager } from '../../engine/browser/browser-profile.manager';
 import { lifecycleEvent } from '../../common/services/logging/log-lifecycle';
 import { LogLevel } from '../../common/services/logger.service';
 import { Injectable, Optional } from '@nestjs/common';
@@ -73,7 +74,33 @@ export class SessionOwnershipService {
   ) {
     // Snapshot at provider construction; toggling enrollment in a running process is unsupported.
     if (runtimeAttempts?.enabled) {
-      this.crashRecovery = new SessionCrashRecovery(sessions, `runtime:${runtimeAttempts.incarnation}`);
+      const profileBasePath =
+        configService?.get<string>('browser.profileBasePath') ||
+        configService?.get<string>('brave.profileBasePath') ||
+        process.env.BROWSER_PROFILE_BASE_PATH ||
+        process.env.BRAVE_PROFILE_PATH ||
+        './data/brave-profiles';
+      const probe = (sessionName: string, dbSessionId?: string) =>
+        new BrowserProfileManager(profileBasePath).inspectSameNodeProfile(sessionName, {
+          dbSessionId, currentIncarnation: runtimeAttempts.incarnation,
+          allowLegacySingleNodeContainerHost:
+            process.env.SESSION_RECOVERY_MODE === 'local-single-node' &&
+            !process.env.NODE_URL &&
+            process.env.BROWSER_PACKAGE_CLUSTER_MODE !== 'true',
+        });
+      this.localProfileProbe = probe;
+      this.crashRecovery = new SessionCrashRecovery(
+        sessions,
+        `runtime:${runtimeAttempts.incarnation}`,
+        async (name, id) => {
+          const check = await probe(name, id);
+          if (check.verdict === 'NO_BROWSER_OWNER_DEAD') {
+            try { await new BrowserProfileManager(profileBasePath).assertSavedProfile(name); }
+            catch { return {...check, verdict:'UNKNOWN_UNVERIFIED' as const}; }
+          }
+          return check;
+        },
+      );
       this.strictLease = new StrictSessionLease(sessions, runtimeAttempts, `runtime:${runtimeAttempts.incarnation}`,
         this.leaseTtlMs, this.nodeUrl, this.retirementFence, retirementParams, ids => {
           this.logger.warn('Tracked session ownership lost; runtime remains fenced', {sessionIds:ids});
@@ -85,11 +112,16 @@ export class SessionOwnershipService {
 
   private readonly strictLease?: StrictSessionLease;
   private readonly crashRecovery?: SessionCrashRecovery;
-  /** Bounded DB-only recovery; never starts a session or treats lease expiry as proof. */
+  private readonly localProfileProbe?: (sessionName: string, dbSessionId?: string) => ReturnType<BrowserProfileManager['inspectSameNodeProfile']>;
+  inspectLocalProfile(sessionName: string, dbSessionId?: string) {
+    return this.localProfileProbe?.(sessionName, dbSessionId);
+  }
+  /** A scan reports committed recoveries for deferred startup. Expiry alone cannot retire a runtime. */
+  onRecovered?: (id:string)=>void;
   async recoverCrashPage(): Promise<void> {
     if (!this.crashRecovery) return;
     try {
-      const counts = await this.crashRecovery.scanPage();
+      const counts = await this.crashRecovery.scanPage(this.onRecovered);
       if (counts.RECOVERED) this.logger.log('Recovered verified session claims', {count:counts.RECOVERED});
     } catch { this.logger.warn('Tracked crash recovery scan failed; unresolved claims remain fenced'); }
   }
@@ -163,6 +195,18 @@ export class SessionOwnershipService {
    * first has already written its own `nodeId` and a future expiry. Deciding on the read alone
    * would let both pass.
    */
+  async reviewRecovery(id:string,actor:string,command?:RecoveryCommand,busy?:()=>boolean){
+    if(!this.crashRecovery||this.draining) return {result:'UNAVAILABLE' as const,eligible:false};
+    return this.crashRecovery.review(id,actor,command,busy);
+  }
+
+  async claimForStart(sessionId:string) {
+    if (!this.strictLease) return {claimed:await this.claim(sessionId)};
+    const recovery = this.strictLease.owns(sessionId) ? undefined : await this.crashRecovery?.recover(sessionId);
+    const claimed = await this.strictLease.claim(sessionId);
+    return {claimed,recovery};
+  }
+
   async claim(sessionId: string): Promise<boolean> {
     if (this.strictLease) {
       // On-demand recovery complements the bounded startup/heartbeat scan. The actual
@@ -230,7 +274,7 @@ export class SessionOwnershipService {
 
   /** Release everything this process holds, on the way down. */
   async releaseAll(): Promise<void> {
-    if (this.strictLease) return this.strictLease.releaseAll();
+    if (this.strictLease) return this.strictLease.releaseAll(this.draining);
     const ids = [...this.owned];
     this.owned.clear();
     if (ids.length === 0) return;
@@ -250,6 +294,9 @@ export class SessionOwnershipService {
     // Never hold the process open: a lease that stops being renewed is exactly what shutdown means.
     this.heartbeat.unref?.();
   }
+
+  private draining=false;
+  beginDrain(): void { this.draining=true; }
 
   stopHeartbeat(): void {
     if (!this.heartbeat) return;
@@ -308,9 +355,9 @@ export class SessionOwnershipService {
    */
   async renew(): Promise<void> {
     if (this.strictLease) {
-      try { await this.strictLease.renew(id => this.engineLiveness?.(id) ?? true); }
+      try { await this.strictLease.renew(id => this.draining || (this.engineLiveness?.(id) ?? true)); }
       catch { this.logger.warn('Tracked lease renewal failed; local expiry remains enforced'); }
-      if (this.heartbeat) await this.recoverCrashPage();
+      if (this.heartbeat && !this.draining) await this.recoverCrashPage();
       return;
     }
     const held = [...this.owned];

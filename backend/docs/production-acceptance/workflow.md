@@ -22,3 +22,12 @@ Track pending attempts, operation failures and exhausted pools with the [proxy o
 After reviewing the applicable gate results, obtain deployment approval and canary a small set of sessions. Verify each feature's prerequisite before advancing from registry to runtime attempts, evidence, allocation and mutations. Expand under operator control only after observing the approved metrics and alerts.
 
 To roll back, halt new starts and mutations first. Use the existing STOP path and verify retirement. Quarantine ambiguous attempts and keep their tracking in place. Preserve auth and application data. Restore the compatible known-good image and configuration. For incompatible database changes, restore a verified consistent backup along with the matching version. Verify health, fenced sessions, access scopes and correct routing before reopening starts.
+
+## Logging acceptance
+
+Run the [logging runbook](../logging/11-realtime-operations-runbook.md) on disposable SQLite and PostgreSQL deployments. Check transaction rollback and replay, duplicate IDs, database switching, normal and forced stops, 24-hour cleanup, archive downloads and rollback to polling. Record API overhead and p95 delivery under representative load. Proposed targets are under 5% API overhead, 250 ms for normal and 100 ms for critical events. Confirm no public socket port and verify shutdown fits the configured grace period.
+
+
+## Stored session recovery
+
+See the [session recovery runbook](../session-recovery-runbook.md) for stale connection status, Admin review, migration order and deployment checks. External recovery defaults to off.

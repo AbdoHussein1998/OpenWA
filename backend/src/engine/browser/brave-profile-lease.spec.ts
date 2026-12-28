@@ -2,7 +2,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { randomUUID } from 'node:crypto';
-import { BrowserProfileManager } from './browser-profile.manager';
+import { BrowserProfileManager, parseLinuxPidStartTicks } from './browser-profile.manager';
 
 describe('BrowserProfileManager exclusive profile lease', () => {
   let root: string;
@@ -38,6 +38,38 @@ describe('BrowserProfileManager exclusive profile lease', () => {
   afterEach(async () => {
     await fs.rm(root, { recursive: true, force: true });
   });
+
+  it('never creates or accepts a missing or empty saved profile', async () => {
+    await expect(manager.assertSavedProfile('saved')).rejects.toThrow('SAVED_PROFILE_UNAVAILABLE');
+    await expect(fs.stat(manager.getProfilePath('saved'))).rejects.toMatchObject({code:'ENOENT'});
+    await manager.ensureProfile('saved');
+    await expect(manager.assertSavedProfile('saved')).rejects.toThrow('SAVED_PROFILE_UNAVAILABLE');
+    await fs.mkdir(path.join(manager.getProfilePath('saved'),'Default'));
+    await manager.assertSavedProfile('saved');
+  });
+
+  it('binds a legacy profile once under lease and rejects swapped storage, session, or node', async () => {
+    const name = 'bound';
+    const dbSessionId = randomUUID();
+    const profile = manager.getProfilePath(name);
+    await manager.ensureProfile(name);
+    await fs.mkdir(path.join(profile, 'Default'));
+    const release = await manager.acquireProfileLease(name);
+    await expect(manager.bindProfileIdentity(name, dbSessionId, 'wrong')).rejects.toThrow();
+    expect(await manager.bindProfileIdentity(name, dbSessionId, release.ownerToken)).toBe('verified');
+    await release();
+    const marker = path.join(profile, '.openwa-profile.json');
+    const original = await fs.readFile(marker, 'utf8');
+    const read = (id = dbSessionId) => manager.inspectSameNodeProfile(name, {dbSessionId:id});
+    expect(await read()).toMatchObject({verdict:'NO_BROWSER_OWNER_DEAD',identity:'verified'});
+    expect(await read(randomUUID())).toMatchObject({verdict:'UNKNOWN_UNVERIFIED',identity:'mismatch'});
+    await fs.writeFile(marker, JSON.stringify({...JSON.parse(original),nodeId:'other-node'}));
+    expect((await read()).identity).toBe('mismatch');
+    await fs.writeFile(marker,original);
+    await fs.writeFile(path.join(root,'.openwa-storage-id'),randomUUID());
+    expect((await read()).identity).toBe('mismatch');
+    expect(await fs.readFile(marker,'utf8')).toBe(original);
+  }, 30000);
 
   it('grants one owner, rejects a live competitor and allows reacquire only after release', async () => {
     const release = await manager.acquireProfileLease('one-session');
@@ -144,5 +176,168 @@ describe('BrowserProfileManager exclusive profile lease', () => {
     expect(() => manager.getProfilePath('../escape')).toThrow(/Unsafe/);
     expect(() => manager.getProfilePath('foo/bar')).toThrow(/Unsafe/);
     expect(() => manager.getProfilePath('valid-name')).not.toThrow();
+  });
+
+  it('parses Linux /proc/<pid>/stat start ticks including comm names with spaces and parens', () => {
+    const rest = Array.from({ length: 20 }, (_, i) => String(i + 3));
+    rest[19] = '987654';
+    expect(parseLinuxPidStartTicks(`1 (node (api)) S ${rest.slice(1).join(' ')}`)).toBe('987654');
+    expect(parseLinuxPidStartTicks('malformed')).toBeUndefined();
+  });
+
+  it('writes incarnation, bootId and pidStartTicks into owner.json when available', async () => {
+    const bootId = randomUUID();
+    const incarnation = randomUUID();
+    (manager as unknown as { readHostBootId: jest.Mock }).readHostBootId = jest.fn().mockResolvedValue(bootId);
+    (manager as unknown as { readProcessStartTicks: jest.Mock }).readProcessStartTicks = jest.fn().mockResolvedValue('12345');
+    const release = await manager.acquireProfileLease('id-meta', undefined, { incarnation });
+    const record = JSON.parse(await fs.readFile(path.join(lockDir('id-meta'), 'owner.json'), 'utf8'));
+    expect(record).toMatchObject({ pid: process.pid, host: os.hostname(), incarnation, bootId, pidStartTicks: '12345' });
+    await release();
+  });
+
+  it('detects PID reuse (same host/bootId/live pid, different start ticks) and OS reboot (different bootId)', async () => {
+    const bootA = randomUUID();
+    const bootB = randomUUID();
+    await addAbandonedLease('pid-reused', { pid: process.pid, bootId: bootA, pidStartTicks: '111' });
+    (manager as unknown as { readHostBootId: jest.Mock }).readHostBootId = jest.fn().mockResolvedValue(bootA);
+    (manager as unknown as { readProcessStartTicks: jest.Mock }).readProcessStartTicks = jest.fn().mockResolvedValue('222');
+    const release1 = await manager.acquireProfileLease('pid-reused');
+    await release1();
+
+    await addAbandonedLease('rebooted', { pid: process.pid, bootId: bootA, pidStartTicks: '222' });
+    (manager as unknown as { readHostBootId: jest.Mock }).readHostBootId = jest.fn().mockResolvedValue(bootB);
+    const release2 = await manager.acquireProfileLease('rebooted');
+    await release2();
+
+    // Same bootId and same startTicks stays locked (live owner).
+    await addAbandonedLease('still-live', { pid: process.pid, bootId: bootA, pidStartTicks: '222' });
+    (manager as unknown as { readHostBootId: jest.Mock }).readHostBootId = jest.fn().mockResolvedValue(bootA);
+    await expect(manager.acquireProfileLease('still-live')).rejects.toThrow(/locked by another owner/);
+  }, 15000);
+
+  it('classifies same-node profile states fail-closed across all four verdicts', async () => {
+    const mockAllProcs = (value: jest.Mock) => {
+      (manager as unknown as { assertNoProcessUsesProfile: jest.Mock }).assertNoProcessUsesProfile = value;
+    };
+    mockAllProcs(jest.fn().mockResolvedValue(undefined));
+
+    // Missing profile dir with no lock and no browsers -> PROFILE_MISSING_OWNER_DEAD
+    expect(await manager.inspectSameNodeProfile('missing-dir')).toEqual({
+      verdict: 'PROFILE_MISSING_OWNER_DEAD', profilePresent: false, ownerAlive: false, browserRunning: false, browserCount: 0,
+    });
+
+    // Present profile dir, dead owner, zero browsers -> NO_BROWSER_OWNER_DEAD
+    const profile = manager.getProfilePath('dead-clean');
+    await fs.mkdir(profile, { recursive: true });
+    await addAbandonedLease('dead-clean');
+    expect(await manager.inspectSameNodeProfile('dead-clean')).toEqual({
+      verdict: 'NO_BROWSER_OWNER_DEAD', profilePresent: true, ownerAlive: false, browserRunning: false, browserCount: 0,
+    });
+
+    // Dead owner, marked orphan browser alive -> ORPHAN_BROWSER_ALIVE
+    setPidScan(manager, [4444]);
+    expect(await manager.inspectSameNodeProfile('dead-clean')).toEqual({
+      verdict: 'ORPHAN_BROWSER_ALIVE', profilePresent: true, ownerAlive: false, browserRunning: true, browserCount: 1,
+    });
+
+    // Dead owner, unmarked process using profile -> LIVE_OWNER_OR_BROWSER
+    setPidScan(manager, []);
+    mockAllProcs(jest.fn().mockRejectedValue(new Error("BROWSER_PROFILE_IN_USE: profile 'dead-clean' is still in use")));
+    expect(await manager.inspectSameNodeProfile('dead-clean')).toEqual({
+      verdict: 'LIVE_OWNER_OR_BROWSER', profilePresent: true, ownerAlive: false, browserRunning: true, browserCount: 0,
+    });
+
+    // Live owner (same incarnation) -> LIVE_OWNER_OR_BROWSER
+    mockAllProcs(jest.fn().mockResolvedValue(undefined));
+    const inc = randomUUID();
+    const liveProfile = manager.getProfilePath('live-owner');
+    await fs.mkdir(liveProfile, { recursive: true });
+    await addAbandonedLease('live-owner', { pid: process.pid, incarnation: inc });
+    expect(await manager.inspectSameNodeProfile('live-owner', { currentIncarnation: inc })).toMatchObject({
+      verdict: 'LIVE_OWNER_OR_BROWSER', profilePresent: true, ownerAlive: true,
+    });
+
+    // Remote host owner -> UNKNOWN_UNVERIFIED
+    await addAbandonedLease('remote-host', { host: 'other-node.invalid' });
+    await fs.mkdir(manager.getProfilePath('remote-host'), { recursive: true });
+    expect(await manager.inspectSameNodeProfile('remote-host')).toMatchObject({
+      verdict: 'UNKNOWN_UNVERIFIED', profilePresent: true,
+    });
+
+    // Legacy 12-hex Docker container ID: blocked by default, allowed only with single-node opt-in and zero browsers.
+    await addAbandonedLease('legacy-container', { pid: 7, host: '10d7f1ca3092' });
+    await fs.mkdir(manager.getProfilePath('legacy-container'), { recursive: true });
+    expect(await manager.inspectSameNodeProfile('legacy-container')).toMatchObject({
+      verdict: 'UNKNOWN_UNVERIFIED', profilePresent: true,
+    });
+    expect(
+      await manager.inspectSameNodeProfile('legacy-container', { allowLegacySingleNodeContainerHost: true }),
+    ).toEqual({
+      verdict: 'NO_BROWSER_OWNER_DEAD', profilePresent: true, ownerAlive: false, browserRunning: false, browserCount: 0,
+    });
+
+    // Process enumeration error -> UNKNOWN_UNVERIFIED
+    mockAllProcs(jest.fn().mockRejectedValue(new Error('EPERM')));
+    expect(await manager.inspectSameNodeProfile('dead-clean')).toMatchObject({
+      verdict: 'UNKNOWN_UNVERIFIED', profilePresent: true, browserRunning: null,
+    });
+  });
+
+  it('reclaims a legacy 12-hex container lock only when single-node opt-in is enabled and zero browsers run', async () => {
+    const profilePath = manager.getProfilePath('legacy-reclaim');
+    await fs.mkdir(profilePath, { recursive: true });
+    await fs.writeFile(path.join(profilePath, 'marker.txt'), 'keep-me');
+    const oldOwner = await addAbandonedLease('legacy-reclaim', { pid: 7, host: '10d7f1ca3092' });
+    (manager as unknown as { inspectAllProcessRecords: jest.Mock }).inspectAllProcessRecords =
+      jest.fn().mockResolvedValue([]);
+
+    // Default: stays locked.
+    await expect(manager.acquireProfileLease('legacy-reclaim')).rejects.toThrow(/PROFILE_LOCKED/);
+
+    // Opt-in ON + live marked browser PID: refuses without killing or replacing owner.
+    setPidScan(manager, [4242]);
+    const killSpy = jest.spyOn(process, 'kill');
+    await expect(
+      manager.acquireProfileLease('legacy-reclaim', undefined, { allowLegacySingleNodeContainerHost: true }),
+    ).rejects.toThrow(/BROWSER_ORPHAN_RECOVERY_UNSAFE/);
+    expect(killSpy).not.toHaveBeenCalledWith(4242, expect.anything());
+    const afterRefusal = JSON.parse(await fs.readFile(path.join(lockDir('legacy-reclaim'), 'owner.json'), 'utf8'));
+    expect(afterRefusal.token).toBe(oldOwner.token);
+    killSpy.mockRestore();
+
+    // Opt-in ON + unmarked OS process using profilePath: refuses and keeps old owner.
+    setPidScan(manager, []);
+    (manager as unknown as { inspectAllProcessRecords: jest.Mock }).inspectAllProcessRecords =
+      jest.fn().mockResolvedValue([{ pid: 5151, parentPid: 1, commandLine: `/usr/bin/brave --user-data-dir=${profilePath}` }]);
+    await expect(
+      manager.acquireProfileLease('legacy-reclaim', undefined, { allowLegacySingleNodeContainerHost: true }),
+    ).rejects.toThrow(/BROWSER_ORPHAN_RECOVERY_UNSAFE/);
+
+    // Opt-in ON + zero browsers: reclaims only the lock, preserves profile data, writes fresh owner metadata.
+    (manager as unknown as { inspectAllProcessRecords: jest.Mock }).inspectAllProcessRecords =
+      jest.fn().mockResolvedValue([]);
+    const newIncarnation = randomUUID();
+    const release = await manager.acquireProfileLease('legacy-reclaim', undefined, {
+      incarnation: newIncarnation,
+      allowLegacySingleNodeContainerHost: true,
+    });
+    expect(await fs.readFile(path.join(profilePath, 'marker.txt'), 'utf8')).toBe('keep-me');
+    const newOwner = JSON.parse(await fs.readFile(path.join(lockDir('legacy-reclaim'), 'owner.json'), 'utf8'));
+    expect(newOwner.token).toBe(release.ownerToken);
+    expect(newOwner.token).not.toBe(oldOwner.token);
+    expect(newOwner.host).toBe(os.hostname());
+    expect(newOwner.incarnation).toBe(newIncarnation);
+    await release();
+
+    // Modern locks (with incarnation/bootId/pidStartTicks) or non-12-hex hosts stay locked even with opt-in ON.
+    await addAbandonedLease('legacy-with-inc', { pid: 7, host: '10d7f1ca3092', incarnation: randomUUID() });
+    await expect(
+      manager.acquireProfileLease('legacy-with-inc', undefined, { allowLegacySingleNodeContainerHost: true }),
+    ).rejects.toThrow(/PROFILE_LOCKED/);
+    await addAbandonedLease('remote-named', { pid: 7, host: 'other-node.invalid' });
+    await expect(
+      manager.acquireProfileLease('remote-named', undefined, { allowLegacySingleNodeContainerHost: true }),
+    ).rejects.toThrow(/PROFILE_LOCKED/);
   });
 });

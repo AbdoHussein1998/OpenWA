@@ -48,6 +48,66 @@ describe('loadEnvironment', () => {
     }
   });
 
+  it('creates production settings in the data volume without a project env file', () => {
+    process.env.NODE_ENV = 'production';
+    delete process.env.NODE_URL;
+    delete process.env.BROWSER_PACKAGE_CLUSTER_MODE;
+    process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED = '';
+    process.env.SESSION_RECOVERY_MODE = '';
+    const dir = makeTempCwd({});
+    runLoader();
+    const file = path.join(dir, 'data/.env.generated');
+    const generated = fs.readFileSync(file, 'utf8');
+    expect(generated).toContain('NODE_ENV=production');
+    expect(generated).toContain('DATABASE_SYNCHRONIZE=false');
+    expect(generated).toContain('MAIN_DATABASE_SYNCHRONIZE=false');
+    expect(process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED).toBe('true');
+    expect(process.env.SESSION_RECOVERY_MODE).toBe('local-single-node');
+    process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED = 'false';
+    runLoader();
+    expect(process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED).toBe('false');
+    expect(fs.readFileSync(file, 'utf8')).toBe(generated);
+  });
+
+  it('keeps SESSION_RECOVERY_MODE=off when runtime tracking is explicitly disabled on first run', () => {
+    process.env.NODE_ENV = 'production';
+    delete process.env.NODE_URL;
+    delete process.env.BROWSER_PACKAGE_CLUSTER_MODE;
+    process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED = 'false';
+    process.env.SESSION_RECOVERY_MODE = '';
+    const dir = makeTempCwd({});
+    runLoader();
+    const generated = fs.readFileSync(path.join(dir, 'data/.env.generated'), 'utf8');
+    expect(generated).toContain('SESSION_RECOVERY_MODE=off');
+    expect(process.env.SESSION_RECOVERY_MODE).toBe('off');
+  });
+
+  it('preserves a saved production configuration and explicit host settings', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.SESSION_RECOVERY_MODE = 'off';
+    process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED = '';
+    const saved = 'SESSION_RECOVERY_MODE=observe\nPROXY_RUNTIME_ATTEMPTS_ENABLED=false\n';
+    const dir = makeTempCwd({ 'data/.env.generated': saved });
+    runLoader();
+    expect(process.env.SESSION_RECOVERY_MODE).toBe('off');
+    expect(process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED).toBe('false');
+    expect(fs.readFileSync(path.join(dir, 'data/.env.generated'), 'utf8')).toBe(saved);
+  });
+
+  it.each([false, true])('handles older production volumes with cluster mode %s', cluster => {
+    process.env.NODE_ENV = 'production';
+    delete process.env.NODE_URL;
+    process.env.BROWSER_PACKAGE_CLUSTER_MODE = String(cluster);
+    delete process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED;
+    delete process.env.SESSION_RECOVERY_MODE;
+    const saved = 'DATABASE_TYPE=postgres\n';
+    const dir = makeTempCwd({ 'data/.env.generated': saved });
+    runLoader();
+    expect(process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED).toBe(cluster ? undefined : 'true');
+    expect(process.env.SESSION_RECOVERY_MODE).toBe(cluster ? 'off' : 'local-single-node');
+    expect(fs.readFileSync(path.join(dir, 'data/.env.generated'), 'utf8')).toBe(saved);
+  });
+
   it('loads REDIS_HOST from a .env file so it reaches the webhook worker connection', () => {
     delete process.env.REDIS_HOST;
     makeTempCwd({ '.env': 'REDIS_HOST=redis.internal\n', 'data/.env.generated': '' });

@@ -2,6 +2,14 @@ import { validateEnv } from './env.validation';
 
 /** Regression locks for boot-time env validation (no silent coercion). */
 describe('validateEnv', () => {
+  it('validates log stream limits and polling fallback', () => {
+    expect(() => validateEnv({ LOG_STREAM_ENABLED: 'false' })).not.toThrow();
+    expect(() => validateEnv({ LOG_STREAM_ENABLED: 'yes' })).toThrow('LOG_STREAM_ENABLED');
+    expect(() => validateEnv({ LOG_STREAM_TRANSPORT: 'http' })).toThrow('LOG_STREAM_TRANSPORT');
+    expect(() => validateEnv({ LOG_STREAM_BATCH_SIZE: '0' })).toThrow('LOG_STREAM_BATCH_SIZE');
+    expect(() => validateEnv({ LOG_STREAM_BATCH_MAX_BYTES: '262145' })).toThrow('LOG_STREAM_BATCH_MAX_BYTES');
+    expect(() => validateEnv({ LOG_STREAM_RECONNECT_MAX_MS: '200' })).toThrow('LOG_STREAM_RECONNECT_MIN_MS');
+  });
   it.each(['PROXY_ALLOCATION_ENABLED', 'PROXY_MUTATIONS_ENABLED', 'PROXY_NETWORK_EVIDENCE_ENABLED'])('keeps %s off until release gates', key => {
     expect(() => validateEnv({ [key]: 'false' })).not.toThrow();
     expect(() => validateEnv({ [key]: 'true' })).toThrow(key);
@@ -481,5 +489,29 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ MEDIA_CONVERSION_CONCURRENCY: '0' })).toThrow(/positive integer/);
     expect(() => validateEnv({ MEDIA_CONVERSION_TIMEOUT_MS: 'abc' })).toThrow(/positive integer/);
     expect(() => validateEnv({ MEDIA_CONVERSION_MAX_OUTPUT_BYTES: '52428800' })).not.toThrow();
+  });
+
+  it('restricts SESSION_RECOVERY_MODE=local-single-node to isolated single-node runtime tracking', () => {
+    expect(() => validateEnv({ SESSION_RECOVERY_MODE: 'local-single-node' })).toThrow(/runtime tracking/);
+    expect(() =>
+      validateEnv({
+        SESSION_RECOVERY_MODE: 'local-single-node',
+        PROXY_RUNTIME_ATTEMPTS_ENABLED: 'true',
+        NODE_URL: 'http://node-a.internal',
+      }),
+    ).toThrow(/single-node/);
+    expect(() =>
+      validateEnv({
+        SESSION_RECOVERY_MODE: 'local-single-node',
+        PROXY_RUNTIME_ATTEMPTS_ENABLED: 'true',
+        BROWSER_PACKAGE_CLUSTER_MODE: 'true',
+      }),
+    ).toThrow(/single-node/);
+    expect(() =>
+      validateEnv({
+        SESSION_RECOVERY_MODE: 'local-single-node',
+        PROXY_RUNTIME_ATTEMPTS_ENABLED: 'true',
+      }),
+    ).not.toThrow();
   });
 });

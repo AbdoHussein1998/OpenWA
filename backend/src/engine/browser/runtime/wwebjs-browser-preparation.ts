@@ -19,7 +19,12 @@ export type WwebjsEngineSettings = BrowserConfigInput & {
 export type WwebjsSessionInput = {
   readonly sessionId: string;
   readonly network?: EffectiveNetworkConfig;
-  readonly assertRouteCurrent?: RouteAdmissionCheck;
+  bindLaunch?: (browserId:string)=>Promise<void>;
+  runtimeIncarnation?: string;
+  dbSessionId?: string;
+  requireSavedProfile?: boolean;
+  preserveProfile?: boolean;
+  assertRouteCurrent?: RouteAdmissionCheck;
   readonly proxyUrl?: string | null;
   readonly proxyType?: NetworkProxyProtocol | null;
 };
@@ -85,6 +90,11 @@ export class WwebjsBrowserPreparation {
         executablePath: browser.executablePath, profileBasePath: browser.profileBasePath,
       } : undefined,
       ...(session.network !== undefined ? { network: session.network } : {}),
+      ...(session.dbSessionId ? {dbSessionId: session.dbSessionId} : {}),
+      ...(session.requireSavedProfile ? { requireSavedProfile: true } : {}),
+      ...(session.preserveProfile ? { preserveProfile: true } : {}),
+      ...(session.bindLaunch ? {bindLaunch:session.bindLaunch}:{}),
+      ...(session.runtimeIncarnation ? { runtimeIncarnation: session.runtimeIncarnation } : {}),
       ...(session.assertRouteCurrent ? { assertRouteCurrent: session.assertRouteCurrent } : {}),
       proxy: session.proxyUrl !== undefined && session.proxyUrl !== null ? {
         url: session.proxyUrl, type: session.proxyType ?? 'http',

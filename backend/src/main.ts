@@ -7,6 +7,7 @@ import { INestApplication, ShutdownSignal } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { SwaggerModule } from '@nestjs/swagger';
 import { AppModule, DASHBOARD_DIST, dashboardServingEnabled, dashboardBuildPresent } from './app.module';
+import { SessionService } from './modules/session/session.service';
 import { ShutdownService } from './common/services/shutdown.service';
 import { LoggerService, LogLevel, createLogger } from './common/services/logger.service';
 import { applicationLogWriter } from './common/services/logging/log-writer';
@@ -136,8 +137,11 @@ async function bootstrap() {
 
   // Wire up graceful shutdown service
   const shutdownService = app.get(ShutdownService);
+  const sessionService=app.get(SessionService);
   shutdownService.setShutdownCallback(async () => {
-    await app.close();
+    // Retire while the data connection and application logger are still open.
+    try { await sessionService.drainForShutdown(); }
+    finally { await app.close(); }
   });
 
   // On SIGTERM/SIGINT: drain gracefully. shutdown() flips readiness to 503 immediately (the LB stops

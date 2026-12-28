@@ -2,7 +2,7 @@ import type { ProxyReconfigurationJob } from '../entities/proxy-reconfiguration-
 import type { Session } from '../../session/entities/session.entity';
 
 export function isSupportedRetirementAttemptId(value: string | null): boolean {
-  return value !== null && /^(?:baileys|managed-cdp|chromium-direct):[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
+  return value !== null && /^(?:baileys|managed-cdp|chromium-direct|chromium-direct-local|chromium-direct-unlaunched):[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
 }
 
 /** Optional retiredLineage must come from the transactional attempt ledger, never caller input.

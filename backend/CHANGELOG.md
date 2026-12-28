@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Operational logging
+
+- Stream local offsets through a private WebSocket, confirm transactional checkpoints and reconcile on shutdown. Keep polling available through `LOG_STREAM_ENABLED=false`. The dashboard reports delivery metrics. The independent cleaner retains its 24-hour policy.
+
 ### Added
 
 - `PUPPETEER_PROTOCOL_TIMEOUT_MS` raises the per-browser-command budget on the whatsapp-web.js

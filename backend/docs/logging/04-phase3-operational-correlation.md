@@ -1,3 +1,5 @@
+> **Current delivery behavior (27 December 2026).** Replay preserves event, boot, sequence, operation and correlation fields. Socket request IDs are local delivery identifiers and confer no application identity. See [streaming and shutdown](10-realtime-streaming-and-shutdown.md).
+
 # Phase 3 — Operational context and correlation
 
 ## Scope and identity

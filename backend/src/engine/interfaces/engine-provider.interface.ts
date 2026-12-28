@@ -12,6 +12,10 @@ export interface EngineCreateOptions {
   /** Database UUID, used as the key for relational stores. */
   dbSessionId: string;
   network?: EffectiveNetworkConfig;
+  bindLaunch?: (browserId:string)=>Promise<void>;
+  runtimeIncarnation?: string;
+  requireSavedProfile?: boolean;
+  preserveProfile?: boolean;
   assertRouteCurrent?: RouteAdmissionCheck;
   proxyUrl?: string;
   proxyType?: NetworkProxyProtocol;

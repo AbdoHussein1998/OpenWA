@@ -1,4 +1,117 @@
 {
+  "sessionRuntime": {
+    "checking": "Verifica in corso…",
+    "fallback": "Elenco aggiornato",
+    "reviewAgain": "Ricontrolla",
+    "restart": "Riavvia",
+    "restartConfirmTitle": "Riavviare la sessione?",
+    "restartConfirmBody": "Chiude il browser attuale e avvia una sostituzione con lo stesso profilo e proxy. Le credenziali salvate vengono mantenute.",
+    "restartConfirmAction": "Conferma riavvio",
+    "cooldown": "Riprova tra {{seconds}}s",
+    "state": {
+      "connected": "Connessa",
+      "offline": "Offline",
+      "waiting": "In attesa",
+      "unresponsive": "Non risponde",
+      "unknown": "Sconosciuto",
+      "remote": "Su un altro nodo",
+      "required": "Ripristino richiesto"
+    },
+    "op": {
+      "stopping": "Arresto del browser…",
+      "verifying": "Verifica chiusura…",
+      "starting": "Avvio sostituzione…",
+      "connected": "Riavviata",
+      "pairing_required": "Associazione richiesta",
+      "failed": "Riavvio non riuscito",
+      "blocked": "Riavvio bloccato",
+      "interrupted": "Riavvio interrotto",
+      "launched": "Sostituzione avviata"
+    },
+    "reason": {
+      "OWNED_ELSEWHERE": "In esecuzione su un altro nodo",
+      "RECOVERY_REQUIRED": "Chiusura precedente non verificata",
+      "LIFECYCLE_PENDING": "Transizione in corso",
+      "ENGINE_CHANGED": "Sessione cambiata durante il controllo",
+      "NOT_LOADED": "Motore non caricato",
+      "PROBE_FAILED": "Controllo fallito",
+      "PROBE_UNSUPPORTED": "Controllo non supportato",
+      "PROXY_RETIREMENT_PENDING": "Arresto proxy in attesa",
+      "RESTART_STATE_CHANGED": "Stato cambiato; aggiorna e riprova",
+      "RETIREMENT_UNVERIFIED": "Chiusura non verificata",
+      "RETIREMENT_FAILED": "Impossibile arrestare il browser",
+      "START_FAILED": "Impossibile avviare la sostituzione",
+      "START_NOT_READY": "Sostituzione non pronta",
+      "REPLACEMENT_MISSING": "Tentativo di sostituzione mancante",
+      "SESSION_DRAINING": "Server in arresto",
+      "LIFECYCLE_BUSY": "Un’altra azione è in corso",
+      "PROXY_STOP_INTENT": "Sessione contrassegnata come arrestata",
+      "INTERRUPTED_RECONCILED": "Riavvio precedente riconciliato"
+    }
+  },
+  "sessionRecovery": {
+    "confirm": "Ripristina sessione?",
+    "pending": "Connessione…",
+    "required": "Ripristino necessario",
+    "blocked": "Chiusura del browser precedente non verificata.",
+    "remote": "Altro server",
+    "review": "Verifica",
+    "recover": "Ripristina sessione",
+    "refresh": "Aggiorna",
+    "waiting": "Verifica in corso",
+    "connected": "Ultima connessione",
+    "lease": "Scadenza del lease",
+    "observed": "Arresto osservato",
+    "contact": "Contatta un amministratore",
+    "recoverReconnect": "Ripristina e riconnetti",
+    "identity": {
+      "verified": "Profilo e nodo verificati",
+      "legacy": "Trovato un profilo precedente su questo nodo. Verrà registrato al primo utilizzo.",
+      "mismatch": "Impossibile verificare il profilo su questo nodo."
+    },
+    "resume": "Sessione arrestata. Conferma per riprenderla.",
+    "clear": "Nessuna operazione in conflitto.",
+    "localProbe": {
+      "profile": "Directory del profilo",
+      "profileFound": "Trovata",
+      "profileMissing": "Mancante",
+      "owner": "Proprietario precedente",
+      "ownerAlive": "Ancora in esecuzione",
+      "ownerDead": "Arrestato",
+      "ownerUnknown": "Non verificato",
+      "browser": "Processo browser",
+      "browserStopped": "Nessuno attivo",
+      "browserRunning": "In esecuzione ({{count}})",
+      "browserUnknown": "Non verificato",
+      "verdict": {
+        "NO_BROWSER_OWNER_DEAD": "Profilo trovato e nessun browser attivo. Il ripristino mantiene le credenziali e avvia un solo nuovo browser.",
+        "ORPHAN_BROWSER_ALIVE": "Un browser del proprietario precedente è ancora attivo. Avvio duplicato rifiutato.",
+        "LIVE_OWNER_OR_BROWSER": "Il proprietario precedente o un altro browser sta ancora usando questo profilo. Ripristino bloccato.",
+        "UNKNOWN_UNVERIFIED": "Impossibile verificare lo stato locale del profilo o del browser. Ripristino bloccato.",
+        "PROFILE_MISSING_OWNER_DEAD": "Nessun profilo salvato trovato e nessun browser attivo. Rimuovi il blocco obsoleto per eliminare questa sessione o ricominciare."
+      }
+    },
+    "clearForDelete": "Rimuovi blocco per eliminare"
+  },
+  "historyControls": {
+    "older": "Carica 500 precedenti",
+    "refresh": "Aggiorna",
+    "end": "Nessun messaggio precedente",
+    "error": "Cronologia non disponibile",
+    "local": "Solo messaggi salvati",
+    "resume": "Riprendi",
+    "gap": "Alcuni messaggi sono nascosti"
+  },
+  "operationalLogs": {
+    "polling": "Controllo periodico",
+    "connected": "Connesso",
+    "reconnecting": "Riconnessione",
+    "pendingStream": "In attesa",
+    "ackDelay": "Tempo di conferma",
+    "lastAck": "Ultima conferma",
+    "retries": "Riconnessioni",
+    "lastSweep": "Ultima pulizia"
+  },
   "toast": {
     "connectionLost": {
       "title": "Connessione al server persa",

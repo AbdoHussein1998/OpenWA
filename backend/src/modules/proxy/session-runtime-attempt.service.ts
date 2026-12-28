@@ -1,3 +1,5 @@
+import { RuntimeBinding } from './entities/runtime-binding.entity';
+import { writeFile } from 'node:fs/promises';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { createHash, randomUUID } from 'node:crypto';
@@ -9,16 +11,32 @@ import { SessionRuntimeAttempt, type TrackedRuntimeKind } from './entities/sessi
 import { assertProxyMutationTransaction, withProxyMutationTransaction } from './proxy-allocation-lock';
 import type { AllocationRuntimeSnapshot } from './proxy-allocation-context.service';
 
+const isSupportedBrowserId=(s:string)=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(s);
 const blocked = () => new ConflictException({ code: 'RUNTIME_ATTEMPT_UNVERIFIED', message: 'Runtime attempt requires verified retirement' });
 export const noOpenRuntimeAttempt = `NOT EXISTS (SELECT 1 FROM "session_runtime_attempts" a WHERE a."sessionId" = "sessions"."id" AND a."retiredAt" IS NULL)`;
 export interface RuntimeReservation { readonly id: string; readonly sessionId: string; readonly ownerId: string; readonly sessionName: string; readonly kind: TrackedRuntimeKind; }
 
-/** Local proof only. Incarnation is never reused across process restarts. No external proof API. */
+/** Capture launch identity here. Only crash recovery consumes independent exit evidence. */
 @Injectable()
 export class SessionRuntimeAttemptService {
   readonly incarnation = randomUUID();
   constructor(@InjectDataSource('data') private readonly source: DataSource) {}
   get enabled(): boolean { return process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED === 'true'; }
+
+  async bindLaunch(attempt: RuntimeReservation,browserId:string) {
+    if(attempt.kind!=='chromium-direct'||!['observe','verified'].includes(process.env.SESSION_RECOVERY_MODE??'')) return;
+    if(!isSupportedBrowserId(browserId)) throw blocked();
+    // Only deployments explicitly configured with the host observer write this marker.
+    await writeFile('/tmp/openwa-incarnation-'+this.incarnation,this.incarnation,{flag:'wx',mode:0o600})
+      .catch((e:NodeJS.ErrnoException)=>{if(e.code!=='EEXIST') throw e;});
+    await withProxyMutationTransaction(this.source,async manager=>{
+      await this.requireOwner(manager,attempt);
+      const row=await this.repository(manager).findOneBy({...this.criteria(attempt),retiredAt:IsNull()});
+      if(!row||!['RESERVED','ACTIVE'].includes(row.state)) throw blocked();
+      await manager.insert(RuntimeBinding,{browserId,attemptId:row.id,incarnation:row.incarnation,
+        sessionId:row.sessionId,fingerprint:row.providerFingerprint,boundAt:String(Date.now())});
+    });
+  }
 
   private repository(manager: EntityManager) { return manager.getRepository(SessionRuntimeAttempt); }
   async hasHistory(manager: EntityManager, sessionId: string): Promise<boolean> {
@@ -131,12 +149,16 @@ export class SessionRuntimeAttemptService {
   }
   /** Bind exact adapter retirement identity before touching its runtime. */
   async beginRetirement(attempt: RuntimeReservation, reference: string): Promise<void> {
-    if (!new RegExp(`^${attempt.kind}:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$`).test(reference)) throw blocked();
+    const unlaunched = attempt.kind === 'chromium-direct' &&
+      reference === 'chromium-direct-unlaunched:' + attempt.id && isSupportedBrowserId(attempt.id);
+    if (!unlaunched && !new RegExp(`^${attempt.kind}:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$`).test(reference)) throw blocked();
     if (attempt.kind === 'baileys' && reference !== `baileys:${attempt.id}`) throw blocked();
     await withProxyMutationTransaction(this.source, async manager => {
       await this.requireOwner(manager, attempt);
       const row = await this.repository(manager).findOneBy(this.criteria(attempt));
       if (row?.state === 'RETIRED' && row.retiredAt && row.retirementReference === reference) return;
+      if (unlaunched && row?.state !== 'RESERVED' &&
+          !(row?.state === 'RETIRING' && row.retirementReference === reference)) throw blocked();
       if (!row || row.retiredAt || (row.retirementReference !== null && row.retirementReference !== reference)) throw blocked();
       if ((await manager.update(SessionRuntimeAttempt, {...this.criteria(attempt), state:row.state, retiredAt:IsNull()},
         {state:'RETIRING',retirementReference:reference})).affected !== 1) throw blocked();

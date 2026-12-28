@@ -419,3 +419,420 @@ test('a delayed QR response cannot reopen a stopped session',async()=>{
     assert.ok(!screen.queryByRole('dialog'));
   } finally { delayedQr=undefined; }
 });
+
+test('a rejected reconnect remains visible even when stored status is ready', async()=>{
+ const original=globalThis.fetch;
+ let starts=0;
+ globalThis.fetch=(input,init)=>{
+   if(String(input).endsWith('/api/sessions')) return Promise.resolve(jsonResponse([{...SESSION_TIMELOCKED,engineLoaded:false}]));
+   if(String(input).endsWith('/start')){
+     starts++;
+     return Promise.resolve(new Response(JSON.stringify({code:'RUNTIME_ATTEMPT_UNVERIFIED'}),{status:409,headers:{'Content-Type':'application/json'}}));
+   }
+   return original(input,init);
+ };
+ try{
+   renderSessions();
+   const card=(await rtl.screen.findByText('limited-bot')).closest('.session-card') as HTMLElement;
+   rtl.fireEvent.click(rtl.within(card).getByRole('button',{name:/reconnect/i}));
+   await rtl.within(card).findByText(/previous browser/i);
+   assert.equal(starts,1);
+ } finally {globalThis.fetch=original;}
+});
+
+test('unverified runtime hides stale ready and prevents a blind restart',async()=>{
+ const original=globalThis.fetch;
+ globalThis.fetch=(input,init)=>String(input).endsWith('/api/sessions')
+   ?Promise.resolve(jsonResponse([{...SESSION_TIMELOCKED,runtimeState:'required',engineLoaded:false}]))
+   :String(input).endsWith('/recovery')?Promise.resolve(jsonResponse({eligible:false,result:'RUNTIME_UNVERIFIED'})):original(input,init);
+ try{
+   renderSessions();
+   const card=(await rtl.screen.findByText('limited-bot')).closest('.session-card') as HTMLElement;
+   assert.ok(rtl.within(card).getByText('Recovery required'));
+   const review=rtl.within(card).getByRole('button',{name:/review recovery/i});
+   rtl.fireEvent.click(review);
+   await rtl.screen.findByText(/previous browser/i);
+   assert.equal(rtl.screen.queryByRole('button',{name:/recover session/i}),null);
+   assert.equal(rtl.within(card).queryByRole('button',{name:/reconnect/i}),null);
+ } finally {globalThis.fetch=original;}
+});
+
+test('saved reconnect explicitly resumes STOP and waits for live confirmation without a second Start',async()=>{
+ const original=globalThis.fetch;
+ const commands: Array<{reconnect?:boolean}>=[];
+ let starts=0;
+ globalThis.fetch=(input,init)=>{
+   const url=String(input);
+   if(url.endsWith('/api/sessions')) return Promise.resolve(jsonResponse([{...SESSION_TIMELOCKED,runtimeState:'required',engineLoaded:false}]));
+   if(url.endsWith('/start')) starts++;
+   if(url.endsWith('/runtime-status')) return Promise.resolve(jsonResponse({state:'connected',storedStatus:'ready',engineLoaded:true}));
+   if(url.endsWith('/recovery')){
+     if(init?.method==='POST') commands.push(JSON.parse(String(init.body)));
+     return Promise.resolve(jsonResponse({eligible:true,revision:'saved',canReconnect:true,stopped:true,
+       localProbe:{verdict:'NO_BROWSER_OWNER_DEAD',profilePresent:true,browserRunning:false,ownerAlive:false,identity:'verified'}}));
+   }
+   return original(input,init);
+ };
+ try {
+   renderSessions();
+   rtl.fireEvent.click(await rtl.screen.findByRole('button',{name:/review recovery/i}));
+   await rtl.screen.findByText(/profile and node verified/i);
+   await rtl.screen.findByText(/confirm to resume/i);
+   rtl.fireEvent.click(await rtl.screen.findByRole('button',{name:/recover & reconnect/i}));
+   await rtl.waitFor(()=>assert.equal(commands.length,1));
+   assert.equal(commands[0].reconnect,true);
+   assert.equal(starts,0);
+   await rtl.screen.findByText('Connected',{selector:'p[role="status"]'});
+ } finally {globalThis.fetch=original;}
+});
+
+test('verified recovery confirms once and leaves startup to the server',async()=>{
+ const original=globalThis.fetch;
+ const posts: Array<{revision:string;requestId:string}>=[];
+ let starts=0;
+ globalThis.fetch=(input,init)=>{
+   if(String(input).endsWith('/api/sessions')) return Promise.resolve(jsonResponse([{...SESSION_TIMELOCKED,runtimeState:'required',engineLoaded:false}]));
+   if(String(input).endsWith('/start')) starts++;
+   if(String(input).endsWith('/recovery')){
+     if(init?.method==='POST') posts.push(JSON.parse(String(init.body)));
+     return Promise.resolve(jsonResponse({eligible:true,result:'UNCHANGED',revision:'reviewed'}));
+   }
+   return original(input,init);
+ };
+ try{
+   renderSessions();
+   rtl.fireEvent.click(await rtl.screen.findByRole('button',{name:/review recovery/i}));
+   rtl.fireEvent.click(await rtl.screen.findByRole('button',{name:/recover session/i}));
+   await rtl.waitFor(()=>assert.equal(posts.length,1));
+   assert.equal(posts[0].revision,'reviewed');
+   assert.match(posts[0].requestId,/^[0-9a-f-]{36}$/);
+   assert.equal(starts,0);
+ }finally{globalThis.fetch=original;}
+});
+
+test('runtime check shows translated state and reason, isolates two cards, and falls back on 404', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/api/sessions')) return Promise.resolve(jsonResponse([SESSION_TIMELOCKED, SESSION_STALE_ENGINE]));
+    if (url.includes(SESSION_TIMELOCKED.id) && url.endsWith('/runtime-status')) {
+      return Promise.resolve(jsonResponse({
+        state: 'connected',
+        checkedAt: '2026-12-27T12:00:00.000Z',
+        storedStatus: 'ready',
+        engineLoaded: true,
+        supportedActions: ['refresh', 'restart'],
+      }));
+    }
+    if (url.includes(SESSION_STALE_ENGINE.id) && url.endsWith('/runtime-status')) {
+      return Promise.resolve(jsonResponse({
+        state: 'unresponsive',
+        reason: 'PROBE_FAILED',
+        checkedAt: '2026-12-27T12:00:05.000Z',
+        storedStatus: 'disconnected',
+        engineLoaded: true,
+        supportedActions: ['refresh'],
+      }));
+    }
+    return original(input, init);
+  };
+  try {
+    renderSessions();
+    const cardA = (await rtl.screen.findByText('limited-bot')).closest('.session-card') as HTMLElement;
+    const cardB = (await rtl.screen.findByText('stale-engine')).closest('.session-card') as HTMLElement;
+    rtl.fireEvent.click(rtl.within(cardA).getByRole('button', { name: /refresh status/i }));
+    await rtl.within(cardA).findByText(/Connected/);
+    assert.equal(rtl.within(cardB).queryByText(/Connected/), null);
+
+    rtl.fireEvent.click(rtl.within(cardB).getByRole('button', { name: /refresh status/i }));
+    await rtl.within(cardB).findByText(/Unresponsive/);
+    await rtl.within(cardB).findByText(/Liveness probe failed/);
+
+    // Older API returning 404 falls back cleanly to refreshing the list.
+    globalThis.fetch = (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/runtime-status')) return Promise.resolve(jsonResponse({ message: 'Not Found' }, 404));
+      if (url.endsWith('/api/sessions')) return Promise.resolve(jsonResponse([SESSION_TIMELOCKED]));
+      return original(input, init);
+    };
+    rtl.fireEvent.click(rtl.within(cardA).getByRole('button', { name: /refresh status/i }));
+    await rtl.within(cardA).findByText(/List refreshed/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('admin restart confirms once, polls without calling start, and respects cooldown', async () => {
+  const original = globalThis.fetch;
+  const rev = '1766840000000.' + 'a'.repeat(64);
+  const opId = '11111111-1111-4111-8111-111111111111';
+  let starts = 0;
+  let restarts = 0;
+  let polls = 0;
+  const retryAt = Date.now() + 30_000;
+  globalThis.fetch = (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/api/sessions')) return Promise.resolve(jsonResponse([SESSION_TIMELOCKED]));
+    if (url.endsWith('/start')) { starts++; return Promise.resolve(jsonResponse(SESSION_TIMELOCKED)); }
+    if (url.endsWith('/runtime-status')) {
+      return Promise.resolve(jsonResponse({
+        state: 'connected',
+        checkedAt: '2026-12-27T12:00:00.000Z',
+        storedStatus: 'ready',
+        engineLoaded: true,
+        supportedActions: ['refresh', 'restart'],
+        revision: rev,
+      }));
+    }
+    if (url.endsWith('/restart') && init?.method === 'POST') {
+      restarts++;
+      const body = JSON.parse(String(init.body));
+      assert.equal(body.revision, rev);
+      return Promise.resolve(jsonResponse({ operationId: opId, state: 'stopping', active: true, retryAt }, 202));
+    }
+    if (url.endsWith(`/restarts/${opId}`)) {
+      polls++;
+      return Promise.resolve(jsonResponse({ operationId: opId, state: 'connected', active: false, retryAt }));
+    }
+    return original(input, init);
+  };
+  try {
+    renderSessions();
+    const card = (await rtl.screen.findByText('limited-bot')).closest('.session-card') as HTMLElement;
+    rtl.fireEvent.click(rtl.within(card).getByRole('button', { name: /refresh status/i }));
+    const restartBtn = await rtl.within(card).findByRole('button', { name: /^restart$/i });
+    rtl.fireEvent.click(restartBtn);
+    assert.equal(restarts, 0);
+    rtl.fireEvent.click(await rtl.screen.findByRole('button', { name: /confirm restart/i }));
+    await rtl.within(card).findByText(/Stopping browser/i);
+    await rtl.within(card).findByText(/Restarted/i, {}, { timeout: 3000 });
+    await rtl.within(card).findByText(/Retry in \d+s/i);
+    assert.equal(restarts, 1);
+    assert.ok(polls >= 1);
+    assert.equal(starts, 0);
+    assert.equal(rtl.within(card).queryByRole('button', { name: /^restart$/i }), null);
+  } finally {
+    globalThis.fetch = original;
+    window.sessionStorage.clear();
+  }
+});
+
+test('recovery dialog retry button is labeled Review again', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/api/sessions')) return Promise.resolve(jsonResponse([{ ...SESSION_TIMELOCKED, runtimeState: 'required', engineLoaded: false }]));
+    if (url.endsWith('/recovery')) return Promise.resolve(jsonResponse({ eligible: false, result: 'RUNTIME_UNVERIFIED' }));
+    return original(input, init);
+  };
+  try {
+    renderSessions();
+    rtl.fireEvent.click(await rtl.screen.findByRole('button', { name: /review recovery/i }));
+    await rtl.screen.findByRole('button', { name: /review again/i });
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('restart pairing_required opens QR only when fresh session is in pairing stage', async () => {
+  const original = globalThis.fetch;
+  const opId = '22222222-2222-4222-8222-222222222222';
+  const retryAt = Date.now() + 30_000;
+  let qrCalls = 0;
+  window.sessionStorage.setItem(`openwa:restart:${SESSION_TIMELOCKED.id}`, opId);
+  globalThis.fetch = (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/api/sessions')) {
+      return Promise.resolve(jsonResponse([{ ...SESSION_TIMELOCKED, status: 'qr_ready' }]));
+    }
+    if (url.endsWith(`/restarts/${opId}`)) {
+      return Promise.resolve(jsonResponse({ operationId: opId, state: 'pairing_required', active: true, retryAt }));
+    }
+    if (url.endsWith('/qr')) {
+      qrCalls++;
+      return Promise.resolve(jsonResponse({ qrCode: 'data:image/png;base64,iVBORw0KGgo=', expiresAt: Date.now() + 60_000 }));
+    }
+    return original(input, init);
+  };
+  try {
+    // Flip active->false on second poll so resume + polling + pairing QR trigger are all exercised.
+    let statusPolls = 0;
+    const baseFetch = globalThis.fetch;
+    globalThis.fetch = (input, init) => {
+      if (String(input).endsWith(`/restarts/${opId}`)) {
+        statusPolls++;
+        return Promise.resolve(jsonResponse({
+          operationId: opId,
+          state: 'pairing_required',
+          active: statusPolls === 1,
+          retryAt,
+        }));
+      }
+      return baseFetch(input, init);
+    };
+    renderSessions();
+    const card = (await rtl.screen.findByText('limited-bot')).closest('.session-card') as HTMLElement;
+    await rtl.within(card).findByText(/Pairing required/i, {}, { timeout: 3000 });
+    await rtl.waitFor(() => assert.ok(qrCalls >= 1), { timeout: 3000 });
+    assert.equal(window.sessionStorage.getItem(`openwa:restart:${SESSION_TIMELOCKED.id}`), null);
+  } finally {
+    globalThis.fetch = original;
+    window.sessionStorage.clear();
+  }
+});
+
+test('stale list fetch cannot overwrite a newer runtime-status observation', async () => {
+  const original = globalThis.fetch;
+  let releaseList: ((res: Response) => void) | undefined;
+  let listCalls = 0;
+  globalThis.fetch = (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/api/sessions')) {
+      listCalls++;
+      if (listCalls === 1) return Promise.resolve(jsonResponse([SESSION_TIMELOCKED]));
+      return new Promise<Response>(resolve => { releaseList = resolve; });
+    }
+    if (url.endsWith('/runtime-status')) {
+      return Promise.resolve(jsonResponse({
+        state: 'required',
+        reason: 'RECOVERY_REQUIRED',
+        checkedAt: new Date(Date.now() + 5000).toISOString(),
+        storedStatus: 'ready',
+        engineLoaded: false,
+      }));
+    }
+    return original(input, init);
+  };
+  try {
+    renderSessions();
+    const card = (await rtl.screen.findByText('limited-bot')).closest('.session-card') as HTMLElement;
+    // Start a slower list refresh (via window focus or clicking Review/Refresh? Trigger reconnect error path not needed: just click refresh in card? Better: trigger stop? No, runtime check updates card directly and we check it stays required).
+    rtl.fireEvent.click(rtl.within(card).getByRole('button', { name: /refresh status/i }));
+    await rtl.within(card).findAllByText(/Recovery required/);
+    if (releaseList) releaseList(jsonResponse([SESSION_TIMELOCKED]));
+    await rtl.within(card).findAllByText(/Recovery required/);
+    assert.ok(rtl.within(card).getAllByText(/Recovery required/).length >= 2);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('non-admin role never sees Restart button even when server includes revision', async () => {
+  const original = globalThis.fetch;
+  const origStorage = window.localStorage.getItem('openwa_role');
+  globalThis.fetch = (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/api/auth/me') || url.endsWith('/auth/me')) {
+      return Promise.resolve(jsonResponse({ role: 'operator' }));
+    }
+    if (url.endsWith('/api/sessions')) return Promise.resolve(jsonResponse([SESSION_TIMELOCKED]));
+    if (url.endsWith('/runtime-status')) {
+      return Promise.resolve(jsonResponse({
+        state: 'connected',
+        checkedAt: '2026-12-27T12:00:00.000Z',
+        storedStatus: 'ready',
+        engineLoaded: true,
+        supportedActions: ['refresh'],
+      }));
+    }
+    return original(input, init);
+  };
+  try {
+    renderSessions();
+    const card = (await rtl.screen.findByText('limited-bot')).closest('.session-card') as HTMLElement;
+    rtl.fireEvent.click(rtl.within(card).getByRole('button', { name: /refresh status/i }));
+    await rtl.within(card).findByText(/Connected/);
+    assert.equal(rtl.within(card).queryByRole('button', { name: /^restart$/i }), null);
+  } finally {
+    globalThis.fetch = original;
+    if (origStorage === null) window.localStorage.removeItem('openwa_role');
+    else window.localStorage.setItem('openwa_role', origStorage);
+  }
+});
+
+test('recovery dialog renders localProbe verdicts and enables Recover & reconnect only when clean', async () => {
+  const original = globalThis.fetch;
+  const posts: Array<{ revision: string; requestId: string }> = [];
+  let verdict: 'NO_BROWSER_OWNER_DEAD' | 'ORPHAN_BROWSER_ALIVE' | 'LIVE_OWNER_OR_BROWSER' | 'UNKNOWN_UNVERIFIED' = 'ORPHAN_BROWSER_ALIVE';
+  globalThis.fetch = (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/api/sessions')) {
+      return Promise.resolve(jsonResponse([{ ...SESSION_TIMELOCKED, runtimeState: 'required', engineLoaded: false }]));
+    }
+    if (url.endsWith('/recovery')) {
+      if (init?.method === 'POST') {
+        posts.push(JSON.parse(String(init.body)));
+        return Promise.resolve(jsonResponse({ eligible: false, result: 'RECOVERED', operationId: 'op-1' }));
+      }
+      return Promise.resolve(jsonResponse({
+        eligible: verdict === 'NO_BROWSER_OWNER_DEAD',
+        canReconnect: verdict === 'NO_BROWSER_OWNER_DEAD',
+        result: verdict === 'NO_BROWSER_OWNER_DEAD' ? 'UNCHANGED' : 'RUNTIME_UNVERIFIED',
+        revision: verdict === 'NO_BROWSER_OWNER_DEAD' ? 'rev-local' : undefined,
+        localProbe: {
+          verdict,
+          profilePresent: verdict !== 'UNKNOWN_UNVERIFIED',
+          ownerAlive: verdict === 'LIVE_OWNER_OR_BROWSER',
+          browserRunning: verdict === 'ORPHAN_BROWSER_ALIVE' || verdict === 'LIVE_OWNER_OR_BROWSER',
+          browserCount: verdict === 'ORPHAN_BROWSER_ALIVE' ? 2 : 0,
+        },
+      }));
+    }
+    return original(input, init);
+  };
+  try {
+    renderSessions();
+    rtl.fireEvent.click(await rtl.screen.findByRole('button', { name: /review recovery/i }));
+    await rtl.screen.findByText(/Running \(2\)/);
+    assert.equal(rtl.screen.queryByRole('button', { name: /recover & reconnect/i }), null);
+
+    verdict = 'NO_BROWSER_OWNER_DEAD';
+    rtl.fireEvent.click(rtl.screen.getByRole('button', { name: /review again/i }));
+    const btn = await rtl.screen.findByRole('button', { name: /recover & reconnect/i });
+    rtl.fireEvent.click(btn);
+    await rtl.waitFor(() => assert.equal(posts.length, 1));
+    assert.equal(posts[0].revision, 'rev-local');
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('recovery dialog offers Clear lock for delete when profile data is missing', async () => {
+  const original = globalThis.fetch;
+  const posts: Array<{ revision: string; requestId: string }> = [];
+  globalThis.fetch = (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/api/sessions')) {
+      return Promise.resolve(jsonResponse([{ ...SESSION_TIMELOCKED, runtimeState: 'required', engineLoaded: false }]));
+    }
+    if (url.endsWith('/recovery')) {
+      if (init?.method === 'POST') {
+        posts.push(JSON.parse(String(init.body)));
+        return Promise.resolve(jsonResponse({ eligible: false, result: 'RECOVERED', operationId: 'op-del' }));
+      }
+      return Promise.resolve(jsonResponse({
+        eligible: true,
+        result: 'UNCHANGED',
+        revision: 'rev-missing',
+        localProbe: {
+          verdict: 'PROFILE_MISSING_OWNER_DEAD',
+          profilePresent: false,
+          ownerAlive: false,
+          browserRunning: false,
+          browserCount: 0,
+        },
+      }));
+    }
+    return original(input, init);
+  };
+  try {
+    renderSessions();
+    rtl.fireEvent.click(await rtl.screen.findByRole('button', { name: /review recovery/i }));
+    await rtl.screen.findByText(/Missing/);
+    rtl.fireEvent.click(await rtl.screen.findByRole('button', { name: /clear lock for delete/i }));
+    await rtl.waitFor(() => assert.equal(posts.length, 1));
+    assert.equal(posts[0].revision, 'rev-missing');
+  } finally {
+    globalThis.fetch = original;
+  }
+});

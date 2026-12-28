@@ -45,6 +45,11 @@ export class DailyNdjsonWriter {
   private task?: Promise<void>;
   private retry?: ReturnType<typeof setTimeout>;
   private timer?: ReturnType<typeof setInterval>;
+  onAppend?: (name: string, offset: number, bytes: number, level: AppLogLevel) => void;
+  private notify(file: string, offset: number, bytes: number, level: AppLogLevel) {
+    try { this.onAppend?.(path.basename(file), offset, bytes, level); }
+    catch { emergencyLog('log_notification_failed'); }
+  }
   private sealRequested = false;
   private syncRequested = false;
   private failed = false;
@@ -59,7 +64,7 @@ export class DailyNdjsonWriter {
   private readonly droppedByLevel = counters();
 
   constructor(readonly directory = path.resolve(process.env.LOG_ARCHIVE_DIR || './data/log-spool'),
-    private readonly settings: LogWriterSettings = getWriterSettings()) {
+    readonly settings: LogWriterSettings = getWriterSettings()) {
     this.disk = new LogDiskBudget(directory);
     this.queue = new LogPriorityBuffer(settings.maxQueueBytes, settings.reserveBytes, level => this.recordDrop(level));
   }
@@ -89,7 +94,8 @@ export class DailyNdjsonWriter {
           mkdirSync(this.directory,{recursive:true,mode:0o700});
           const sample=sampleDiskSync(this.directory);
           if (!admission(sample,content.length,entry.level,this.disk.settings)) { this.pressureDropped++; this.recordDrop(entry.level); this.emergencyFailures++; emergencyLog('fatal_disk_budget_exceeded'); return; }
-          persistEmergencyRecord(this.directory, day, this.instanceId, this.bootId, content);
+          const file = persistEmergencyRecord(this.directory, day, this.instanceId, this.bootId, content);
+          this.notify(file,content.length,content.length,'fatal');
           this.accepted++; this.written++; this.emergencyWritten++; this.disk.invalidate();
         } catch {
           this.emergencyFailures++; this.recordDrop(entry.level); this.failure('emergency_persistence_failed');
@@ -142,7 +148,7 @@ export class DailyNdjsonWriter {
     this.uncertainSegments++;
     try { await segment.handle.close(); } catch { /* preserve .open */ }
     // Even if rename fails, .open is excluded from automatic archival.
-    try { await fs.rename(segment.names.open, segment.names.quarantine); clearSegmentOwner(segment.names.open); } catch { /* preserve .open */ }
+    try { await fs.rename(segment.names.open, segment.names.quarantine); clearSegmentOwner(segment.names.open); this.notify(segment.names.quarantine,segment.bytes,0,"error"); } catch { /* preserve .open */ }
   }
   private async seal(): Promise<void> {
     const segment = this.active;
@@ -153,6 +159,7 @@ export class DailyNdjsonWriter {
       await segment.handle.close();
       await fs.rename(segment.names.open, segment.names.sealed);
       clearSegmentOwner(segment.names.open);
+      this.notify(segment.names.sealed,segment.bytes,0,"info");
     } catch (error) { await this.quarantine(segment); throw error; }
   }
   private async pump(): Promise<void> {
@@ -194,6 +201,7 @@ export class DailyNdjsonWriter {
           offset += bytesWritten;
         }
         segment.bytes += record.content.length; segment.dirty = true;
+        this.notify(segment.names.open,segment.bytes,record.content.length,record.level);
         this.written++; this.disk.add(record.content.length); this.failed = false;
       } catch (error) {
         this.active = undefined;

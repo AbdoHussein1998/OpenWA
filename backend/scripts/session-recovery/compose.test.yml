@@ -1,0 +1,15 @@
+services:
+  fixture:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: ${RECOVERY_TEST_PASSWORD:?test password required}
+      POSTGRES_DB: recovery_fixture
+    ports:
+      - "127.0.0.1::5432"
+    tmpfs:
+      - /var/lib/postgresql:rw,size=256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d recovery_fixture -h 127.0.0.1"]
+      interval: 2s
+      timeout: 2s
+      retries: 30

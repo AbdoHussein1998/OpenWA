@@ -47,18 +47,22 @@ export class ShutdownService {
     // schedule a second grace timer / second app.close() / second process.exit. The first call wins.
     if (this.shutdownScheduled) return;
     this.shutdownScheduled = true;
-
     const delay = Math.min(delayMs ?? this.resolveDelay(), MAX_SHUTDOWN_DELAY_MS);
     this.logger.log('Graceful shutdown requested', { delayMs: delay });
 
     setTimeout(() => {
       this.logger.log('Initiating shutdown...');
+      // Leave time before the Compose 45-second hard kill. Never report a hung drain as clean.
+      const deadline = setTimeout(() => {
+        this.logger.error('Shutdown deadline exceeded', undefined, { reasonCode: 'SHUTDOWN_TIMEOUT' });
+        process.exit(1);
+      }, 40000 - delay);
+      deadline.unref();
+
       const doShutdown = async () => {
         // The exit status mirrors the teardown outcome: 0 when teardown completed, 1 when it
         // failed — an orchestrator (k8s, systemd, docker restart policies) must not read a
-        // resource-leaking shutdown as a clean one. (A teardown that HANGS never reaches this
-        // exit at all; that case is bounded externally by the second-signal force-exit in
-        // main.ts or the orchestrator's SIGKILL deadline.)
+        // resource-leaking shutdown as a clean one. The deadline above bounds a hung teardown.
         let exitCode = 0;
         try {
           if (this.destroyCallback) {
@@ -72,9 +76,15 @@ export class ShutdownService {
           );
         } finally {
           try {
-            this.logger.log('Shutdown teardown completed', { status: exitCode === 0 ? 'succeeded' : 'failed', exitCode });
+            this.logger.log('Shutdown teardown completed', {
+              status: exitCode === 0 ? 'succeeded' : 'failed',
+              exitCode,
+            });
             await applicationLogWriter.flushWithin();
-          } finally { process.exit(exitCode); }
+          } finally {
+            clearTimeout(deadline);
+            process.exit(exitCode);
+          }
         }
       };
       void doShutdown();

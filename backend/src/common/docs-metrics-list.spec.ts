@@ -26,6 +26,7 @@ describe('docs/10 metric table matches MetricsService', () => {
     ['src', 'modules', 'metrics', 'metrics.service.ts'],
     ['src', 'common', 'metrics', 'request-metrics.ts'],
     ['src', 'common', 'metrics', 'proxy-metrics.ts'],
+    ['src', 'common', 'metrics', 'session-reconnect-metrics.ts'],
   ];
 
   /**

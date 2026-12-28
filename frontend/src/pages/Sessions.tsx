@@ -77,6 +77,8 @@ import { ProxyBadge } from '../components/ProxyBadge';
 import { legacyProxyInputEnabled } from '../utils/proxyUi';
 import { PageHeader } from '../components/PageHeader';
 import { CustomSelect } from '../components/CustomSelect';
+import { SessionRuntimeControls } from '../components/SessionRuntimeControls';
+import { SessionRecoveryDialog } from '../components/SessionRecoveryDialog';
 import { Modal } from '../components/Modal';
 import { CountryPhoneInput } from '../components/CountryPhoneInput';
 import './Sessions.css';
@@ -192,6 +194,7 @@ export function Sessions() {
     useState(true);
   const initialLoadDone = useRef(false);
   const sessionFetchGeneration = useRef(0);
+  const runtimeCheckAtRef = useRef<Map<string, { at: number; runtimeState: Session['runtimeState'] }>>(new Map());
   const [error, setError] =
     useState<string | null>(null);
   const [searchQuery, setSearchQuery] =
@@ -223,17 +226,45 @@ export function Sessions() {
   const [connectionProgress, setConnectionProgress] =
     useState<Record<string, ConnectionProgress>>({});
 
+  const handleStatusChecked = useCallback(
+    (id: string, check: { state: string; checkedAt: string }) => {
+      const checkedAtMs = Date.parse(check.checkedAt) || Date.now();
+      const runtimeState: Session['runtimeState'] =
+        check.state === 'required' || check.state === 'remote' || check.state === 'waiting'
+          ? check.state
+          : undefined;
+      runtimeCheckAtRef.current.set(id, { at: checkedAtMs, runtimeState });
+      setSessions(current =>
+        current.map(item =>
+          item.id === id ? { ...item, runtimeState } : item,
+        ),
+      );
+    },
+    [],
+  );
+
   const fetchSessions = useCallback(
     async (): Promise<Session[]> => {
       const generation = ++sessionFetchGeneration.current;
+      const startedAt = Date.now();
       try {
         if (!initialLoadDone.current) {
           setLoading(true);
         }
 
-        const data = await sessionApi.list();
-        if (generation !== sessionFetchGeneration.current) return data;
+        const raw = await sessionApi.list();
+        if (generation !== sessionFetchGeneration.current) return raw;
+        const data = raw.map(item => {
+          const observed = runtimeCheckAtRef.current.get(item.id);
+          return observed && startedAt < observed.at
+            ? { ...item, runtimeState: observed.runtimeState }
+            : item;
+        });
         setSessions(data);
+        setStartFeedback(old=>Object.fromEntries(Object.entries(old).filter(([id])=>{
+          const item=data.find(s=>s.id===id);
+          return item && (starting.current.has(id)||item.status!=='ready'||!item.engineLoaded);
+        })));
         setError(null);
 
         void invalidateSessionQueries(
@@ -549,6 +580,8 @@ export function Sessions() {
     }
   };
 
+  const starting = useRef(new Set<string>());
+  const [startFeedback,setStartFeedback] = useState<Record<string,string>>({});
   const handleStart = async (
     id: string,
   ) => {
@@ -561,7 +594,7 @@ export function Sessions() {
     );
 
     if (
-      session &&
+      session && isSessionStarted(session) &&
       ['initializing', 'qr_ready'].includes(
         session.status,
       )
@@ -572,65 +605,29 @@ export function Sessions() {
       return;
     }
 
+    if (starting.current.has(id)) return;
+    starting.current.add(id);
+    const feedback=(message:string)=>setStartFeedback(old=>({...old,[id]:message}));
+    feedback(t('sessionRecovery.pending'));
     try {
-      const started =
-        await sessionApi.start(id);
-
-      setSessions(current =>
-        replaceSession(
-          current,
-          started,
-        ),
-      );
-      await fetchSessions();
-
-      if (canManageSessions) {
-        handleShowQR(id);
-      }
+      const started=await sessionApi.start(id);
+      setSessions(current=>replaceSession(current,started));
+      const current=(await fetchSessions()).find(item=>item.id===id)??started;
+      feedback('');
+      if(canManageSessions && isSessionStarted(current) &&
+          ['initializing','qr_ready','authenticating'].includes(current.status)) handleShowQR(id);
     } catch (err) {
-      console.error(
-        'Failed to start:',
-        err,
-      );
-
-      const code = (
-        err as {
-          code?: string;
-        } | null | undefined
-      )?.code;
-
-      if (
-        code ===
-        'SESSION_NAME_TEARDOWN_PENDING'
-      ) {
-        const message =
-          err instanceof Error && err.message
-            ? err.message
-            : t(
-                'sessions.start.teardownPending',
-              );
-
-        toast.warning(
-          t(
-            'sessions.start.teardownPendingTitle',
-          ),
-          message,
-        );
-        await fetchSessions();
-        return;
-      }
-
-      const fresh = await fetchSessions();
-      const current = fresh.find(
-        item => item.id === id,
-      );
-
-      if (canManageSessions && current && ['initializing','qr_ready','authenticating'].includes(current.status)) {
-        handleShowQR(id);
-      } else if (current?.status !== 'ready') {
-        dismissQrForSession(id);
-        toast.error(t('sessions.toasts.failedTitle'),err instanceof Error ? err.message : t('sessions.toasts.failedDesc'));
-      }
+      const code=(err as {code?:string})?.code;
+      const message=code==='SESSION_NAME_TEARDOWN_PENDING' ? t('sessions.start.teardownPending')
+        : code==='RUNTIME_ATTEMPT_UNVERIFIED' ? t('sessionRecovery.blocked')
+        : err instanceof Error ? err.message : t('sessions.toasts.failedDesc');
+      dismissQrForSession(id);
+      feedback(message);
+      if(code==='SESSION_NAME_TEARDOWN_PENDING') toast.warning(t('sessions.start.teardownPendingTitle'),message);
+      else toast.error(t('sessions.toasts.failedTitle'),message);
+      void fetchSessions();
+    } finally {
+      starting.current.delete(id);
     }
   };
 
@@ -2869,6 +2866,9 @@ export function Sessions() {
               key={session.id}
               className="session-card"
             >
+              {startFeedback[session.id] && <div className="session-start-feedback" role="status">
+                {startFeedback[session.id]}
+              </div>}
               <div className="card-header">
                 <h3 title={session.name}>
                   {session.name}
@@ -2882,11 +2882,9 @@ export function Sessions() {
                     </Link>
                   )}
                   <span
-                    className={`status-pill ${session.status}`}
+                    className={`status-pill ${session.runtimeState?'disconnected':session.status}`}
                   >
-                    {formatStatus(
-                      session.status,
-                    )}
+                    {session.runtimeState ? t('sessionRecovery.'+session.runtimeState) : formatStatus(session.status)}
                   </span>
 
                   {assignmentDataAvailable ? (
@@ -2948,9 +2946,7 @@ export function Sessions() {
                 </div>
               </div>
 
-              {session.status ===
-                'initializing' ||
-              session.status === 'qr_ready' ? (
+              {!session.runtimeState && (session.status === 'initializing' || session.status === 'qr_ready') ? (
                 <div className="qr-placeholder">
                   <QrCode
                     size={80}
@@ -3102,7 +3098,20 @@ export function Sessions() {
                   </button>
                 )}
 
-                {isSessionStarted(session) ? (
+                {!isAdmin && session.runtimeState==='required' && <span>{t('sessionRecovery.contact')}</span>}
+                {isAdmin && <SessionRecoveryDialog id={session.id} name={session.name} refresh={fetchSessions}
+                  visible={session.runtimeState ? session.runtimeState !== 'remote' : !!session.savedProfileReview}
+                  onPair={canManageSessions ? handleShowQR : undefined}/>}
+                <SessionRuntimeControls
+                  id={session.id}
+                  name={session.name}
+                  canRestart={isAdmin}
+                  canPair={canManageSessions}
+                  onOpenQr={handleShowQR}
+                  refresh={fetchSessions}
+                  onStatusChecked={handleStatusChecked}
+                />
+                {session.runtimeState ? null : isSessionStarted(session) ? (
                   canShutdownSessions ? (
                     <button
                       className="btn-action"
@@ -3124,6 +3133,7 @@ export function Sessions() {
                       'disconnected') ? (
                   <button
                     className="btn-action"
+                    disabled={starting.current.has(session.id)}
                     onClick={() =>
                       void handleStart(
                         session.id,
@@ -3138,6 +3148,7 @@ export function Sessions() {
                 ) : canStartSessions ? (
                   <button
                     className="btn-action"
+                    disabled={starting.current.has(session.id)}
                     onClick={() =>
                       void handleStart(
                         session.id,

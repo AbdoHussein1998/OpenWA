@@ -1,4 +1,117 @@
 {
+  "sessionRuntime": {
+    "checking": "확인 중…",
+    "fallback": "목록을 새로고침했습니다",
+    "reviewAgain": "다시 검토",
+    "restart": "다시 시작",
+    "restartConfirmTitle": "세션을 다시 시작할까요?",
+    "restartConfirmBody": "현재 브라우저를 닫고 동일한 프로필과 프록시로 한 번 교체 실행합니다. 저장된 인증 정보는 유지됩니다.",
+    "restartConfirmAction": "다시 시작 확인",
+    "cooldown": "{{seconds}}초 후 다시 시도",
+    "state": {
+      "connected": "연결됨",
+      "offline": "오프라인",
+      "waiting": "대기 중",
+      "unresponsive": "응답 없음",
+      "unknown": "알 수 없음",
+      "remote": "다른 노드에서 실행 중",
+      "required": "복구 필요"
+    },
+    "op": {
+      "stopping": "브라우저 중지 중…",
+      "verifying": "종료 확인 중…",
+      "starting": "교체 실행 중…",
+      "connected": "다시 시작됨",
+      "pairing_required": "연결 필요",
+      "failed": "다시 시작 실패",
+      "blocked": "다시 시작 차단됨",
+      "interrupted": "다시 시작 중단됨",
+      "launched": "교체 시작됨"
+    },
+    "reason": {
+      "OWNED_ELSEWHERE": "다른 노드에서 실행 중",
+      "RECOVERY_REQUIRED": "이전 종료가 확인되지 않음",
+      "LIFECYCLE_PENDING": "상태 전환 진행 중",
+      "ENGINE_CHANGED": "확인 중 세션이 변경됨",
+      "NOT_LOADED": "엔진이 로드되지 않음",
+      "PROBE_FAILED": "상태 점검 실패",
+      "PROBE_UNSUPPORTED": "점검 미지원",
+      "PROXY_RETIREMENT_PENDING": "프록시 종료 대기 중",
+      "RESTART_STATE_CHANGED": "상태가 변경되었습니다. 새로고침 후 다시 시도하세요",
+      "RETIREMENT_UNVERIFIED": "종료가 확인되지 않음",
+      "RETIREMENT_FAILED": "브라우저를 중지할 수 없음",
+      "START_FAILED": "교체 실행 실패",
+      "START_NOT_READY": "교체 세션이 준비되지 않음",
+      "REPLACEMENT_MISSING": "교체 시도 정보 없음",
+      "SESSION_DRAINING": "서버 종료 중",
+      "LIFECYCLE_BUSY": "다른 작업이 실행 중",
+      "PROXY_STOP_INTENT": "세션이 중지 상태로 표시됨",
+      "INTERRUPTED_RECONCILED": "이전 다시 시작 정리됨"
+    }
+  },
+  "sessionRecovery": {
+    "confirm": "세션 복구?",
+    "pending": "연결 중",
+    "required": "복구 필요",
+    "blocked": "이전 브라우저 종료를 확인하지 못했습니다.",
+    "remote": "다른 서버",
+    "review": "검토",
+    "recover": "세션 복구",
+    "refresh": "새로 고침",
+    "waiting": "확인 대기 중",
+    "connected": "마지막 연결",
+    "lease": "임대 만료",
+    "observed": "종료 확인",
+    "contact": "관리자에게 문의하세요",
+    "recoverReconnect": "복구 및 다시 연결",
+    "identity": {
+      "verified": "프로필 및 노드 확인 완료",
+      "legacy": "이 노드에서 이전 프로필을 찾았습니다. 처음 사용할 때 식별 정보를 기록합니다.",
+      "mismatch": "이 노드에서 프로필을 확인할 수 없습니다."
+    },
+    "resume": "중지된 세션입니다. 확인하면 다시 시작합니다.",
+    "clear": "충돌하는 작업이 없습니다.",
+    "localProbe": {
+      "profile": "프로필 디렉터리",
+      "profileFound": "있음",
+      "profileMissing": "없음",
+      "owner": "이전 소유자",
+      "ownerAlive": "실행 중",
+      "ownerDead": "중지됨",
+      "ownerUnknown": "미확인",
+      "browser": "브라우저 프로세스",
+      "browserStopped": "실행 중인 프로세스 없음",
+      "browserRunning": "실행 중 ({{count}})",
+      "browserUnknown": "미확인",
+      "verdict": {
+        "NO_BROWSER_OWNER_DEAD": "프로필이 있고 실행 중인 브라우저가 없습니다. 복구 시 저장된 인증 정보를 유지하고 새 브라우저를 하나 시작합니다.",
+        "ORPHAN_BROWSER_ALIVE": "이전 소유자의 브라우저 프로세스가 아직 실행 중입니다. 중복 실행을 거부했습니다.",
+        "LIVE_OWNER_OR_BROWSER": "이전 소유자 또는 다른 브라우저가 이 프로필을 사용 중입니다. 복구가 차단되었습니다.",
+        "UNKNOWN_UNVERIFIED": "로컬 프로필 및 브라우저 상태를 확인할 수 없습니다. 복구가 차단되었습니다.",
+        "PROFILE_MISSING_OWNER_DEAD": "저장된 브라우저 프로필이 없고 실행 중인 브라우저도 없습니다. 이전 잠금을 해제해 세션을 삭제하거나 새로 시작하세요."
+      }
+    },
+    "clearForDelete": "삭제를 위해 잠금 해제"
+  },
+  "historyControls": {
+    "older": "이전 메시지 500개 불러오기",
+    "refresh": "새로고침",
+    "end": "이전 메시지 없음",
+    "error": "기록을 사용할 수 없음",
+    "local": "저장된 메시지만",
+    "resume": "이어서 보기",
+    "gap": "일부 메시지가 숨겨져 있습니다"
+  },
+  "operationalLogs": {
+    "polling": "폴링",
+    "connected": "연결됨",
+    "reconnecting": "재연결 중",
+    "pendingStream": "전송 대기",
+    "ackDelay": "확인 지연",
+    "lastAck": "마지막 확인",
+    "retries": "재연결 횟수",
+    "lastSweep": "마지막 정리"
+  },
   "toast": {
     "connectionLost": {
       "title": "서버 연결 끊김",

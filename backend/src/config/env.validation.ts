@@ -1,3 +1,4 @@
+import { streamLimits } from '../common/services/logging/logging-settings';
 import { resolve } from 'path';
 import { parseProxyKeyring } from '../modules/proxy/proxy-secret.service';
 import { readEgressUrl, readInternalAddresses, readProbePorts, readProbeTimeoutMs } from '../modules/proxy/proxy-configuration.policy';
@@ -62,6 +63,15 @@ export function validateEnv(config: EnvConfig): EnvConfig {
     const value = config[key];
     return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
   };
+
+  for (const [key, [,min,max]] of Object.entries(streamLimits)) {
+    const raw = str(key);
+    if (raw && (!/^\d+$/.test(raw) || Number(raw)<min || Number(raw)>max)) errors.push(key+' outside supported range');
+  }
+  if (str('LOG_STREAM_ENABLED') && !['true','false'].includes(str('LOG_STREAM_ENABLED')!)) errors.push('Invalid LOG_STREAM_ENABLED');
+  if (str('LOG_STREAM_TRANSPORT') && str('LOG_STREAM_TRANSPORT') !== 'websocket') errors.push('Invalid LOG_STREAM_TRANSPORT');
+  if (Number(str('LOG_STREAM_RECONNECT_MIN_MS') ?? 500)>Number(str('LOG_STREAM_RECONNECT_MAX_MS') ?? 30000))
+    errors.push('LOG_STREAM_RECONNECT_MIN_MS exceeds maximum');
 
   const dbType = str('DATABASE_TYPE');
   if (dbType && dbType !== 'sqlite' && dbType !== 'postgres') {
@@ -490,6 +500,12 @@ export function validateEnv(config: EnvConfig): EnvConfig {
   }
 
   // Stage 9B.1 enrollment is for isolated staging, not a distributed admission contract.
+  if (config.SESSION_RECOVERY_MODE && !['off', 'observe', 'verified', 'local-single-node'].includes(String(config.SESSION_RECOVERY_MODE)))
+    errors.push('Invalid SESSION_RECOVERY_MODE');
+  if (['observe', 'verified', 'local-single-node'].includes(String(config.SESSION_RECOVERY_MODE)) && config.PROXY_RUNTIME_ATTEMPTS_ENABLED !== 'true')
+    errors.push('Session recovery requires runtime tracking');
+  if (config.SESSION_RECOVERY_MODE === 'local-single-node' && (config.NODE_URL || config.BROWSER_PACKAGE_CLUSTER_MODE === 'true'))
+    errors.push('SESSION_RECOVERY_MODE=local-single-node requires isolated single-node deployment');
   if (config.PROXY_RUNTIME_ATTEMPTS_ENABLED === 'true' && (config.NODE_URL || config.BROWSER_PACKAGE_CLUSTER_MODE === 'true')) {
     errors.push('PROXY_RUNTIME_ATTEMPTS_ENABLED requires isolated single-node staging');
   }

@@ -49,6 +49,13 @@ export class WwebjsStuckAuth {
    * onto a profile that may still be owned by a live process would make the situation worse.
    */
   async recoverFromStuckAuth(): Promise<void> {
+    if (!this.host.config.managedCdp && (this.host.config.preserveProfile || this.host.config.requireSavedProfile)) {
+      this.host.setStatus(EngineStatus.FAILED);
+      this.host.getCallbacks().onError?.(
+        'Saved session did not reach readiness. The browser profile was preserved. Check connectivity and linked devices.',
+      );
+      return;
+    }
     const claim = this.host.getCallbacks().claimStuckAuthRecovery;
     let granted: boolean;
 

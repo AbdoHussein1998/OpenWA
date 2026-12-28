@@ -1,3 +1,5 @@
+> **Current delivery behavior (27 December 2026).** Check `hotStorage.stream` alongside writer pressure and session evidence. A delivery acknowledgement establishes checkpoint progress only. Engine readiness still requires lifecycle evidence. See [streaming and shutdown](10-realtime-streaming-and-shutdown.md).
+
 # Phase 7: Session, engine, browser and proxy diagnostics
 
 ## Contract and event semantics

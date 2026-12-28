@@ -1,3 +1,4 @@
+import { SessionRestartService } from './session-restart.service';
 
 
 import { Module } from '@nestjs/common';
@@ -11,6 +12,7 @@ import { Session } from './entities/session.entity';
 import { Message } from '../message/entities/message.entity';
 import { Agent } from '../teamleader/entities/agent.entity';
 
+import { RecoveryAudit } from './session-recovery-audit.service';
 import { SessionService } from './session.service';
 import { SessionEngineLifecycle } from './session-engine-lifecycle.service';
 import { SessionLidResolver } from './session-lid-resolver.service';
@@ -91,6 +93,8 @@ import {
   ],
 
   providers: [
+    RecoveryAudit,
+    SessionRestartService,
     /*
      * Global on purpose: any controller may carry a session
      * dimension. Inert unless NODE_URL is configured.
@@ -127,6 +131,7 @@ import {
   ],
 
   exports: [
+    SessionRestrictionStore,
     SessionService,
     MessageProjector,
     SessionOwnershipService,

@@ -8,6 +8,7 @@ import { constantTimeEqual } from '../../common/security/constantTimeEqual';
 import { StatsService } from '../stats/stats.service';
 import { getWebhookDeliveryFailuresTotal } from '../../common/metrics/webhook-delivery-metrics';
 import {
+  recoveryMetrics,
   getSessionReconnectAttemptsTotal,
   getSessionReconnectLoopAlertsTotal,
 } from '../../common/metrics/session-reconnect-metrics';
@@ -153,6 +154,7 @@ export class MetricsService {
     lines.push(
       '# HELP al_hakim_session_reconnect_attempts_total Reconnect attempts scheduled across all sessions since process start.',
     );
+    lines.push(...recoveryMetrics());
     lines.push('# TYPE al_hakim_session_reconnect_attempts_total counter');
     lines.push(`al_hakim_session_reconnect_attempts_total ${getSessionReconnectAttemptsTotal()}`);
 

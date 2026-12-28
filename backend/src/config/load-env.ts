@@ -1,7 +1,6 @@
 import * as dotenv from 'dotenv';
 import * as fs from 'fs';
 import * as path from 'path';
-import { writeSecretFile } from '../common/utils/secret-file';
 import { clearBlankEnv, recordOsEnvKeys, recordPinnedEnvKeys, BLANK_SHADOWED_ENV_KEYS } from './env-precedence';
 
 /**
@@ -72,11 +71,27 @@ export function loadEnvironment(): void {
     dotenv.config({ path: generatedEnvPath, override: false });
   } else {
     console.log('[Bootstrap] First run detected, creating default configuration...');
-    // Create minimal .env.generated with sensible defaults
+    // Docker sets NODE_ENV before startup. Keep development/test boots independent.
+    const production = process.env.NODE_ENV === 'production';
+    const singleNode = !process.env.NODE_URL && process.env.BROWSER_PACKAGE_CLUSTER_MODE !== 'true';
+    const enableRuntimeAttempts = singleNode && !process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED;
+    const recoveryMode =
+      singleNode && (enableRuntimeAttempts || process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED === 'true')
+        ? 'local-single-node'
+        : 'off';
+    const productionDefaults = production ? [
+      'NODE_ENV=production',
+      'DATABASE_SYNCHRONIZE=false',
+      'MAIN_DATABASE_SYNCHRONIZE=false',
+      `SESSION_RECOVERY_MODE=${recoveryMode}`,
+      ...(enableRuntimeAttempts ? ['PROXY_RUNTIME_ATTEMPTS_ENABLED=true'] : []),
+    ].join('\n') : '';
     const minimalConfig = `# al-hakim Configuration
 # Generated automatically on first run
 # Edit via Dashboard > Infrastructure or modify this file directly.
 # Note: values in process env or project .env take precedence over this file.
+
+${productionDefaults}
 
 # Database (SQLite - no external service required)
 DATABASE_TYPE=sqlite
@@ -94,9 +109,26 @@ STORAGE_LOCAL_PATH=./data/media
 
 # Docker Profiles: none (minimal setup)
 `;
-    writeSecretFile(generatedEnvPath, minimalConfig);
-    console.log('[Bootstrap] Created default configuration at:', generatedEnvPath);
+    try {
+      fs.writeFileSync(generatedEnvPath, minimalConfig, { mode: 0o600, flag: 'wx' });
+      console.log('[Bootstrap] Created default configuration at:', generatedEnvPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
     dotenv.config({ path: generatedEnvPath, override: false });
+  }
+
+  // Legacy volumes can predate the recovery settings. Fill only absent keys
+  // after all three layers have been read, without rewriting a saved file.
+  if (process.env.NODE_ENV === 'production') {
+    const singleNode = !process.env.NODE_URL && process.env.BROWSER_PACKAGE_CLUSTER_MODE !== 'true';
+    if (singleNode) {
+      process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED ??= 'true';
+    }
+    process.env.SESSION_RECOVERY_MODE ??=
+      singleNode && process.env.PROXY_RUNTIME_ATTEMPTS_ENABLED === 'true'
+        ? 'local-single-node'
+        : 'off';
   }
 }
 

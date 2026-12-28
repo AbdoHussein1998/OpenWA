@@ -193,7 +193,7 @@ export class ProxyResolverService {
     return (await this.admitRuntime(expected, owner)).firstAdmission;
   }
 
-  async admitRuntime(expected: ResolvedSessionRoute, owner: string, attemptId?: string): Promise<{
+  async admitRuntime(expected: ResolvedSessionRoute, owner: string, attemptId?: string, savedReconnect = false): Promise<{
     firstAdmission: boolean; reservation?: RuntimeReservation; route: ResolvedSessionRoute; context?: ProxyAllocationContext;
   }> {
     try { return await withProxyMutationTransaction(this.source, async manager => {
@@ -228,6 +228,9 @@ export class ProxyResolverService {
       if (expected.source === 'managed' && (!tracked || !expected.context)) throw new RouteAttemptRetiredError();
       if (tracked && !attemptId) throw new RouteAttemptRetiredError();
       const context = tracked ? this.contexts.capture() : undefined;
+      if (savedReconnect && (context?.runtime.retirementKind !== 'chromium-direct' ||
+          row.status !== SessionStatus.DISCONNECTED || row.lifecycleIntent !== 'RUN'))
+        throw new RouteAttemptRetiredError();
       if (context && expected.context) this.contexts.assertCurrent(expected.context);
       const result=await manager.update(Session,{id:row.id,nodeId:owner,claimedAt:row.claimedAt ?? IsNull(),
         leaseExpiresAt:MoreThan(new Date()),lifecycleIntent:row.lifecycleIntent,everStarted:row.everStarted ?? IsNull(),

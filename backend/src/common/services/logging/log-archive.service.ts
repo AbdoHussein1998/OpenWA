@@ -127,7 +127,7 @@ export class LogArchiveService implements OnModuleInit, OnModuleDestroy {
   async onModuleDestroy(): Promise<void> {
     this.stopped = true;
     if (this.interval) clearInterval(this.interval);
-    await applicationLogWriter.flushWithin();
+    // The database ingestion hook drains the writer after module destruction.
   }
 
   async runMaintenance(): Promise<void> {
@@ -619,7 +619,12 @@ export class LogArchiveService implements OnModuleInit, OnModuleDestroy {
           const sample = await sampleDisk(directory);
           const stat = await fs.lstat(source);
           if (!admission(sample, stat.size, 'error', this.settings)) continue;
-          await recoverQuarantine(directory, name);
+          const recovered = await recoverQuarantine(directory, name);
+          if (recovered.recoveredFile) {
+            const file = recovered.recoveredFile;
+            const size = (await fs.stat(path.join(directory, file))).size;
+            applicationLogWriter.onAppend?.(file, size, 0, 'info');
+          }
           this.recoveredSegments++;
         }
       } catch (e) {

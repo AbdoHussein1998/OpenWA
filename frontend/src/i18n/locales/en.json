@@ -1,4 +1,107 @@
 {
+  "sessionRuntime": {
+    "checking": "Checking…",
+    "fallback": "List refreshed",
+    "reviewAgain": "Review again",
+    "restart": "Restart",
+    "restartConfirmTitle": "Restart session?",
+    "restartConfirmBody": "This closes the current browser instance and starts one replacement using the same profile and proxy. Saved credentials are preserved.",
+    "restartConfirmAction": "Confirm restart",
+    "cooldown": "Retry in {{seconds}}s",
+    "state": {
+      "connected": "Connected",
+      "offline": "Offline",
+      "waiting": "Pending",
+      "unresponsive": "Unresponsive",
+      "unknown": "Unknown",
+      "remote": "Owned by another node",
+      "required": "Recovery required"
+    },
+    "op": {
+      "stopping": "Stopping browser…",
+      "verifying": "Verifying shutdown…",
+      "starting": "Starting replacement…",
+      "connected": "Restarted",
+      "pairing_required": "Pairing required",
+      "failed": "Restart failed",
+      "blocked": "Restart blocked",
+      "interrupted": "Restart interrupted",
+      "launched": "Replacement started"
+    },
+    "reason": {
+      "OWNED_ELSEWHERE": "Running on another node",
+      "RECOVERY_REQUIRED": "Previous closure unverified",
+      "LIFECYCLE_PENDING": "Lifecycle change in progress",
+      "ENGINE_CHANGED": "Session changed during check",
+      "NOT_LOADED": "Engine not loaded",
+      "PROBE_FAILED": "Liveness probe failed",
+      "PROBE_UNSUPPORTED": "Probe unsupported",
+      "PROXY_RETIREMENT_PENDING": "Proxy retirement pending",
+      "RESTART_STATE_CHANGED": "Status changed; refresh and retry",
+      "RETIREMENT_UNVERIFIED": "Shutdown not verified",
+      "RETIREMENT_FAILED": "Could not stop browser",
+      "START_FAILED": "Could not start replacement",
+      "START_NOT_READY": "Replacement did not reach ready",
+      "REPLACEMENT_MISSING": "Replacement attempt missing",
+      "SESSION_DRAINING": "Server is shutting down",
+      "LIFECYCLE_BUSY": "Another action is running",
+      "PROXY_STOP_INTENT": "Session is marked stopped",
+      "INTERRUPTED_RECONCILED": "Previous restart reconciled"
+    }
+  },
+  "sessionRecovery": {
+    "confirm": "Closure verified. Recovery keeps stored credentials and respects automatic startup settings. WhatsApp may still require pairing.",
+    "pending": "Connecting...",
+    "required": "Recovery required",
+    "blocked": "Previous browser closure could not be verified.",
+    "remote": "Owned by another node",
+    "review": "Review recovery",
+    "recover": "Recover session",
+    "refresh": "Refresh status",
+    "waiting": "Waiting for verification",
+    "connected": "Last connection",
+    "lease": "Lease expiry",
+    "observed": "Exit observed",
+    "contact": "Contact an administrator",
+    "recoverReconnect": "Recover & reconnect",
+    "identity": {
+      "verified": "Profile and node verified",
+      "legacy": "Legacy profile found on this node. Its identity will be recorded on first use.",
+      "mismatch": "Cannot verify this profile on this node."
+    },
+    "resume": "This session was stopped. Confirm to resume it.",
+    "clear": "No conflicting operations.",
+    "localProbe": {
+      "profile": "Profile directory",
+      "profileFound": "Found",
+      "profileMissing": "Missing",
+      "owner": "Previous owner",
+      "ownerAlive": "Still running",
+      "ownerDead": "Stopped",
+      "ownerUnknown": "Unverified",
+      "browser": "Browser process",
+      "browserStopped": "None running",
+      "browserRunning": "Running ({{count}})",
+      "browserUnknown": "Unverified",
+      "verdict": {
+        "NO_BROWSER_OWNER_DEAD": "Profile found and no browser is running. Recovering keeps saved credentials and starts one fresh browser.",
+        "ORPHAN_BROWSER_ALIVE": "A browser process from the previous owner is still running. Refusing to start a duplicate browser.",
+        "LIVE_OWNER_OR_BROWSER": "The previous owner or another browser is still using this profile. Recovery is blocked.",
+        "UNKNOWN_UNVERIFIED": "Could not verify the local profile and browser state. Recovery remains blocked.",
+        "PROFILE_MISSING_OWNER_DEAD": "No saved browser profile was found and no browser is running. Clear the stale lock to delete this session or start fresh."
+      }
+    },
+    "clearForDelete": "Clear lock for delete"
+  },
+  "historyControls": {
+    "older": "Load 500 older",
+    "refresh": "Refetch",
+    "end": "No older messages available",
+    "error": "History unavailable",
+    "local": "Stored messages only",
+    "resume": "Continue from last position",
+    "gap": "Some messages between pages are hidden"
+  },
   "toast": {
     "connectionLost": {
       "title": "Server Connection Lost",
@@ -1294,6 +1397,13 @@
     "loading": "Searching…"
   },
   "operationalLogs": {
+    "polling": "Polling",
+    "reconnecting": "Reconnecting",
+    "pendingStream": "Pending delivery",
+    "ackDelay": "Acknowledgement delay",
+    "lastAck": "Last acknowledgement",
+    "retries": "Reconnects",
+    "lastSweep": "Last cleanup",
     "loading": "Loading…",
     "partial": "Partial evidence — some records may be missing or delayed.",
     "bestEffort": "Best-effort coverage — not proof of complete capture.",

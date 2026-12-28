@@ -7198,6 +7198,20 @@ describe('SessionService', () => {
       expect(startSpy).not.toHaveBeenCalled();
     });
 
+    it.each([true, false])('deduplicates delayed recovery and respects automatic start %s', async enabled => {
+      process.env.AUTO_START_SESSIONS = String(enabled);
+      (repository.find as jest.Mock).mockResolvedValue([
+        { id: 'late', name: 'L' }, { id: 'stop', name: 'S', lifecycleIntent: 'STOP' },
+      ]);
+      const spy = jest.spyOn(service, 'start').mockResolvedValue(undefined as never);
+      service.scheduleRestore('late');
+      service.scheduleRestore('late');
+      service.scheduleRestore('stop');
+      await (service as unknown as { restoreRun: Promise<void> }).restoreRun;
+      expect(spy).toHaveBeenCalledTimes(enabled ? 1 : 0);
+      if (enabled) expect(spy).toHaveBeenCalledWith('late', 'ADOPTION');
+    });
+
     it('auto-starts every previously-authenticated session', async () => {
       process.env.AUTO_START_SESSIONS = 'true';
       (repository.find as jest.Mock).mockResolvedValue([

@@ -83,7 +83,13 @@ function Pagination({ cursor, next, reset, busy, atFirst }: { cursor?: string | 
 
 export function OverviewView({ revision }: { revision: number }) {
   const { t } = useTranslation();
-  const status = useLogRead<LogStatus>(`${LOGS}/status`, revision);
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (!document.hidden) setRefresh(n => n + 1); }, 10000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const status = useLogRead<LogStatus>(`${LOGS}/status`, revision + refresh);
+  const stream = status.data?.hotStorage?.stream;
   // The old archive status remains usable when the hot index is disabled/unavailable.
   const statistics = useLogRead<Stats>(status.data?.hotStorage?.available ? queryPath(`${LOGS}/statistics`, { range: '24h' }) : null, revision);
   const s = status.data, stats = statistics.data;
@@ -98,6 +104,14 @@ export function OverviewView({ revision }: { revision: number }) {
         <Metric label={t('operationalLogs.dropped', 'Dropped events')}>{fmt(s.droppedEvents)}</Metric>
         <Metric label={t('operationalLogs.archiveBacklog', 'Archive backlog')}>{bytes(s.backlogBytes)}</Metric>
       </div>
+      {stream && stream.mode !== 'disabled' && <div className="oplog-metrics">
+        <Metric label="WebSocket">{stream.mode === 'polling' ? t('operationalLogs.polling') : stream.connected ? t('operationalLogs.connected') : t('operationalLogs.reconnecting')}</Metric>
+        <Metric label={t('operationalLogs.pendingStream')}>{fmt(stream.pendingRecords)} · {bytes(stream.pendingBytes)}</Metric>
+        <Metric label={t('operationalLogs.ackDelay')}>{stream.latencyMs == null ? '—' : stream.latencyMs + ' ms'}</Metric>
+        <Metric label={t('operationalLogs.lastAck')}>{stream.lastAckAt ? new Date(stream.lastAckAt).toLocaleString() : '—'}</Metric>
+        <Metric label={t('operationalLogs.retries')}>{fmt(stream.reconnects)}</Metric>
+        <Metric label={t('operationalLogs.lastSweep')}>{s.lastCleanupAt ? new Date(s.lastCleanupAt).toLocaleString() : '—'}</Metric>
+      </div>}
       <CoverageNotice coverage={s.hotStorage} />
       {!s.hotStorage && <p className="oplog-notice">{t('operationalLogs.olderBackend', 'Hot storage is not reported by this backend. Install the logging backend patches to use the new views.')}</p>}
       <div className="oplog-metrics">

@@ -2,7 +2,7 @@ import { hasSafeCrashLineage } from './session-crash-recovery';
 import { SessionRuntimeAttempt } from '../proxy/entities/session-runtime-attempt.entity';
 import { performance } from 'node:perf_hooks';
 import { IsNull, MoreThan, Repository } from 'typeorm';
-import { Session } from './entities/session.entity';
+import { Session, SessionStatus } from './entities/session.entity';
 import { withProxyMutationTransaction } from '../proxy/proxy-allocation-lock';
 import type { SessionRuntimeAttemptService } from '../proxy/session-runtime-attempt.service';
 
@@ -111,18 +111,23 @@ export class StrictSessionLease {
       });
     } finally { this.renewing = false; }
   }
-  release(id: string): Promise<void> {
+  release(id: string, drain=false): Promise<void> {
     const token = this.capture(id);
     if (!token) return Promise.resolve();
     return this.serial(async () => {
       if (this.capture(id) !== token) return;
       const affected = await this.transaction(async repo => (await repo.createQueryBuilder().update(Session)
-        .set({nodeId:null,claimedAt:null,leaseExpiresAt:null,nodeUrl:null}).where(this.exact(token)).andWhere(this.fence,this.params).execute()).affected);
+        .set({nodeId:null,claimedAt:null,leaseExpiresAt:null,nodeUrl:null,
+          ...(drain?{status:()=>`CASE WHEN "status" IN ('ready','initializing','authenticating','qr_ready','action_required') THEN '${SessionStatus.DISCONNECTED}' ELSE "status" END`}:{})}).where(this.exact(token)).andWhere(this.fence,this.params).execute()).affected);
       const lease = this.leases.get(id);
       if (affected === 1 && lease?.token === token) { clearTimeout(lease.timer); this.leases.delete(id); }
     });
   }
-  async releaseAll(): Promise<void> { for (const id of this.ids()) await this.release(id); }
+  async releaseAll(drain=false): Promise<void> {
+    const results=await Promise.allSettled(this.ids().map(id=>this.release(id,drain)));
+    if(results.some(result=>result.status==='rejected') || (drain&&this.ids().length))
+      throw new Error('SESSION_RELEASE_INCOMPLETE');
+  }
   /** Exact claim captured at enqueue, not when a delayed status callback finally runs. */
   async writeStatus(token: SessionLeaseToken | undefined, patch: Parameters<Repository<Session>['update']>[1], disconnected: boolean): Promise<boolean> {
     if (!token || this.capture(token.sessionId) !== token) return false;

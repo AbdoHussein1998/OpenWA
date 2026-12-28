@@ -1,4 +1,7 @@
+import { probeSession } from './session-liveness-probe';
+import {recordRecovery} from '../../common/metrics/session-reconnect-metrics';
 import type { ProxyRestartAdmission } from '../proxy/proxy-restart-admission';
+import type { RecoveryCommand } from './session-crash-recovery';
 import type { SessionStartOrigin } from './session-start-origin';
 import { lifecycleEvent, observeLifecycle, reportedProxyFailure } from '../../common/services/logging/log-lifecycle';
 import { runWithLogOperation } from '../../common/services/logging/log-context';
@@ -83,6 +86,7 @@ import { isUniqueViolation } from '../../common/utils/db-errors';
 import { resolveFeatureFlags } from '../../config/feature-flags';
 import { ProxyAssignmentService, assertCentralizedCreateInput } from '../proxy/proxy-assignment.service';
 import { withProxyMutationTransaction } from '../proxy/proxy-allocation-lock';
+import { SessionRuntimeAttempt } from '../proxy/entities/session-runtime-attempt.entity';
 import { ProxyReconfigurationJob } from '../proxy/entities/proxy-reconfiguration-job.entity';
 import { hasUnfinishedProxyDeletion } from '../proxy/proxy-operation.service';
 import { sessionCreatedHookPayload, sessionProxyProjection } from '../proxy/domain/session-proxy-projection';
@@ -422,6 +426,7 @@ export class SessionService
 
     // Renewal runs regardless of auto-start: a session started through the API later is claimed the
     // same way and must keep its lease alive.
+    if(this.ownership?.strictMode) this.ownership.onRecovered=id=>this.scheduleRestore(id);
     this.ownership
       ?.startHeartbeat();
 
@@ -466,7 +471,34 @@ export class SessionService
    * Sequential with a throttle by design — these are Chromium launches — which is exactly why it
    * cannot run inside the bootstrap hook. See onApplicationBootstrap.
    */
-  private async autoStartSessions():
+  private readonly recovered = new Set<string>();
+  private readonly queuedAt = new Map<string, number>();
+  private restoreRun?:Promise<void>;
+
+  scheduleRestore(id:string):void{
+    if(this.shuttingDown) return;
+    if(this.queuedAt.has(id)) { recordRecovery('restore_duplicate'); return; }
+    this.queuedAt.set(id,Date.now());
+    this.recovered.add(id);
+    if(this.restoreRun) return;
+    const next=async()=>{
+      await this.autoStartRun;
+      while(this.recovered.size && !this.shuttingDown){
+        const batch=[...this.recovered].slice(0,64);
+        for(const key of batch) this.recovered.delete(key);
+        try{await this.autoStartSessions(batch);}
+        catch{this.logger.warn('Recovered session restore scan failed',{reasonCode:'RESTORE_SCAN_FAILED'});}
+        finally { for(const key of batch) this.queuedAt.delete(key); }
+      }
+    };
+    this.restoreRun=next().finally(()=>{
+      this.restoreRun=undefined;
+      const first=this.recovered.values().next().value;
+      if(first&&!this.shuttingDown){this.recovered.delete(first);this.queuedAt.delete(first);this.scheduleRestore(first);}
+    });
+  }
+
+  private async autoStartSessions(only?:string[]):
     Promise<void> {
     this.logger.event(LogLevel.DEBUG, 'session.auto_start_sessions.started', 'autoStartSessions', 'Session auto-restore sweep started', {});
     // An explicit unified activation has captured exact restart intent. Restore
@@ -493,7 +525,7 @@ export class SessionService
               clause => ({
                 ...clause,
 
-                ...(automaticRestoreIds !== null
+                ...(only ? {id:In(only),phone:Not(IsNull()),status:SessionStatus.DISCONNECTED} : automaticRestoreIds !== null
                   ? { id: In([...automaticRestoreIds]) }
                   : { phone: Not(IsNull()), status: SessionStatus.DISCONNECTED }),
               }),
@@ -546,9 +578,11 @@ export class SessionService
         sessions[i];
 
       try {
+        const queued=this.queuedAt.get(session.id);
         await this.start(
-          session.id, automaticRestoreIds !== null ? 'ACTIVATION_RESTORE' : 'BOOT',
+          session.id, only ? "ADOPTION" : automaticRestoreIds !== null ? 'ACTIVATION_RESTORE' : 'BOOT',
         );
+        if(only && queued!==undefined)recordRecovery('restore_started',Date.now()-queued);
 
         this.logger.log(
           `Auto-started session: ${session.name}`,
@@ -595,32 +629,39 @@ export class SessionService
     }
   }
 
-  async onModuleDestroy():
-    Promise<void> {
-    // Stop the watchdog FIRST (before any teardown below can hang): no new probe/disconnect handling
-    // may start mid-shutdown. stop() is idempotent, so a second onModuleDestroy call stays safe.
-    this.shuttingDown =
-      true;
+  private draining?:Promise<void>;
 
+  async onModuleDestroy():Promise<void>{
+    // The explicit pre-close caller reports the failure. Let Nest close the DB too.
+    if(this.draining) return this.draining.catch(()=>undefined);
+    return this.drainForShutdown();
+  }
+
+  drainForShutdown():Promise<void>{
+    const started = Date.now();
+    return this.draining ??= this.drainEngines().then(
+      () => recordRecovery('drain_completed', Date.now()-started),
+      error => { recordRecovery('drain_failed', Date.now()-started); throw error; },
+    );
+  }
+
+  private async drainEngines():Promise<void>{
+    this.shuttingDown=true;
     this.watchdog.stop();
-
-    this.ownership
-      ?.stopHeartbeat();
-
-    // A SIGTERM during boot can land while the detached auto-start is mid-launch. Let that one
-    // settle — the flag above stops the loop taking another — so the engine it registers is torn
-    // down below instead of outliving the process as an orphaned browser. Bounded by the launch
-    // already in flight, never by the whole run.
-    await this.autoStartRun;
-
-    // Reconnect timers + engine teardown belong to the lifecycle owner.
-    await this.engineLifecycle
-      .shutdown();
-
-    // Released only after the engines are actually down, so a peer never claims a session this
-    // process is still holding open.
-    await this.ownership
-      ?.releaseAll();
+    this.ownership?.beginDrain?.();
+    try {
+      await this.autoStartRun;
+      await this.restoreRun;
+      await Promise.allSettled([...this.restartRuns]);
+      try {
+        await this.engineLifecycle.shutdown();
+      } finally {
+        // The strict release predicate excludes every unresolved attempt.
+        await this.ownership?.releaseAll();
+      }
+    } finally {
+      this.ownership?.stopHeartbeat();
+    }
   }
 
   async create(
@@ -1306,7 +1347,14 @@ export class SessionService
     return runWithLogOperation({ sessionId: id }, () => observeLifecycle(this.logger, 'session.command.start', 'start', () => this.startScoped(id, origin), { sessionId: id }));
   }
 
-  private async startScoped(id: string, origin: SessionStartOrigin): Promise<Session> {
+  private async startScoped(id: string, origin: SessionStartOrigin,
+    reviewed?: { generation: number; proxyVersion: number; stopped: boolean }): Promise<Session> {
+    if(origin==='ADOPTION' && this.ownership?.strictMode){
+      const latest=await this.findOne(id);
+      if(latest.lifecycleIntent==='STOP'||latest.status!==SessionStatus.DISCONNECTED||!latest.phone||latest.nodeId)
+        throw new ConflictException({code:'RECOVERY_STATE_CHANGED'});
+    }
+    if(this.shuttingDown) throw new ServiceUnavailableException({code:'SESSION_DRAINING'});
     if ((this.engineLifecycle.hasRuntimeAttemptLedger() || this.ownership?.strictMode) && this.proxyLifecycleCommands.has(id)) throw new ConflictException({code:'LIFECYCLE_BUSY'});
     const releaseStart = this.browserSwitchGate?.reserveStart();
     this.pendingStartAdmissions.set(id, (this.pendingStartAdmissions.get(id) ?? 0) + 1);
@@ -1315,27 +1363,43 @@ export class SessionService
     if(this.proxyAssignment) await this.assertNoProxyRetirement(id);
     // Claimed before the engine is launched, never after: launching first and discovering the
     // session belongs elsewhere would already have opened a second connection to the account.
-    if (
-      this.ownership &&
-      !(
-        await this.ownership
-          .claim(
-            id,
-          )
-      )
-    ) {
-      // The claim is a conditional UPDATE, so an id that does not exist also matches zero rows —
-      // surface the route's documented 404 for that case instead of a misleading 409.
-      await this.findOne(
-        id,
-      );
-
-      throw new ConflictException(
-        `Session ${id} is running on another node`,
-      );
+    if (this.ownership) {
+      const ownership=this.ownership;
+      const decision = await (ownership.claimForStart
+        ? ownership.claimForStart(id)
+        : ownership.claim(id).then(claimed=>({claimed,recovery:undefined})))
+        .catch(()=>{recordRecovery('ownership_unavailable'); throw new ServiceUnavailableException({code:'SESSION_OWNERSHIP_UNAVAILABLE',message:'Session ownership unavailable'});});
+      if (!decision.claimed) {
+        recordRecovery(decision.recovery==='RUNTIME_UNVERIFIED'?'runtime_unverified':
+          decision.recovery==='JOB_FENCED'?'job_fenced':'owner_fenced');
+        const row=await this.findOne(id);
+        if (decision.recovery==='RUNTIME_UNVERIFIED') throw new ConflictException({
+          code:'RUNTIME_ATTEMPT_UNVERIFIED',message:'Previous runtime closure could not be verified.',recoveryRequired:true,retryable:false,
+        });
+        if (decision.recovery==='JOB_FENCED') throw new ConflictException({code:'PROXY_RETIREMENT_PENDING',message:'Session retirement pending.'});
+        const remote=row?.nodeId && row.nodeId!==ownership.nodeId && row.leaseExpiresAt && row.leaseExpiresAt>new Date();
+        throw new ConflictException({
+          code:remote?'SESSION_OWNED_ELSEWHERE':'SESSION_OWNERSHIP_UNVERIFIED',
+          message:remote||!ownership.strictMode ? 'Session '+id+' is running on another node':'Session ownership could not be verified.',
+        });
+      }
     }
 
     try {
+      if (reviewed) {
+        await this.runProxyLifecycleCommand(id, async () => {
+          const row = await this.sessionRepository.findOneBy({ id });
+          if (!row || row.status !== SessionStatus.DISCONNECTED || !this.ownership?.owns(id) ||
+              row.nodeId !== this.ownership.nodeId || row.lifecycleGeneration !== reviewed.generation ||
+              row.proxyConfigVersion !== reviewed.proxyVersion ||
+              row.lifecycleIntent !== (reviewed.stopped ? 'STOP' : 'RUN') ||
+              this.engineLifecycle.isEngineActive(id) || this.pendingStartAdmissions.get(id) !== 1)
+            throw new ConflictException({ code: 'RECOVERY_STATE_CHANGED' });
+          if (reviewed.stopped) await this.engineLifecycle.prepareUserStart(id);
+        });
+        // Exactly one service admission. Never enqueue an automatic restore or retry a replacement.
+        return await this.engineLifecycle.start(id, 'SAVED_RECONNECT');
+      }
       if (origin === 'USER_START' && this.engineLifecycle.prepareUserStart) {
         await this.runProxyLifecycleCommand(id, () => this.engineLifecycle.prepareUserStart(id));
       }
@@ -2360,6 +2424,134 @@ export class SessionService
   /**
    * Check if session is currently active (engine running).
    */
+  async reviewRecovery(id:string,actor:string,command?:RecoveryCommand){
+    if(!this.ownership||this.shuttingDown) throw new ConflictException({code:'LIFECYCLE_BUSY'});
+    const review=await this.ownership.reviewRecovery(id,actor,command,()=>this.shuttingDown||this.hasLocalProxyRuntime(id)||this.isProxyLifecycleBusy(id));
+    if(command){
+      if(review.result!=='RECOVERED') throw new ConflictException({code:'RECOVERY_STATE_CHANGED',message:'Refresh recovery status.'});
+      if ('replayed' in review && review.replayed) return review;
+      if (command.reconnect) {
+        if (!('canReconnect' in review) || !review.canReconnect || review.generation === undefined ||
+            review.proxyVersion === undefined || review.stopped === undefined)
+          throw new ConflictException({code:'RECOVERY_STATE_CHANGED'});
+        const expected = {generation:review.generation, proxyVersion:review.proxyVersion, stopped:review.stopped};
+        const session = await runWithLogOperation({sessionId:id,operationId:command.requestId},
+          () => this.startScoped(id, 'SAVED_RECONNECT', expected));
+        return {...review, status:session.status, started:true};
+      }
+      if (!('localProbe' in review) || review.localProbe?.verdict !== 'PROFILE_MISSING_OWNER_DEAD') this.scheduleRestore(id);
+    }
+    return review;
+  }
+
+  restartTarget(id:string) {
+    if(this.shuttingDown || this.browserSwitchGate?.draining || !this.ownership?.strictMode ||
+      !this.ownership.owns(id)||this.pendingStartAdmissions.has(id)) return;
+    const target=this.engineLifecycle.restartAttempt(id);
+    if(target?.ownerId===this.ownership.nodeId) return target;
+  }
+
+  private readonly restartRuns = new Set<Promise<void>>();
+  private readonly lastProbeSuccessAt = new WeakMap<IWhatsAppEngine, string>();
+  restartOwned(
+    id: string,
+    attemptId: string,
+    generation: number,
+    version: number,
+    retired: () => Promise<void>,
+    verifying?: () => Promise<void>,
+  ){
+    const busy=()=>new ConflictException({code:'RESTART_STATE_CHANGED'});
+    const run=this.runProxyLifecycleCommand(id,async()=>{
+      if(this.restartTarget(id)?.id!==attemptId) throw busy();
+      const release=this.browserSwitchGate?.reserveStart();
+      try {
+        await this.assertNoProxyRetirement(id);
+        const row=await this.findOne(id);
+        if(row.lifecycleIntent!=='RUN'||row.lifecycleGeneration!==generation||row.proxyConfigVersion!==version||
+          this.restartTarget(id)?.id!==attemptId) throw busy();
+        // DRAIN retires the exact tracked handle without persisting a user STOP.
+        await this.engineLifecycle.stop(id,'DRAIN');
+        if (verifying) await verifying();
+        await retired();
+        await this.assertNoProxyRetirement(id);
+        const latest=await this.findOne(id);
+        if(this.shuttingDown||this.browserSwitchGate?.draining||!this.ownership?.owns(id)||
+          latest.nodeId!==this.ownership.nodeId||latest.lifecycleIntent!=='RUN'||latest.lifecycleGeneration!==generation||
+          latest.proxyConfigVersion!==version||latest.status!==SessionStatus.DISCONNECTED) throw busy();
+        await this.engineLifecycle.start(id,'ADMIN_RESTART');
+      } catch(error) {
+        await this.releaseUnlessEngineActive(id);
+        throw error;
+      } finally {release?.();}
+    });
+    this.restartRuns.add(run);
+    return run.finally(()=>this.restartRuns.delete(run));
+  }
+
+  async runtimeCheck(id:string){
+    const engine=this.engines.get(id);
+    const before=engine?.getStatus();
+    const alive=engine && before==='ready' && (!this.ownership?.strictMode || this.ownership.owns(id))
+      ? await probeSession(engine) : undefined;
+    const checkedAt=new Date().toISOString();
+    const row=await this.findOne(id);
+    const override=(await this.runtimeStates([row])).get(id);
+    const current=this.engines.get(id);
+    const stale=current!==engine || current?.getStatus()!==before;
+    if (!override && !stale && engine && alive === true) {
+      this.lastProbeSuccessAt.set(engine, checkedAt);
+    }
+    const state=override ?? (stale?'waiting':!current?'offline':alive===true?'connected':alive===false?'unresponsive':'unknown');
+    const reason=override==='remote'?'OWNED_ELSEWHERE'
+      :override==='required'?'RECOVERY_REQUIRED'
+      :override==='waiting'?'LIFECYCLE_PENDING'
+      :stale?'ENGINE_CHANGED'
+      :!current?'NOT_LOADED'
+      :alive===false?'PROBE_FAILED'
+      :alive===undefined?'PROBE_UNSUPPORTED'
+      :undefined;
+    const supportedActions: Array<'refresh'|'start'|'restart'|'review_recovery'>=['refresh'];
+    if (override==='required') supportedActions.push('review_recovery');
+    else if (!override && !current) supportedActions.push('start');
+    else if (!override && current && this.restartTarget(id)) supportedActions.push('restart');
+    const lastSuccessfulProbeAt = !stale && current ? this.lastProbeSuccessAt.get(current) : undefined;
+    return {
+      state,
+      checkedAt,
+      storedStatus:row.status,
+      engineLoaded:!!current,
+      ...(reason ? { reason } : {}),
+      supportedActions,
+      ...(lastSuccessfulProbeAt ? { lastSuccessfulProbeAt } : {}),
+    };
+  }
+
+  // Read-only projection. Scope is already constrained by the controller.
+  async runtimeStates(rows:Session[]) {
+    const states = new Map<string, 'required'|'remote'|'waiting'>();
+    if (!this.ownership?.strictMode || !rows.length) return states;
+    const ids=rows.map(row=>row.id);
+    const attempts=await this.dataSource.getRepository(SessionRuntimeAttempt).find({
+      where:{sessionId:In(ids),retiredAt:IsNull()},select:{sessionId:true},
+    });
+    const open=new Set(attempts.map(a=>a.sessionId));
+    const jobs=await this.dataSource.getRepository(ProxyReconfigurationJob).find({
+      where:[{sessionId:In(ids),retirementRequired:true,retirementVerifiedAt:IsNull()},
+             {sessionId:In(ids),action:'STOP_ONLY',retirementVerifiedAt:IsNull()}],select:{sessionId:true},
+    });
+    const blocked=new Set(jobs.map(j=>j.sessionId));
+    for(const row of rows){
+      if(this.engines.get(row.id) && this.ownership.owns(row.id)) continue;
+      if(row.nodeId && row.leaseExpiresAt && row.leaseExpiresAt>new Date())
+        states.set(row.id,row.nodeId===this.ownership.nodeId?'waiting':'remote');
+      else if(blocked.has(row.id)) states.set(row.id,'waiting');
+      else if(open.has(row.id)) states.set(row.id,'required');
+      else if(row.nodeId || ['ready','initializing','qr_ready','authenticating'].includes(row.status)) states.set(row.id,'waiting');
+    }
+    return states;
+  }
+
   isActive(
     id:
       string,

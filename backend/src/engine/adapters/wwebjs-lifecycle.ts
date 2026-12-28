@@ -250,6 +250,26 @@ export class WwebjsLifecycle {
   /** Keep exact stop evidence available if the job's durable completion must be retried. */
   private browserProxyRetirement?: { readonly attemptId: string; retire(): Promise<void> };
 
+  // Sticky across native retries. Once initialize() was entered even a rejected
+  // Puppeteer promise may have created a process. Only verified close can retire it.
+  private directLaunchEntered = false;
+  private failedBeforeLaunch = false;
+
+  captureUnlaunchedAttempt(id: string) {
+    if (!this.failedBeforeLaunch || this.directLaunchEntered || this.host.config.managedCdp) return;
+    return {
+      attemptId: 'chromium-direct-unlaunched:' + id,
+      retire: async () => {
+        if (!this.failedBeforeLaunch || this.directLaunchEntered) throw new Error('BROWSER_LAUNCH_UNVERIFIED');
+        this.beginClientTeardown();
+        this.client?.removeAllListeners();
+        this.client = null;
+        await this.releaseProfileLease();
+        if (this.profileLeaseRelease || this.directLaunchEntered) throw new Error('BROWSER_STOP_UNVERIFIED');
+      },
+    };
+  }
+
   captureBrowserProxyRetirement() {
     if (this.profileResetActive || this.pendingManagedOpen) return;
     if (this.browserProxyRetirement) return this.browserProxyRetirement;
@@ -400,6 +420,7 @@ export class WwebjsLifecycle {
   }
 
   async initialize(): Promise<void> {
+    if (this.failedBeforeLaunch) throw new Error('BROWSER_ATTEMPT_RETIRED');
     this.host.logger.event(LogLevel.DEBUG, 'engine.wwebjs.initialize', 'initialize', 'Browser engine initialization started', { sessionId: this.host.config.sessionId });
     this.setStatus(EngineStatus.INITIALIZING);
     const initStartedAt = Date.now();
@@ -560,6 +581,7 @@ export class WwebjsLifecycle {
           elapsedMs: elapsedBrowserMs(initStartedAt),
           reasonCode: browserFailureReason(error, BrowserFailureCode.BROWSER_LAUNCH_FAILED),
         });
+      this.failedBeforeLaunch = !this.host.config.managedCdp && !this.directLaunchEntered;
       this.host.getCallbacks().onError?.(surfacedReason);
       // Preserve the existing session lifecycle's HTTP 504 mapping for both login waits.
       if (loginTimeout && error instanceof Error && error.name === 'TimeoutError') {
@@ -599,6 +621,10 @@ export class WwebjsLifecycle {
       if (this.host.config.managedCdp) {
         return await this.runManagedInitAttempt(authTimeoutMs, proxyAuthentication, versionPin, network);
       }
+      if(this.host.config.bindLaunch){
+        await this.host.config.bindLaunch(getOperationalLogContext()?.browserInstanceId ?? '');
+        await this.host.config.assertRouteCurrent?.();
+      }
       const launchStartedAt = Date.now();
       this.host.logger.event(LogLevel.INFO, 'engine.browser.launch_started', 'runInitAttempt',
         'Browser initialization attempt started', {
@@ -613,11 +639,26 @@ export class WwebjsLifecycle {
       // Persistent identity and ownership are browser-independent. Keep the exact
       // profile base path supplied by the adapter: no data migration in Phase 5.
       const browserProfilePath = this.profileManager.getProfilePath(this.host.config.sessionId);
-      await this.profileManager.ensureProfile(this.host.config.sessionId);
+      if (this.host.config.requireSavedProfile) {
+        await this.profileManager.assertSavedProfile(this.host.config.sessionId);
+      } else {
+        await this.profileManager.ensureProfile(this.host.config.sessionId);
+      }
       // Hold one exclusive lease through navigation retries and teardown.
       if (!this.profileLeaseRelease) {
+        const allowLegacySingleNodeContainerHost =
+          process.env.SESSION_RECOVERY_MODE === 'local-single-node' &&
+          !process.env.NODE_URL &&
+          process.env.BROWSER_PACKAGE_CLUSTER_MODE !== 'true';
+        const leaseMetadata = {
+          ...(this.host.config.runtimeIncarnation ? { incarnation: this.host.config.runtimeIncarnation } : {}),
+          ...(this.host.config.requireSavedProfile ? {refuseLiveBrowser:true} : {}),
+          ...(allowLegacySingleNodeContainerHost ? { allowLegacySingleNodeContainerHost: true } : {}),
+        };
         this.profileLeaseRelease = await this.profileManager.acquireProfileLease(
-          this.host.config.sessionId, this.host.logger,
+          this.host.config.sessionId,
+          this.host.logger,
+          Object.keys(leaseMetadata).length > 0 ? leaseMetadata : undefined,
         );
       }
       this.host.logger.log(`Using ${this.browser.type} profile: ${browserProfilePath}`);
@@ -689,6 +730,13 @@ export class WwebjsLifecycle {
         this.host.config.sessionId,
         this.host.logger,
       );
+      const { dbSessionId, sessionId, requireSavedProfile } = this.host.config;
+      const isolated = process.env.SESSION_RECOVERY_MODE === 'local-single-node' &&
+        !process.env.NODE_URL && process.env.BROWSER_PACKAGE_CLUSTER_MODE !== 'true';
+      if (requireSavedProfile && (!isolated || !dbSessionId || !this.host.config.runtimeIncarnation)) throw new Error('SAVED_PROFILE_UNAVAILABLE');
+      if (isolated && dbSessionId && this.host.config.runtimeIncarnation) {
+        await this.profileManager.bindProfileIdentity(sessionId, dbSessionId, leaseToken);
+      }
       await this.profileManager.removeStaleSingletonFiles(
         this.host.config.sessionId,
         this.host.logger,
@@ -703,6 +751,9 @@ export class WwebjsLifecycle {
         (this.status === EngineStatus.INITIALIZING || this.status === EngineStatus.QR_READY),
         () => this.host.getCallbacks().onError?.('WhatsApp Web could not finish linking. Restart the session to retry.'),
       );
+      if (this.host.config.requireSavedProfile) await this.profileManager.assertSavedProfile(this.host.config.sessionId);
+      if (this.tearingDown) throw new Error('BROWSER_ATTEMPT_RETIRED');
+      this.directLaunchEntered = true;
       await client.initialize();
       // whatsapp-web.js 1.34.x never observes the Chromium process/page it drives, so a crashed
       // browser leaves the client looking READY forever ("silent death"). Attach death listeners

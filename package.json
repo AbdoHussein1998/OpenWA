@@ -10,7 +10,7 @@
     "dev:backend": "npm --prefix backend run start:dev",
     "dev:frontend": "npm --prefix frontend run dev",
     "build": "npm --prefix backend run build && npm --prefix frontend run build",
-    "docker:up": "docker compose up -d --build",
+    "docker:up": "node ops/ensure-production-env.mjs && docker compose up -d --build",
     "docker:dev": "docker compose -f docker-compose.dev.yml up -d --build",
     "docker:down": "docker compose down"
   },

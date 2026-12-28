@@ -14,7 +14,12 @@ const denied = (code = 'SESSION_DELETION_FENCED') => new ConflictException({code
  * an occupied row. Never convert this reservation into a lease or recover it by time alone. */
 export class DurableSessionDeletion {
   private readonly reservation: string;
-  constructor(private readonly source: DataSource, private readonly owner: string, private readonly offlineOnly = false) {
+  constructor(
+    private readonly source: DataSource,
+    private readonly owner: string,
+    private readonly offlineOnly = false,
+    private readonly allowPriorLocalIncarnation = false,
+  ) {
     if (!/^runtime:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(owner)) throw denied();
     this.reservation = `purge:${owner.slice(8)}`;
   }
@@ -34,8 +39,9 @@ export class DurableSessionDeletion {
     const history = await manager.getRepository(SessionRuntimeAttempt).findBy({sessionId:row.id});
     if (!hasSafeCrashLineage(row,history)) throw denied('RUNTIME_ATTEMPT_UNVERIFIED');
     // The current factory can only certify its local credential roots. Prior incarnation
-    // history has no durable storage identity; refuse rather than purge the wrong volume.
-    if (history.some(a => a.ownerId !== this.owner || a.incarnation !== this.owner.slice(8)))
+    // history is allowed only when single-node local recovery verified no browser runs
+    // and every historical attempt is already RETIRED (checked by hasSafeCrashLineage above).
+    if (!this.allowPriorLocalIncarnation && history.some(a => a.ownerId !== this.owner || a.incarnation !== this.owner.slice(8)))
       throw denied('SESSION_CREDENTIAL_LOCATION_UNVERIFIED');
   }
   private matches(row: Session): boolean {

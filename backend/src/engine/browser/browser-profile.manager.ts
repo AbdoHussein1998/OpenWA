@@ -11,6 +11,7 @@ import { type createLogger } from '../../common/services/logger.service';
 import { BrowserFailureCode, BrowserLifecycleError, browserFailureReason, elapsedBrowserMs } from './browser-lifecycle-diagnostics';
 import { getLegacyBrowserManager, type BrowserProviderRegistry } from './browser.manager';
 import { isSessionOwnedBrowserRoot, planOwnedBrowserTree, type BrowserExecutableMatcher, type BrowserProcessRecord } from './browser-process-identity';
+import { profileIdentity } from './profile-identity';
 import { cleanupChromiumSingletonFiles } from './chromium-singleton-cleanup';
 
 const execFileAsync = promisify(execFile);
@@ -20,6 +21,46 @@ const OWNED_TREE_INSPECTION_TIMEOUT_MS = 15_000;
 const ORPHAN_EXIT_SETTLE_MS = 500;
 
 export type BrowserProfileLeaseRelease = (() => Promise<void>) & { readonly ownerToken: string };
+
+export type SameNodeProbeVerdict =
+  | 'NO_BROWSER_OWNER_DEAD'
+  | 'PROFILE_MISSING_OWNER_DEAD'
+  | 'ORPHAN_BROWSER_ALIVE'
+  | 'LIVE_OWNER_OR_BROWSER'
+  | 'UNKNOWN_UNVERIFIED';
+
+const DOCKER_SHORT_CONTAINER_ID = /^[0-9a-f]{12}$/i;
+
+export interface SameNodeProfileInspection {
+  verdict: SameNodeProbeVerdict;
+  profilePresent: boolean;
+  ownerAlive: boolean | null;
+  browserRunning: boolean | null;
+  browserCount: number;
+  identity?: 'verified' | 'legacy' | 'mismatch';
+}
+
+export interface ProfileLeaseOwner {
+  token: string;
+  pid: number;
+  host: string;
+  acquiredAt: string;
+  incarnation?: string;
+  bootId?: string;
+  pidStartTicks?: string;
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const DIGITS_PATTERN = /^\d+$/;
+
+export function parseLinuxPidStartTicks(statContent: string): string | undefined {
+  const closingParen = statContent.lastIndexOf(')');
+  if (closingParen === -1) return undefined;
+  const fields = statContent.slice(closingParen + 1).trim().split(/\s+/);
+  // Field 22 of /proc/<pid>/stat is index 19 after "(comm)" (fields 1 and 2).
+  const startTicks = fields[19];
+  return startTicks && DIGITS_PATTERN.test(startTicks) ? startTicks : undefined;
+}
 
 /**
  * Manages persistent Chromium-based browser profiles per al-hakim session.
@@ -109,6 +150,116 @@ export class BrowserProfileManager {
   }
 
   /**
+   * Read-only same-node inspection of a session's browser profile and lock metadata.
+   * Never mutates the profile, lock, or running processes, and never exposes lease tokens or paths.
+   */
+  async inspectSameNodeProfile(
+    sessionId: string,
+    options?: { dbSessionId?: string; currentIncarnation?: string; allowLegacySingleNodeContainerHost?: boolean },
+  ): Promise<SameNodeProfileInspection> {
+    const unknown = (
+      profilePresent: boolean,
+      ownerAlive: boolean | null = null,
+      browserRunning: boolean | null = null,
+      browserCount = 0,
+    ): SameNodeProfileInspection => ({
+      verdict: 'UNKNOWN_UNVERIFIED',
+      profilePresent,
+      ownerAlive,
+      browserRunning,
+      browserCount,
+    });
+
+    let profilePath: string;
+    try {
+      profilePath = this.getProfilePath(sessionId);
+    } catch {
+      return unknown(false);
+    }
+
+    let profilePresent = false;
+    try {
+      const stat = await fs.lstat(profilePath);
+      if (!stat.isDirectory()) return unknown(false);
+      profilePresent = true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return unknown(false);
+      profilePresent = false;
+    }
+
+    let identity: SameNodeProfileInspection['identity'];
+    if (profilePresent && options?.dbSessionId) {
+      try {
+        identity = await profileIdentity(this.getProfileRoot(), profilePath, options.dbSessionId);
+      } catch {
+        return { ...unknown(true), identity: 'mismatch' };
+      }
+    }
+    let ownerAlive: boolean;
+    const lockPath = path.join(this.baseProfilePath, '.openwa-profile-locks', sessionId);
+    try {
+      await fs.lstat(lockPath);
+      const owner = await this.readProfileLeaseOwner(lockPath);
+      if (!owner) return unknown(profilePresent, null, null, 0);
+      if (owner.host.toLowerCase() !== hostname().toLowerCase()) {
+        // Pre-hostname-pinning single-node Docker containers wrote a 12-hex container ID
+        // with no bootId/pidStartTicks/incarnation. Allow only when the caller explicitly opts
+        // into single-node recovery and browser process scans confirm zero live browsers.
+        if (!this.isLegacySingleNodeContainerOwner(owner, options?.allowLegacySingleNodeContainerHost)) {
+          return unknown(profilePresent, null, null, 0);
+        }
+        ownerAlive = false;
+      } else if (options?.currentIncarnation && owner.incarnation === options.currentIncarnation) {
+        ownerAlive = true;
+      } else {
+        ownerAlive = !(await this.isLocalOwnerDefinitelyDead(owner));
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        ownerAlive = false;
+      } else {
+        return unknown(profilePresent, null, null, 0);
+      }
+    }
+
+    let markedPids: number[];
+    let profileInUse = false;
+    try {
+      markedPids = await this.findSessionBrowserPids(sessionId);
+      try {
+        await this.assertNoProcessUsesProfile(sessionId);
+      } catch (error) {
+        if (error instanceof Error && error.message.startsWith('BROWSER_PROFILE_IN_USE:')) {
+          profileInUse = true;
+        } else {
+          return unknown(profilePresent, ownerAlive, null, markedPids.length);
+        }
+      }
+    } catch {
+      return unknown(profilePresent, ownerAlive, null, 0);
+    }
+
+    const browserRunning = markedPids.length > 0 || profileInUse;
+    if (ownerAlive) {
+      return { verdict: 'LIVE_OWNER_OR_BROWSER', profilePresent, ownerAlive: true, browserRunning, browserCount: markedPids.length };
+    }
+    if (markedPids.length > 0) {
+      return { verdict: 'ORPHAN_BROWSER_ALIVE', profilePresent, ownerAlive: false, browserRunning: true, browserCount: markedPids.length };
+    }
+    if (profileInUse) {
+      return { verdict: 'LIVE_OWNER_OR_BROWSER', profilePresent, ownerAlive: false, browserRunning: true, browserCount: 0 };
+    }
+    return {
+      ...(identity ? { identity } : {}),
+      verdict: profilePresent ? 'NO_BROWSER_OWNER_DEAD' : 'PROFILE_MISSING_OWNER_DEAD',
+      profilePresent,
+      ownerAlive: false,
+      browserRunning: false,
+      browserCount: 0,
+    };
+  }
+
+  /**
    * A process check without side effects, shared with profile strategies.
    * Neither a matching session marker nor an absent marker is proof of idleness
    * unless both the marked-PID and all-profile-user scans succeed.
@@ -142,10 +293,11 @@ export class BrowserProfileManager {
   async acquireProfileLease(
     sessionId: string,
     logger?: Pick<ReturnType<typeof createLogger>, 'warn' | 'log'>,
+    metadata?: { refuseLiveBrowser?: boolean; incarnation?: string; allowLegacySingleNodeContainerHost?: boolean },
   ): Promise<BrowserProfileLeaseRelease> {
     const startedAt = Date.now();
     try {
-      const release = await this.acquireProfileLeaseInternal(sessionId, logger);
+      const release = await this.acquireProfileLeaseInternal(sessionId, logger, metadata);
       logger?.log('Browser profile lease acquired', {
         sessionId, eventType: 'engine.browser.lease_acquired', operation: 'acquireProfileLease',
         action: 'brave_profile_lease_acquired', status: 'succeeded', elapsedMs: elapsedBrowserMs(startedAt),
@@ -164,6 +316,7 @@ export class BrowserProfileManager {
   private async acquireProfileLeaseInternal(
     sessionId: string,
     logger?: Pick<ReturnType<typeof createLogger>, 'warn' | 'log'>,
+    metadata?: { refuseLiveBrowser?: boolean; incarnation?: string; allowLegacySingleNodeContainerHost?: boolean },
   ): Promise<BrowserProfileLeaseRelease> {
     this.getProfilePath(sessionId); // validate before creating anything
     const root = path.join(this.baseProfilePath, '.openwa-profile-locks');
@@ -176,7 +329,13 @@ export class BrowserProfileManager {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
 
-      const recovered = await this.recoverAbandonedProfileLease(sessionId, lockPath, logger);
+      const recovered = await this.recoverAbandonedProfileLease(
+        sessionId,
+        lockPath,
+        logger,
+        metadata?.allowLegacySingleNodeContainerHost,
+        metadata?.refuseLiveBrowser,
+      );
       if (!recovered) throw await this.profileLockedError(sessionId, lockPath);
 
       // A different backend can win the new lease after the old directory is moved.
@@ -190,7 +349,19 @@ export class BrowserProfileManager {
     }
 
     const token = randomUUID();
-    const owner = { token, pid: process.pid, host: hostname(), acquiredAt: new Date().toISOString() };
+    const bootId = await this.readHostBootId();
+    const pidStartTicks = await this.readProcessStartTicks(process.pid);
+    const owner: ProfileLeaseOwner = {
+      token,
+      pid: process.pid,
+      host: hostname(),
+      acquiredAt: new Date().toISOString(),
+      ...(metadata?.incarnation && UUID_PATTERN.test(metadata.incarnation)
+        ? { incarnation: metadata.incarnation }
+        : {}),
+      ...(bootId ? { bootId } : {}),
+      ...(pidStartTicks ? { pidStartTicks } : {}),
+    };
     try {
       await fs.writeFile(path.join(lockPath, 'owner.json'), JSON.stringify(owner), { flag: 'wx', mode: 0o600 });
     } catch (error) {
@@ -247,27 +418,34 @@ export class BrowserProfileManager {
     );
   }
 
-  private async readProfileLeaseOwner(lockPath: string): Promise<{
-    token: string;
-    pid: number;
-    host: string;
-    acquiredAt: string;
-  } | null> {
+  private async readProfileLeaseOwner(lockPath: string): Promise<ProfileLeaseOwner | null> {
     try {
       const parsed: unknown = JSON.parse(await fs.readFile(path.join(lockPath, 'owner.json'), 'utf8'));
       if (typeof parsed !== 'object' || parsed === null) return null;
       const record = parsed as Record<string, unknown>;
       if (
-        typeof record.token !== 'string' || !/^[0-9a-f-]{36}$/i.test(record.token) ||
+        typeof record.token !== 'string' || !UUID_PATTERN.test(record.token) ||
         typeof record.pid !== 'number' || !Number.isSafeInteger(record.pid) || record.pid <= 0 ||
         typeof record.host !== 'string' || record.host.length === 0 ||
         typeof record.acquiredAt !== 'string' || !Number.isFinite(Date.parse(record.acquiredAt))
       ) return null;
+      if (record.incarnation !== undefined && (typeof record.incarnation !== 'string' || !UUID_PATTERN.test(record.incarnation))) {
+        return null;
+      }
+      if (record.bootId !== undefined && (typeof record.bootId !== 'string' || !UUID_PATTERN.test(record.bootId))) {
+        return null;
+      }
+      if (record.pidStartTicks !== undefined && (typeof record.pidStartTicks !== 'string' || !DIGITS_PATTERN.test(record.pidStartTicks))) {
+        return null;
+      }
       return {
         token: record.token,
         pid: record.pid,
         host: record.host,
         acquiredAt: record.acquiredAt,
+        ...(typeof record.incarnation === 'string' ? { incarnation: record.incarnation } : {}),
+        ...(typeof record.bootId === 'string' ? { bootId: record.bootId } : {}),
+        ...(typeof record.pidStartTicks === 'string' ? { pidStartTicks: record.pidStartTicks } : {}),
       };
     } catch {
       // Missing, partial, or unreadable metadata can be an in-progress acquisition.
@@ -275,16 +453,58 @@ export class BrowserProfileManager {
     }
   }
 
-  private isLocalOwnerDefinitelyDead(owner: { pid: number; host: string }): boolean {
+  private async readHostBootId(): Promise<string | undefined> {
+    if (process.platform !== 'linux') return undefined;
+    try {
+      const raw = (await fs.readFile('/proc/sys/kernel/random/boot_id', 'utf8')).trim();
+      return UUID_PATTERN.test(raw) ? raw : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async readProcessStartTicks(pid: number): Promise<string | undefined> {
+    if (process.platform !== 'linux' || !Number.isSafeInteger(pid) || pid <= 0) return undefined;
+    try {
+      return parseLinuxPidStartTicks(await fs.readFile(`/proc/${pid}/stat`, 'utf8'));
+    } catch {
+      return undefined;
+    }
+  }
+
+  private isLegacySingleNodeContainerOwner(
+    owner: ProfileLeaseOwner,
+    allowLegacySingleNodeContainerHost?: boolean,
+  ): boolean {
+    return (
+      allowLegacySingleNodeContainerHost === true &&
+      owner.host.toLowerCase() !== hostname().toLowerCase() &&
+      DOCKER_SHORT_CONTAINER_ID.test(owner.host) &&
+      !owner.bootId &&
+      !owner.pidStartTicks &&
+      !owner.incarnation
+    );
+  }
+
+  private async isLocalOwnerDefinitelyDead(owner: ProfileLeaseOwner): Promise<boolean> {
     if (owner.host.toLowerCase() !== hostname().toLowerCase()) return false;
-    // PIDs can be reused. Any existing PID (even if unrelated) is treated as alive.
+    // Different OS boot ID proves the recorded PID belongs to a previous boot.
+    const currentBootId = await this.readHostBootId();
+    if (owner.bootId && currentBootId && owner.bootId.toLowerCase() !== currentBootId.toLowerCase()) {
+      return true;
+    }
+    // PIDs can be reused (especially PID 1 inside recreated containers).
     // EPERM and other OS errors are unknown, never proof of owner death.
     try {
       process.kill(owner.pid, 0);
-      return false;
     } catch (error) {
       return (error as NodeJS.ErrnoException).code === 'ESRCH';
     }
+    const currentStartTicks = await this.readProcessStartTicks(owner.pid);
+    if (owner.pidStartTicks && currentStartTicks && owner.pidStartTicks !== currentStartTicks) {
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -299,9 +519,13 @@ export class BrowserProfileManager {
     sessionId: string,
     lockPath: string,
     logger?: Pick<ReturnType<typeof createLogger>, 'warn' | 'log'>,
+    allowLegacySingleNodeContainerHost?: boolean,
+    refuseLiveBrowser = false,
   ): Promise<boolean> {
     const previous = await this.readProfileLeaseOwner(lockPath);
-    if (!previous || !this.isLocalOwnerDefinitelyDead(previous)) return false;
+    if (!previous) return false;
+    const legacyContainerOwner = this.isLegacySingleNodeContainerOwner(previous, allowLegacySingleNodeContainerHost);
+    if (!legacyContainerOwner && !(await this.isLocalOwnerDefinitelyDead(previous))) return false;
 
     // Claim before inspecting/reaping: a competing backend must never run
     // recovery for the same lock simultaneously.
@@ -328,7 +552,7 @@ export class BrowserProfileManager {
         { flag: 'wx', mode: 0o600 },
       );
 
-      if (!await this.isAbandonedClaimCurrent(lockPath, previous, claimToken)) {
+      if (!await this.isAbandonedClaimCurrent(lockPath, previous, claimToken, allowLegacySingleNodeContainerHost)) {
         logger?.warn('Abandoned profile recovery skipped because the claim changed', {
           sessionId, eventType: 'engine.browser.recovery_skipped', operation: 'recoverAbandonedProfileLease',
           action: 'brave_profile_recovery_skipped', status: 'skipped',
@@ -339,6 +563,11 @@ export class BrowserProfileManager {
 
       const liveBefore = await this.findSessionBrowserPids(sessionId);
       if (liveBefore.length !== 0) {
+        if (legacyContainerOwner || refuseLiveBrowser) {
+          throw new Error(
+            `BROWSER_ORPHAN_RECOVERY_UNSAFE: previous owner still has live browser process(es) for profile '${sessionId}'`,
+          );
+        }
         logger?.warn('Recovering a verified orphan Brave browser from a crashed backend', {
           sessionId, action: 'brave_orphan_recovery_started', pids: liveBefore,
         });
@@ -347,7 +576,7 @@ export class BrowserProfileManager {
 
       // A process could have launched or become visible during recovery. Never
       // rename away the old ownership record while any matching process remains.
-      if (!await this.isAbandonedClaimCurrent(lockPath, previous, claimToken)) {
+      if (!await this.isAbandonedClaimCurrent(lockPath, previous, claimToken, allowLegacySingleNodeContainerHost)) {
         logger?.warn('Abandoned profile recovery skipped because the claim changed', {
           sessionId, eventType: 'engine.browser.recovery_skipped', operation: 'recoverAbandonedProfileLease',
           action: 'brave_profile_recovery_skipped', status: 'skipped',
@@ -401,6 +630,7 @@ export class BrowserProfileManager {
     lockPath: string,
     expected: { token: string; pid: number; host: string; acquiredAt: string },
     claimToken: string,
+    allowLegacySingleNodeContainerHost?: boolean,
   ): Promise<boolean> {
     const [current, claim] = await Promise.all([
       this.readProfileLeaseOwner(lockPath),
@@ -409,7 +639,8 @@ export class BrowserProfileManager {
     return Boolean(
       current && current.token === expected.token && current.pid === expected.pid &&
       current.host === expected.host && current.acquiredAt === expected.acquiredAt &&
-      this.isLocalOwnerDefinitelyDead(current) &&
+      ((await this.isLocalOwnerDefinitelyDead(current)) ||
+        this.isLegacySingleNodeContainerOwner(current, allowLegacySingleNodeContainerHost)) &&
       claim && claim.token === claimToken && claim.pid === process.pid &&
       claim.host.toLowerCase() === hostname().toLowerCase(),
     );
@@ -616,8 +847,21 @@ export class BrowserProfileManager {
   }
 
   /**
-   * Create the persistent profile directory when it does not already exist.
+   * Enroll the directory only under the exact exclusive profile lease.
    */
+  async bindProfileIdentity(name: string, id: string, token: string) {
+    await this.assertProfileLeaseOwned(name, token);
+    return profileIdentity(this.getProfileRoot(), this.getProfilePath(name), id, true);
+  }
+
+  async assertSavedProfile(sessionId: string): Promise<void> {
+    const directory = this.getProfilePath(sessionId);
+    for (const target of [directory, path.join(directory, 'Default')]) {
+      const info = await fs.lstat(target).catch(() => undefined);
+      if (!info?.isDirectory() || info.isSymbolicLink()) throw new Error('SAVED_PROFILE_UNAVAILABLE');
+    }
+  }
+
   async ensureProfile(sessionId: string): Promise<void> {
     const dir = this.getProfilePath(sessionId);
     await fs.mkdir(dir, { recursive: true, mode: 0o700 });

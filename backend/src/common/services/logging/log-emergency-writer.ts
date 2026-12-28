@@ -4,7 +4,7 @@ import { newLogSegment } from './log-segment.manager';
 
 /** Only already sanitized, bounded records from the central writer. No logger recursion.
  * A fresh exclusive file avoids racing asynchronous writes and permits atomic sealing. */
-export function persistEmergencyRecord(directory: string, day: string, instanceId: string, bootId: string, content: Buffer): void {
+export function persistEmergencyRecord(directory: string, day: string, instanceId: string, bootId: string, content: Buffer): string {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const names = newLogSegment(directory, day, instanceId, bootId);
   recordSegmentOwner(names.open);
@@ -12,4 +12,5 @@ export function persistEmergencyRecord(directory: string, day: string, instanceI
   try { writeFileSync(fd, content); fsyncSync(fd); }
   finally { closeSync(fd); }
   renameSync(names.open, names.sealed); clearSegmentOwner(names.open);
+  return names.sealed;
 }

@@ -40,6 +40,7 @@ import { GlobalSearch } from '../components/GlobalSearch';
 import { useChatMessages, useChatMessagesActions, messagesQueryKey } from '../hooks/useChatMessages';
 import { useChannelMessages } from '../hooks/useChannelMessages';
 import { useContactStatuses } from '../hooks/useContactStatuses';
+import { ChatHistoryActions } from '../components/chats/ChatHistoryActions';
 import { useChatScrollPosition } from '../hooks/useChatScrollPosition';
 import { useCurrentEngineQuery } from '../hooks/queries';
 import { useMarkChatRead } from '../hooks/useMarkChatRead';
@@ -271,7 +272,7 @@ export function Chats() {
     containerRef: messagesContainerRef,
     onMessageAppended,
     onMediaLoad,
-  } = useChatScrollPosition(activeChat?.id ?? null, messages.length > 0);
+  } = useChatScrollPosition(activeChat ? selectedSessionId + ":" + activeChat.id : null, messages.length > 0);
 
   // Batch profile-picture fetch for the visible chat list — ONE request for the whole sidebar
   // (per-row queries burst the per-IP throttle into 429s). Sorted-key cached 1h; rows fall back
@@ -1135,6 +1136,9 @@ export function Chats() {
                   </div>
                 </header>
 
+                {(roleContext.role === 'admin' || roleContext.role === 'operator') &&
+                  <ChatHistoryActions key={selectedSessionId+activeChat.id} session={selectedSessionId} chat={activeChat.id}
+                    container={messagesContainerRef} loading={loadingMessages}/>}
                 {/* Messages body (list, media, reactions, scroll-to-bottom) — components/chats/ChatThread. */}
                 <ChatThread
                   sessionId={selectedSessionId}

@@ -1,10 +1,12 @@
+> **Current delivery behavior (27 December 2026).** The writer signals available offsets immediately. Normal ingestion targets one file. Directory scans handle startup, recovery, final drain and polling fallback. See [streaming and shutdown](10-realtime-streaming-and-shutdown.md).
+
 # Phase 5 — Shared `data` Database Operational Log Storage
 
 > **Updated 23 December 2026:** The standalone `application-logs.sqlite` worker database has been retired. Operational logs, spool checkpoints, incident projections, and archive metadata now live directly in the shared **`data`** TypeORM database (PostgreSQL in production, SQLite in single-file local mode), using the exact same entity and migration style as `Session` and `Message`.
 
 ## Data flow
 
-`LoggerService` (all levels `fatal` through `trace` by default) → `DailyNdjsonWriter` (non-blocking local spool `.ndjson.open` → `.ndjson`, max 24 hours on disk) → `LogHotStorageService` (TypeORM `'data'` DataSource) → `log_events` + `log_ingestion_checkpoints` → `LogDbIncidentService` (`log_incident_*`) → `LogArchiveService` (`log_archives`, unlinks committed sealed files).
+`LoggerService` (all levels `fatal` through `trace` by default) → `DailyNdjsonWriter` (non-blocking local spool `.ndjson.open` → `.ndjson`, 24-hour cleanup policy) → `LogStream` (authenticated loopback segment notifications) → `LogHotStorageService` (TypeORM `'data'` DataSource) → `log_events` + `log_ingestion_checkpoints` → `LogDbIncidentService` (`log_incident_*`) → `LogArchiveService` (`log_archives`, unlinks committed sealed files).
 
 There is no database transaction on the `LoggerService` call path; HTTP/WhatsApp execution never blocks on database stalls or recurses into database query logs.
 
@@ -46,11 +48,11 @@ All routes remain under `/api/infra/logs` with unscoped admin authentication:
 | `LOG_STORAGE_LEVEL` | `trace` | `fatal`, `error`, `warn`, `info`, `debug`, `verbose`, `trace` |
 | `LOG_HOT_STORAGE_ENABLED` | `true` | `false` disables DB ingestion/queries |
 | `LOG_HOT_RETENTION_HOURS` | `24` | `24–168` (default Explorer query window) |
-| `LOG_DISK_RETENTION_HOURS` | `24` | `1–24` (strict local disk spool ceiling) |
+| `LOG_DISK_RETENTION_HOURS` | `24` | `1–24` (local cleanup policy) |
 | `LOG_RETENTION_DAYS` | `180` | `1–365` (fallback rolling DB retention when `pg_cron` is absent) |
 | `LOG_DB_TRUNCATE_MONTHS` | `6` | `1–12` (`pg_cron` retention cadence metadata) |
 | `LOG_PG_CRON_ENABLED` | `true` | `false` disables automatic `pg_cron` registration |
 | `LOG_PG_CRON_SCHEDULE` | `0 0 1 */6 *` | Valid 5-field cron expression |
-| `LOG_INDEX_INTERVAL_MS` | `1000` | `250–60000` |
-| `LOG_INDEX_BATCH_SIZE` | `500` | `1–1000` |
+| `LOG_INDEX_INTERVAL_MS` | `1000` | Maintenance and fallback polling, `250–60000` |
+| `LOG_INDEX_BATCH_SIZE` | `500` | Recovery and polling, `1–1000` |
 | `LOG_QUERY_TIMEOUT_MS` | `5000` | `500–60000` |

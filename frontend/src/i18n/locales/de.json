@@ -1,4 +1,117 @@
 {
+  "sessionRuntime": {
+    "checking": "Wird geprüft…",
+    "fallback": "Liste aktualisiert",
+    "reviewAgain": "Erneut prüfen",
+    "restart": "Neu starten",
+    "restartConfirmTitle": "Sitzung neu starten?",
+    "restartConfirmBody": "Der aktuelle Browser wird geschlossen und mit demselben Profil und Proxy einmal neu gestartet. Gespeicherte Anmeldedaten bleiben erhalten.",
+    "restartConfirmAction": "Neustart bestätigen",
+    "cooldown": "Erneut in {{seconds}}s",
+    "state": {
+      "connected": "Verbunden",
+      "offline": "Offline",
+      "waiting": "Ausstehend",
+      "unresponsive": "Reagiert nicht",
+      "unknown": "Unbekannt",
+      "remote": "Anderer Server",
+      "required": "Wiederherstellung erforderlich"
+    },
+    "op": {
+      "stopping": "Browser wird beendet…",
+      "verifying": "Beendigung wird geprüft…",
+      "starting": "Ersatz wird gestartet…",
+      "connected": "Neu gestartet",
+      "pairing_required": "Kopplung erforderlich",
+      "failed": "Neustart fehlgeschlagen",
+      "blocked": "Neustart blockiert",
+      "interrupted": "Neustart unterbrochen",
+      "launched": "Ersatz gestartet"
+    },
+    "reason": {
+      "OWNED_ELSEWHERE": "Läuft auf anderem Server",
+      "RECOVERY_REQUIRED": "Vorherige Beendigung nicht bestätigt",
+      "LIFECYCLE_PENDING": "Statusänderung läuft",
+      "ENGINE_CHANGED": "Sitzung während der Prüfung geändert",
+      "NOT_LOADED": "Engine nicht geladen",
+      "PROBE_FAILED": "Prüfung fehlgeschlagen",
+      "PROBE_UNSUPPORTED": "Prüfung nicht unterstützt",
+      "PROXY_RETIREMENT_PENDING": "Proxy-Beendigung ausstehend",
+      "RESTART_STATE_CHANGED": "Status geändert; bitte neu prüfen",
+      "RETIREMENT_UNVERIFIED": "Beendigung nicht bestätigt",
+      "RETIREMENT_FAILED": "Browser konnte nicht gestoppt werden",
+      "START_FAILED": "Ersatz konnte nicht gestartet werden",
+      "START_NOT_READY": "Ersatz ist nicht bereit",
+      "REPLACEMENT_MISSING": "Ersatzversuch fehlt",
+      "SESSION_DRAINING": "Server fährt herunter",
+      "LIFECYCLE_BUSY": "Andere Aktion läuft",
+      "PROXY_STOP_INTENT": "Sitzung ist gestoppt",
+      "INTERRUPTED_RECONCILED": "Vorheriger Neustart bereinigt"
+    }
+  },
+  "sessionRecovery": {
+    "confirm": "Sitzung wiederherstellen?",
+    "pending": "Verbinden…",
+    "required": "Wiederherstellung erforderlich",
+    "blocked": "Schließen des vorherigen Browsers nicht bestätigt.",
+    "remote": "Anderer Server",
+    "review": "Prüfen",
+    "recover": "Sitzung wiederherstellen",
+    "refresh": "Aktualisieren",
+    "waiting": "Prüfung ausstehend",
+    "connected": "Letzte Verbindung",
+    "lease": "Lease-Ende",
+    "observed": "Beendigung erkannt",
+    "contact": "Administrator kontaktieren",
+    "recoverReconnect": "Wiederherstellen & neu verbinden",
+    "identity": {
+      "verified": "Profil und Knoten bestätigt",
+      "legacy": "Älteres Profil auf diesem Knoten gefunden. Die Zuordnung wird bei der ersten Nutzung gespeichert.",
+      "mismatch": "Profil auf diesem Knoten nicht verifizierbar."
+    },
+    "resume": "Sitzung gestoppt. Zum Fortsetzen bestätigen.",
+    "clear": "Keine konkurrierenden Vorgänge.",
+    "localProbe": {
+      "profile": "Profilverzeichnis",
+      "profileFound": "Vorhanden",
+      "profileMissing": "Fehlt",
+      "owner": "Vorheriger Eigentümer",
+      "ownerAlive": "Läuft noch",
+      "ownerDead": "Beendet",
+      "ownerUnknown": "Nicht bestätigt",
+      "browser": "Browserprozess",
+      "browserStopped": "Keiner aktiv",
+      "browserRunning": "Aktiv ({{count}})",
+      "browserUnknown": "Nicht bestätigt",
+      "verdict": {
+        "NO_BROWSER_OWNER_DEAD": "Profil vorhanden und kein Browser aktiv. Wiederherstellung behält die Anmeldedaten und startet genau einen neuen Browser.",
+        "ORPHAN_BROWSER_ALIVE": "Ein Browserprozess des vorherigen Eigentümers läuft noch. Kein zweiter Browser gestartet.",
+        "LIVE_OWNER_OR_BROWSER": "Der vorherige Eigentümer oder ein anderer Browser nutzt dieses Profil noch. Wiederherstellung blockiert.",
+        "UNKNOWN_UNVERIFIED": "Lokaler Profil- und Browserstatus konnte nicht bestätigt werden. Wiederherstellung blockiert.",
+        "PROFILE_MISSING_OWNER_DEAD": "Kein gespeichertes Browserprofil gefunden und kein Browser aktiv. Sperre aufheben, um die Sitzung zu löschen oder neu zu starten."
+      }
+    },
+    "clearForDelete": "Sperre zum Löschen aufheben"
+  },
+  "historyControls": {
+    "older": "500 ältere laden",
+    "refresh": "Neu abrufen",
+    "end": "Keine älteren Nachrichten",
+    "error": "Verlauf nicht verfügbar",
+    "local": "Nur gespeicherte Nachrichten",
+    "resume": "Fortsetzen",
+    "gap": "Einige Nachrichten sind ausgeblendet"
+  },
+  "operationalLogs": {
+    "polling": "Abfrage",
+    "connected": "Verbunden",
+    "reconnecting": "Erneute Verbindung",
+    "pendingStream": "Ausstehend",
+    "ackDelay": "Bestätigungsdauer",
+    "lastAck": "Letzte Bestätigung",
+    "retries": "Neuverbindungen",
+    "lastSweep": "Letzte Bereinigung"
+  },
   "toast": {
     "connectionLost": {
       "title": "Serververbindung unterbrochen",

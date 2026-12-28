@@ -1,3 +1,4 @@
+import { recordRecovery, recoveryMetrics } from './session-reconnect-metrics';
 import {
   incrementSessionReconnectAttempts,
   getSessionReconnectAttemptsTotal,
@@ -42,4 +43,10 @@ describe('session-reconnect-metrics', () => {
     incrementSessionReconnectLoopAlerts();
     expect(getSessionReconnectAttemptsTotal()).toBe(attemptsBefore + 1);
   });
+});
+
+it('exports bounded recovery outcomes and drain durations in seconds', () => {
+  recordRecovery('drain_failed', 1250);
+  expect(recoveryMetrics()).toContain('al_hakim_session_last_drain_seconds 1.25');
+  expect(recoveryMetrics()).toContain('al_hakim_session_recovery_total{outcome="drain_failed"} 1');
 });

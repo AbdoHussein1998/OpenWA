@@ -23,10 +23,10 @@ const iso=ms=>new Date(ms).toISOString();
 const day=ms=>iso(ms).slice(0,10);
 const entry=(ms,fields={})=>({eventId:randomUUID(),timestamp:iso(ms),level:'info',context:'Test',source:'application',message:'test',instanceId:'test',bootId:'boot',...fields});
 const lines=(...entries)=>entries.map(e=>JSON.stringify(e)+'\n').join('');
-function setup(t,settings=cfg){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'log-p5-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));const file=path.join(dir,'hot.sqlite');const db=new DatabaseSync(file);const store=new HotLogStorage(db,settings);return {dir,file,db,store};}
+function setup(t,settings=cfg){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'log-p5-'));const stores=[];t.logStores=stores;t.after(()=>{for(const s of stores)s.close();fs.rmSync(dir,{recursive:true,force:true});});const file=path.join(dir,'hot.sqlite');const db=new DatabaseSync(file);const store=new HotLogStorage(db,settings);return {dir,file,db,store};}
 function fileFor(dir,ms){return newLogSegment(dir,day(ms),'test',randomUUID());}
 function query(store,raw={}){return store.query(parseHotQuery(raw,24,now));}
-function close(t,store){t.after(()=>store.close());}
+function close(t,store){t.logStores.push(store);}
 
 test('rolling window spans midnight, indexes V1/V2, filters exact structured fields',t=>{
  const {dir,store}=setup(t);close(t,store);

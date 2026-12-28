@@ -1,12 +1,14 @@
+> **Current delivery behavior (27 December 2026).** Cleanup runs independently every five minutes by default, including during socket outages. The 24-hour policy governs stale local storage. A pending commit or storage failure can delay removal. See [streaming and shutdown](10-realtime-streaming-and-shutdown.md).
+
 # Phase 6 — Spool Lifecycle, Database Archives, and 6-Month `pg_cron` Retention
 
-> **Updated 23 December 2026:** The filesystem-only `cold/` archive catalog (`LogArchiveCatalog`) has been superseded by the shared **`data`** database (`log_events` + `log_archives`). Local disk holds NDJSON spool segments strictly as a crash-safe write buffer for at most **24 hours**, while database rows live for **6 months** and are truncated every 6 months via PostgreSQL `pg_cron`.
+> **Updated 23 December 2026:** The filesystem-only `cold/` archive catalog (`LogArchiveCatalog`) has been superseded by the shared **`data`** database (`log_events` + `log_archives`). Local disk holds NDJSON spool segments as a recovery buffer under a **24-hour** policy, while database rows live for **6 months** and are truncated every 6 months via PostgreSQL `pg_cron`.
 
 ## Lifecycle and state transitions
 
-`LoggerService (all levels)` → priority writer → `.ndjson.open` → `.ndjson` → `LogHotStorageService` commits batches to `log_events` + `log_ingestion_checkpoints` (`complete = true`) → `LogArchiveService` inserts `log_archives` metadata → local sealed `.ndjson` file is unlinked.
+`LoggerService (all levels)` → priority writer → `.ndjson.open` → WebSocket offset notifications → `LogHotStorageService` commits batches to `log_events` + `log_ingestion_checkpoints` → writer seals `.ndjson` → ingestion confirms EOF (`complete = true`) → `LogArchiveService` inserts `log_archives` metadata → local sealed `.ndjson` file is unlinked.
 
-- **24-hour local disk ceiling (`LOG_DISK_RETENTION_HOURS=24`):**
+- **24-hour local cleanup policy (`LOG_DISK_RETENTION_HOURS=24`):**
   - Sealed `.ndjson` files are deleted immediately after both `log_ingestion_checkpoints.complete = true` and the `log_archives` row commit.
   - Orphan `.open` files from other boots older than 24 hours are quarantined, salvaged, ingested, archived, and removed.
   - Stale `.quarantine`, `.recovery.json`, and `.owner` markers older than 24 hours are removed once recovered data is committed in the database.

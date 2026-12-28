@@ -20,6 +20,22 @@ async function run({ options, stage, id }) {
   const ds = await new DataSource({
     ...options, entities: [Session, Proxy, ProxyOperation, ProxyReconfigurationJob, SessionRuntimeAttempt],
   }).initialize();
+  if (stage === 'recover') {
+    const { SessionCrashRecovery } = require('../src/modules/session/session-crash-recovery');
+    const recovery = new SessionCrashRecovery(ds.getRepository(Session), 'runtime:' + randomUUID());
+    process.once('message', async () => {
+      try {
+        const result = await recovery.recover(id);
+        await ds.destroy();
+        process.send(result, () => process.disconnect());
+      } catch (error) {
+        console.error(error);
+        process.exit(1);
+      }
+    });
+    process.send('ready');
+    return;
+  }
   const checkpoint = async name => {
     if (name !== stage) return;
     // Keep the IPC channel alive until SIGKILL. Never run graceful shutdown.

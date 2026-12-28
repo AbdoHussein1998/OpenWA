@@ -59,6 +59,10 @@ export class EngineFactory implements OnModuleInit {
       sessionId: options.sessionId,
       dbSessionId: options.dbSessionId,
       network,
+      ...(options.runtimeIncarnation ? { runtimeIncarnation: options.runtimeIncarnation } : {}),
+      ...(options.requireSavedProfile ? { requireSavedProfile: true } : {}),
+      ...(options.preserveProfile ? { preserveProfile: true } : {}),
+      ...(options.bindLaunch?{bindLaunch:options.bindLaunch}:{}),
       assertRouteCurrent: options.assertRouteCurrent,
     });
   }

@@ -65,9 +65,8 @@ export function mergeChatMessages(db: ChatMessage[], history: ChatMessage[]): Ch
  * renderable (thread + lightbox). Count-based (not byte-based): payloads are bounded upstream
  * by the backend's media size cap.
  *
- * The cap must cover the fetch window: useChatMessages loads a 100-message slice with media, so a
- * smaller cap strips payloads INSIDE the window the user can scroll to — and with staleTime:
- * Infinity there is no refetch path, leaving a dead-end 📎 placeholder for media that was fetched.
+ * The dashboard window contains 300 messages. Only the latest 100 may carry
+ * inline payloads. Earlier attachments use the per-message download route.
  */
 export const MEDIA_PAYLOAD_CACHE_LIMIT = 100;
 

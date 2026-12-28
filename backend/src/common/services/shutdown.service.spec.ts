@@ -48,6 +48,16 @@ describe('ShutdownService.shutdown (idempotent, bounded grace)', () => {
     return { svc, cb };
   };
 
+  it('reports a hung drain before the deployment cutoff',async()=>{
+    const svc=new ShutdownService();
+    svc.setShutdownCallback(()=>new Promise<void>(()=>{}));
+    svc.shutdown(3000);
+    await jest.advanceTimersByTimeAsync(39999);
+    expect(exitSpy).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(exitSpy).toHaveBeenCalledWith(1);
+  });
+
   it('flips the draining flag synchronously, before the grace elapses', () => {
     process.env.SHUTDOWN_DELAY_MS = '5000';
     const { svc } = svcWithCb();

@@ -1,3 +1,5 @@
+> **Current delivery behavior (27 December 2026).** The WebSocket carries a validated segment basename and byte offset. The sanitized envelope stays in the spool. Storage levels, redaction and record limits apply before notification. See [streaming and shutdown](10-realtime-streaming-and-shutdown.md).
+
 # Phase 2 — schema, configuration and sanitization
 
 ## Scope

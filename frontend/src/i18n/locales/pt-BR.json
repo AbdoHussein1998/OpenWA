@@ -1,4 +1,117 @@
 {
+  "sessionRuntime": {
+    "checking": "Verificando…",
+    "fallback": "Lista atualizada",
+    "reviewAgain": "Revisar novamente",
+    "restart": "Reiniciar",
+    "restartConfirmTitle": "Reiniciar sessão?",
+    "restartConfirmBody": "Isso encerra o navegador atual e inicia uma substituição com o mesmo perfil e proxy. As credenciais salvas são preservadas.",
+    "restartConfirmAction": "Confirmar reinício",
+    "cooldown": "Tente novamente em {{seconds}}s",
+    "state": {
+      "connected": "Conectada",
+      "offline": "Offline",
+      "waiting": "Pendente",
+      "unresponsive": "Sem resposta",
+      "unknown": "Desconhecido",
+      "remote": "Em outro nó",
+      "required": "Recuperação necessária"
+    },
+    "op": {
+      "stopping": "Parando navegador…",
+      "verifying": "Verificando encerramento…",
+      "starting": "Iniciando substituição…",
+      "connected": "Reiniciada",
+      "pairing_required": "Pareamento necessário",
+      "failed": "Falha ao reiniciar",
+      "blocked": "Reinício bloqueado",
+      "interrupted": "Reinício interrompido",
+      "launched": "Substituição iniciada"
+    },
+    "reason": {
+      "OWNED_ELSEWHERE": "Em execução em outro nó",
+      "RECOVERY_REQUIRED": "Encerramento anterior não verificado",
+      "LIFECYCLE_PENDING": "Alteração em andamento",
+      "ENGINE_CHANGED": "A sessão mudou durante a verificação",
+      "NOT_LOADED": "Motor não carregado",
+      "PROBE_FAILED": "Falha na verificação",
+      "PROBE_UNSUPPORTED": "Verificação não suportada",
+      "PROXY_RETIREMENT_PENDING": "Encerramento do proxy pendente",
+      "RESTART_STATE_CHANGED": "O estado mudou; atualize e tente novamente",
+      "RETIREMENT_UNVERIFIED": "Encerramento não verificado",
+      "RETIREMENT_FAILED": "Não foi possível parar o navegador",
+      "START_FAILED": "Não foi possível iniciar a substituição",
+      "START_NOT_READY": "A substituição não ficou pronta",
+      "REPLACEMENT_MISSING": "Tentativa de substituição ausente",
+      "SESSION_DRAINING": "Servidor sendo encerrado",
+      "LIFECYCLE_BUSY": "Outra ação está em execução",
+      "PROXY_STOP_INTENT": "Sessão marcada como parada",
+      "INTERRUPTED_RECONCILED": "Reinício anterior reconciliado"
+    }
+  },
+  "sessionRecovery": {
+    "confirm": "Recuperar sessão?",
+    "pending": "Conectando…",
+    "required": "Recuperação necessária",
+    "blocked": "Fechamento do navegador anterior não confirmado.",
+    "remote": "Outro servidor",
+    "review": "Revisar",
+    "recover": "Recuperar sessão",
+    "refresh": "Atualizar",
+    "waiting": "Aguardando verificação",
+    "connected": "Última conexão",
+    "lease": "Fim da concessão",
+    "observed": "Encerramento observado",
+    "contact": "Contate um administrador",
+    "recoverReconnect": "Recuperar e reconectar",
+    "identity": {
+      "verified": "Perfil e nó verificados",
+      "legacy": "Perfil antigo encontrado neste nó. A identidade será registrada no primeiro uso.",
+      "mismatch": "Não foi possível verificar o perfil neste nó."
+    },
+    "resume": "Sessão interrompida. Confirme para retomar.",
+    "clear": "Nenhuma operação em conflito.",
+    "localProbe": {
+      "profile": "Diretório do perfil",
+      "profileFound": "Encontrado",
+      "profileMissing": "Ausente",
+      "owner": "Proprietário anterior",
+      "ownerAlive": "Ainda em execução",
+      "ownerDead": "Parado",
+      "ownerUnknown": "Não verificado",
+      "browser": "Processo do navegador",
+      "browserStopped": "Nenhum em execução",
+      "browserRunning": "Em execução ({{count}})",
+      "browserUnknown": "Não verificado",
+      "verdict": {
+        "NO_BROWSER_OWNER_DEAD": "Perfil encontrado e nenhum navegador ativo. A recuperação preserva as credenciais e inicia um novo navegador.",
+        "ORPHAN_BROWSER_ALIVE": "Um navegador do proprietário anterior ainda está em execução. Início duplicado recusado.",
+        "LIVE_OWNER_OR_BROWSER": "O proprietário anterior ou outro navegador ainda usa este perfil. Recuperação bloqueada.",
+        "UNKNOWN_UNVERIFIED": "Não foi possível verificar o estado local do perfil ou navegador. Recuperação bloqueada.",
+        "PROFILE_MISSING_OWNER_DEAD": "Nenhum perfil salvo foi encontrado e nenhum navegador está ativo. Libere o bloqueio antigo para excluir esta sessão ou começar de novo."
+      }
+    },
+    "clearForDelete": "Liberar bloqueio para excluir"
+  },
+  "historyControls": {
+    "older": "Carregar 500 anteriores",
+    "refresh": "Atualizar",
+    "end": "Nenhuma mensagem anterior",
+    "error": "Histórico indisponível",
+    "local": "Somente mensagens salvas",
+    "resume": "Continuar da última posição",
+    "gap": "Algumas mensagens estão ocultas"
+  },
+  "operationalLogs": {
+    "polling": "Consulta periódica",
+    "connected": "Conectado",
+    "reconnecting": "Reconectando",
+    "pendingStream": "Pendente",
+    "ackDelay": "Tempo de confirmação",
+    "lastAck": "Última confirmação",
+    "retries": "Reconexões",
+    "lastSweep": "Última limpeza"
+  },
   "toast": {
     "connectionLost": {
       "title": "Conexão com o servidor perdida",

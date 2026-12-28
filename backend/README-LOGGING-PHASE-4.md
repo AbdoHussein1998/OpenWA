@@ -1,3 +1,5 @@
+> **Current deployment.** See [streaming and shutdown](docs/logging/10-realtime-streaming-and-shutdown.md) and the [operations runbook](docs/logging/11-realtime-operations-runbook.md). The patch instructions below are historical. Use the checked-in lockfile, including the direct `ws` dependency. The current shutdown budget defaults to 10 seconds.
+
 > **Update (23 December 2026):** Operational logs are now persisted in the shared **`data`** TypeORM database (PostgreSQL with `pg_cron` 6-month `TRUNCATE`, or SQLite in local mode), following the same entity pattern as `Session` and `Message`. Local NDJSON spool files are retained for at most 24 hours and deleted once committed in `log_events` and `log_archives`; the standalone `application-logs.sqlite` sidecar is retired. See `docs/logging/06-phase5-hot-storage.md` and `docs/logging/07-phase6-archive-retention.md`.
 
 # Logging Engine V2 — Phase 4: reliable writer
@@ -12,7 +14,7 @@ LOG_CRITICAL_QUEUE_RESERVE_MB=4
 LOG_ROTATION_INTERVAL_MINUTES=60
 LOG_SEGMENT_MAX_SIZE_MB=64
 LOG_FLUSH_INTERVAL_MS=1000
-LOG_SHUTDOWN_FLUSH_TIMEOUT_MS=5000
+LOG_SHUTDOWN_FLUSH_TIMEOUT_MS=10000
 LOG_WRITE_RETRY_INTERVAL_MS=1000
 LOG_CRASH_PERSISTENCE_ENABLED=true
 ```

@@ -46,7 +46,7 @@ export function getWriterSettings(env: NodeJS.ProcessEnv = process.env) {
     rotationMs: boundedInt(env.LOG_ROTATION_INTERVAL_MINUTES, 60, 1, 1440) * 60_000,
     maxSegmentBytes: boundedInt(env.LOG_SEGMENT_MAX_SIZE_MB, 64, 1, 1024) * 1024 * 1024,
     syncIntervalMs: boundedInt(env.LOG_FLUSH_INTERVAL_MS, 1000, 100, 60_000),
-    shutdownTimeoutMs: boundedInt(env.LOG_SHUTDOWN_FLUSH_TIMEOUT_MS, 5000, 100, 60_000),
+    shutdownTimeoutMs: boundedInt(env.LOG_SHUTDOWN_FLUSH_TIMEOUT_MS, 10000, 100, 60_000),
     retryMs: boundedInt(env.LOG_WRITE_RETRY_INTERVAL_MS, 1000, 100, 60_000),
     crashPersistence: env.LOG_CRASH_PERSISTENCE_ENABLED?.trim().toLowerCase() !== 'false',
   };
@@ -125,3 +125,28 @@ export function getDiagnosticLogSettings(env:NodeJS.ProcessEnv=process.env) {
     flightMaxBytes:boundedInt(env.LOG_FLIGHT_RECORDER_MAX_MEMORY_MB,32,1,64)*1048576};
 }
 export type DiagnosticLogSettings=ReturnType<typeof getDiagnosticLogSettings>;
+
+export const streamLimits = {
+  LOG_STREAM_BATCH_INTERVAL_MS: [100, 1, 1000],
+  LOG_STREAM_BATCH_SIZE: [100, 1, 1000],
+  LOG_STREAM_BATCH_MAX_BYTES: [262144, 32768, 262144],
+  LOG_STREAM_ACK_TIMEOUT_MS: [5000, 100, 60000],
+  LOG_STREAM_RECONNECT_MIN_MS: [500, 100, 60000],
+  LOG_STREAM_RECONNECT_MAX_MS: [30000, 100, 60000],
+} as const;
+
+export function streamSettings(env: NodeJS.ProcessEnv = process.env) {
+  const get = (key: keyof typeof streamLimits) => {
+    const [fallback,min,max] = streamLimits[key];
+    return boundedInt(env[key],fallback,min,max);
+  };
+  return {
+    enabled: env.LOG_STREAM_ENABLED?.trim() !== 'false',
+    interval: get('LOG_STREAM_BATCH_INTERVAL_MS'),
+    count: get('LOG_STREAM_BATCH_SIZE'),
+    bytes: get('LOG_STREAM_BATCH_MAX_BYTES'),
+    timeout: get('LOG_STREAM_ACK_TIMEOUT_MS'),
+    min: get('LOG_STREAM_RECONNECT_MIN_MS'),
+    max: get('LOG_STREAM_RECONNECT_MAX_MS'),
+  };
+}

@@ -73,6 +73,8 @@ export interface Session {
    * helpers fall back to the historical status set instead of trusting a stale value.
    */
   engineLoaded?: boolean;
+  runtimeState?: 'required'|'remote'|'waiting';
+  savedProfileReview?: boolean;
   phone?: string | null;
   /**
    * Intended/display phone configured when the session is created.
@@ -1177,7 +1179,92 @@ async function requestBlob(endpoint: string): Promise<Blob> {
 
 export const proxyApi = createProxyClient(request);
 
+export interface HistoryWindow {
+  messages: ChatMessage[];
+  oldestCursor?: string;
+  hasOlderStored: boolean;
+  outcome?: string;
+}
+export interface HistoryStatus {
+  serverNow: number;
+  remaining: number;
+  olderUntil: number;
+  refetchUntil: number;
+  ready: boolean;
+  busy: boolean;
+  paused: boolean;
+  resumeCursor?: string;
+}
+function historyPath(id:string,chat:string){
+  return '/sessions/'+encodeURIComponent(id)+'/messages/'+encodeURIComponent(chat)+'/';
+}
+export interface LocalProfileProbe {
+  identity?: 'legacy' | 'verified' | 'mismatch';
+  verdict:
+    | 'NO_BROWSER_OWNER_DEAD'
+    | 'PROFILE_MISSING_OWNER_DEAD'
+    | 'ORPHAN_BROWSER_ALIVE'
+    | 'LIVE_OWNER_OR_BROWSER'
+    | 'UNKNOWN_UNVERIFIED';
+  profilePresent: boolean;
+  ownerAlive: boolean | null;
+  browserRunning: boolean | null;
+  browserCount: number;
+}
+export interface SessionReview {
+  canReconnect?: boolean;
+  stopped?: boolean;
+  started?: boolean;
+  replayed?: boolean;
+  result: string;
+  eligible: boolean;
+  revision?: string;
+  runtimeKind?: string;
+  leaseExpiresAt?: string;
+  connectedAt?: string;
+  observedAt?: number;
+  operationId?: string;
+  localProbe?: LocalProfileProbe;
+}
+export interface RestartReceipt {
+  operationId: string;
+  state:
+    | 'stopping'
+    | 'verifying'
+    | 'starting'
+    | 'connected'
+    | 'pairing_required'
+    | 'failed'
+    | 'blocked'
+    | 'interrupted'
+    | 'launched';
+  active: boolean;
+  retryAt: number;
+  reason?: string;
+  replacement?: string;
+}
+export interface RuntimeCheck {
+  state: 'connected'|'offline'|'waiting'|'unresponsive'|'unknown'|'remote'|'required';
+  checkedAt: string;
+  storedStatus: string;
+  engineLoaded: boolean;
+  reason?: string;
+  supportedActions?: Array<'refresh'|'start'|'restart'|'review_recovery'>;
+  lastSuccessfulProbeAt?: string;
+  revision?: string;
+  operation?: RestartReceipt;
+}
 export const sessionApi = {
+  runtimeCheck:(id:string)=>request<RuntimeCheck>(`/sessions/${encodeURIComponent(id)}/runtime-status`,{cache:'no-store'}),
+  restart:(id:string,revision:string,requestId:string)=>request<RestartReceipt>(`/sessions/${encodeURIComponent(id)}/restart`,{method:'POST',body:JSON.stringify({revision,requestId})}),
+  restartStatus:(id:string,operationId:string)=>request<RestartReceipt>(`/sessions/${encodeURIComponent(id)}/restarts/${encodeURIComponent(operationId)}`,{cache:'no-store'}),
+  reviewRecovery:(id:string)=>request<SessionReview>(`/sessions/${encodeURIComponent(id)}/recovery`),
+  recover:(id:string,revision:string,requestId:string,reconnect?:true)=>request<SessionReview>(`/sessions/${encodeURIComponent(id)}/recovery`,{method:'POST',body:JSON.stringify({revision,requestId,reconnect})}),
+  chatWindow:(id:string,chat:string,signal:AbortSignal)=>request<HistoryWindow>(historyPath(id,chat)+'window',{signal}),
+  historyStatus:(id:string,chat:string,signal:AbortSignal)=>request<HistoryStatus>(historyPath(id,chat)+'history-actions',{signal}),
+  historyAction:(id:string,chat:string,action:'fill'|'older'|'refetch',cursor?:string,signal?:AbortSignal)=>
+    request<HistoryWindow>(historyPath(id,chat)+(action==='fill'?'window/fill':'history-actions/'+action),
+      {method:'POST',signal,body:JSON.stringify(cursor?{cursor}:{})}),
   list: () => request<Session[]>('/sessions'),
   get: (id: string) => request<Session>(`/sessions/${id}`),
   /**

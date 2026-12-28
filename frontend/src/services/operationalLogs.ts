@@ -38,7 +38,12 @@ export interface LogStatus {
   droppedEvents: number; backlogBytes: number; archiveCatalogAvailable: boolean;
   failureReason: string | null; lastArchiveAt: string | null; storage?: Record<string, unknown>;
   writer?: { queueBytes: number; queueCapacityBytes: number; queuedEvents: number; writeFailures: number; [key: string]: unknown };
-  hotStorage?: Coverage & { available: boolean; enabled: boolean; retentionHours: number; scanAgeMs: number | null; [key: string]: unknown };
+  lastCleanupAt?: string | null;
+  hotStorage?: Coverage & { stream?: {
+    mode: 'disabled' | 'websocket' | 'polling' | 'reconnecting'; connected: boolean; pendingRecords: number;
+    pendingBytes: number; inFlight: number; latencyMs: number | null; lastAckAt: string | null;
+    reconnects: number; recovery: boolean;
+  }; available: boolean; enabled: boolean; retentionHours: number; scanAgeMs: number | null; [key: string]: unknown };
 }
 export function queryPath(path: string, params: QueryParams = {}): string {
   const query = new URLSearchParams();

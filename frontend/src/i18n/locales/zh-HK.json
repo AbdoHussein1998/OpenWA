@@ -1,4 +1,117 @@
 {
+  "sessionRuntime": {
+    "checking": "正在檢查…",
+    "fallback": "清單已重新整理",
+    "reviewAgain": "重新檢查",
+    "restart": "重新啟動",
+    "restartConfirmTitle": "重新啟動工作階段？",
+    "restartConfirmBody": "這會關閉目前的瀏覽器實例，並使用相同的設定檔與代理啟動一個替代實例。已儲存的憑證會保留。",
+    "restartConfirmAction": "確認重新啟動",
+    "cooldown": "{{seconds}} 秒後可重試",
+    "state": {
+      "connected": "已連線",
+      "offline": "離線",
+      "waiting": "等待中",
+      "unresponsive": "無回應",
+      "unknown": "未知",
+      "remote": "由其他節點代管",
+      "required": "需要復原"
+    },
+    "op": {
+      "stopping": "正在停止瀏覽器…",
+      "verifying": "正在驗證關閉…",
+      "starting": "正在啟動替代實例…",
+      "connected": "已重新啟動",
+      "pairing_required": "需要配對",
+      "failed": "重新啟動失敗",
+      "blocked": "重新啟動已阻止",
+      "interrupted": "重新啟動已中斷",
+      "launched": "替代實例已啟動"
+    },
+    "reason": {
+      "OWNED_ELSEWHERE": "正在其他節點執行",
+      "RECOVERY_REQUIRED": "先前關閉未經驗證",
+      "LIFECYCLE_PENDING": "狀態變更進行中",
+      "ENGINE_CHANGED": "檢查期間工作階段已變更",
+      "NOT_LOADED": "引擎未載入",
+      "PROBE_FAILED": "存活探測失敗",
+      "PROBE_UNSUPPORTED": "不支援探測",
+      "PROXY_RETIREMENT_PENDING": "等待代理下線",
+      "RESTART_STATE_CHANGED": "狀態已變更，請重新整理後重試",
+      "RETIREMENT_UNVERIFIED": "關閉未經驗證",
+      "RETIREMENT_FAILED": "無法停止瀏覽器",
+      "START_FAILED": "無法啟動替代實例",
+      "START_NOT_READY": "替代實例未就緒",
+      "REPLACEMENT_MISSING": "缺少替代嘗試紀錄",
+      "SESSION_DRAINING": "伺服器正在關閉",
+      "LIFECYCLE_BUSY": "另一個操作正在進行",
+      "PROXY_STOP_INTENT": "工作階段已標記為停止",
+      "INTERRUPTED_RECONCILED": "先前重新啟動已對帳"
+    }
+  },
+  "sessionRecovery": {
+    "confirm": "復原工作階段?",
+    "pending": "連線中",
+    "required": "需要復原",
+    "blocked": "無法確認先前的瀏覽器已關閉。",
+    "remote": "其他伺服器",
+    "review": "檢查復原",
+    "recover": "復原工作階段",
+    "refresh": "重新整理狀態",
+    "waiting": "等候驗證",
+    "connected": "上次連線",
+    "lease": "租約到期",
+    "observed": "偵測到退出",
+    "contact": "請聯絡管理員",
+    "recoverReconnect": "復原並重新連線",
+    "identity": {
+      "verified": "已驗證設定檔和節點",
+      "legacy": "在此節點找到舊設定檔，首次使用時將記錄其身分。",
+      "mismatch": "無法在此節點驗證此設定檔。"
+    },
+    "resume": "工作階段已停止，確認後將恢復。",
+    "clear": "沒有衝突的操作。",
+    "localProbe": {
+      "profile": "設定檔目錄",
+      "profileFound": "已找到",
+      "profileMissing": "缺少",
+      "owner": "先前擁有者",
+      "ownerAlive": "仍在執行",
+      "ownerDead": "已停止",
+      "ownerUnknown": "未驗證",
+      "browser": "瀏覽器程序",
+      "browserStopped": "無執行中實例",
+      "browserRunning": "執行中 ({{count}})",
+      "browserUnknown": "未驗證",
+      "verdict": {
+        "NO_BROWSER_OWNER_DEAD": "已找到設定檔目錄且無瀏覽器執行中。復原會保留已儲存憑證並啟動一個新瀏覽器。",
+        "ORPHAN_BROWSER_ALIVE": "先前擁有者的瀏覽器程序仍在執行，已拒絕啟動重複實例。",
+        "LIVE_OWNER_OR_BROWSER": "先前擁有者或其他瀏覽器仍在使用此設定檔，復原已阻止。",
+        "UNKNOWN_UNVERIFIED": "無法驗證本機設定檔與瀏覽器狀態，復原維持阻止。",
+        "PROFILE_MISSING_OWNER_DEAD": "找不到已儲存的瀏覽器設定檔且無執行中的瀏覽器。清除過期鎖後可刪除此工作階段或重新開始。"
+      }
+    },
+    "clearForDelete": "清除鎖以便刪除"
+  },
+  "historyControls": {
+    "older": "載入較早的500則訊息",
+    "refresh": "重新取得",
+    "end": "沒有更早的訊息",
+    "error": "歷史記錄不可用",
+    "local": "僅已儲存的訊息",
+    "resume": "從上次位置繼續",
+    "gap": "部分訊息已隱藏"
+  },
+  "operationalLogs": {
+    "polling": "輪詢",
+    "connected": "已連接",
+    "reconnecting": "正在重新連接",
+    "pendingStream": "待傳送",
+    "ackDelay": "確認延遲",
+    "lastAck": "上次確認",
+    "retries": "重新連接次數",
+    "lastSweep": "上次清理"
+  },
   "toast": {
     "connectionLost": {
       "title": "伺服器連線已中斷",

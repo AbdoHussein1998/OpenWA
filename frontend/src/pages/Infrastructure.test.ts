@@ -225,7 +225,8 @@ function installFetchStub(): void {
     if (method === 'GET' && path === '/api/infra/logs/status') return Promise.resolve(jsonResponse({
       retentionDays: 30, archiveLevel: 'trace', consoleLevel: 'info', writerFailed: false, droppedEvents: 0,
       backlogBytes: 0, databaseAvailable: true, failureReason: null, lastArchiveAt: null,
-      hotStorage: { enabled: true, available: true, retentionHours: 24, scanAgeMs: 20, completeness: 'partial', issues: ['source_backlog'] },
+      hotStorage: { enabled: true, available: true, retentionHours: 24, scanAgeMs: 20,
+        stream: { mode: 'websocket', connected: true, pendingRecords: 2, pendingBytes: 512, latencyMs: 83, reconnects: 0 }, completeness: 'partial', issues: ['source_backlog'] },
     }));
     if (method === 'GET' && path === '/api/infra/logs/statistics?range=24h') return Promise.resolve(jsonResponse({
       countedEvents: 10000, truncated: true, byLevel: { info: 10000 }, hourly: [], coverage: { completeness: 'best_effort', issues: [] },
@@ -972,6 +973,7 @@ test('operational logging is admin-only, collapsed by default, and independent o
   rtl.fireEvent.click(open);
   await rtl.screen.findByText(/Newest matching sample/);
   assert.ok(rtl.screen.getByText(/Partial evidence/));
+  assert.ok(rtl.screen.getByText('83 ms'));
   assert.ok(findFetchCall('GET', '/api/infra/logs/status'));
   rtl.fireEvent.click(rtl.screen.getByRole('button', { name: 'Explorer' }));
   await rtl.screen.findByText('engine.browser.death_observed');

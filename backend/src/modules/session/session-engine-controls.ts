@@ -67,7 +67,7 @@ export interface SessionEngineControlsHost {
   fences: SessionLifecycleFences;
   broadcaster: SessionStatusBroadcaster;
   cancelReconnect(id: string): void;
-  initializeEngine(id: string, session: Session, restart?: ProxyRestartAdmission): Promise<void>;
+  initializeEngine(id: string, session: Session, restart?: ProxyRestartAdmission, savedReconnect?: boolean): Promise<void>;
   isSessionRetired(id: string): Promise<boolean>;
   purgeAuthDirsIfDeleted(id: string, name: string): Promise<void>;
   updateStatus(id: string, status: SessionStatus): Promise<void>;
@@ -224,7 +224,8 @@ export class SessionEngineControls {
       this.stuckAuthRecoveryUsed.delete(id);
 
       try {
-        if (restart) await this.host.initializeEngine(id, session, restart);
+        if (origin === 'SAVED_RECONNECT') await this.host.initializeEngine(id, session, undefined, true);
+        else if (restart) await this.host.initializeEngine(id, session, restart);
         else await this.host.initializeEngine(id, session);
       } catch (err) {
         // engine.initialize() failed AFTER the engine was registered (initializeEngine sets it before
@@ -754,11 +755,13 @@ export class SessionEngineControls {
     }
     this.reconnectStates.clear();
 
-    await Promise.allSettled(
-      [...this.engines].map(async ([sessionId, engine]) => {
+    const handles=[...this.engines];
+    const tracked=handles.map(([,engine])=>this.host.isTrackedEngine?.(engine));
+    const results=await Promise.allSettled(
+      handles.map(async ([sessionId, engine]) => {
         if (this.host.isTrackedEngine?.(engine)) {
           this.stoppingSessions.add(sessionId);
-          await this.host.retireTracked!(sessionId,engine);
+          if(!await this.host.retireTracked!(sessionId,engine)) throw new Error("RETIREMENT_UNVERIFIED");
           return;
         }
         let completed = await this.fences.destroyEngineSafely(sessionId, engine);
@@ -780,10 +783,19 @@ export class SessionEngineControls {
         }
       }),
     );
+    let failed=false;
+    results.forEach((result,index)=>{
+      if(result.status==='rejected'){
+        if(tracked[index]) failed=true;
+        this.logger.event(LogLevel.ERROR,'session.shutdown.unverified','shutdown',
+          'Session retirement could not be verified',{sessionId:handles[index][0],reasonCode:'RUNTIME_ATTEMPT_UNVERIFIED'});
+      }
+    });
     // Never evict unresolved tracked handles, including on shutdown failure.
     for (const [id,engine] of this.engines) {
       if (!this.host.isTrackedEngine?.(engine)) this.engines.deleteIfLive(id,engine);
     }
+    if(failed) throw new Error("SESSION_DRAIN_INCOMPLETE");
   }
 
   /**

@@ -128,6 +128,11 @@ export interface WhatsAppWebJsConfig {
   browserProfileManager?: BrowserProfileManager;
 
   network?: EffectiveNetworkConfig;
+  bindLaunch?: (browserId:string)=>Promise<void>;
+  runtimeIncarnation?: string;
+  dbSessionId?: string;
+  requireSavedProfile?: boolean;
+  preserveProfile?: boolean;
   assertRouteCurrent?: RouteAdmissionCheck;
   // Legacy standalone proxy input
   proxy?: {
@@ -509,8 +514,8 @@ export class WhatsAppWebJsAdapter extends EventEmitter implements IWhatsAppEngin
     return this.lifecycle.captureBrowserProxyRetirement();
   }
 
-  captureRuntimeRetirement(_identity: string) {
-    const handle = this.captureBrowserProxyRetirement();
+  captureRuntimeRetirement(identity: string) {
+    const handle = this.lifecycle.captureUnlaunchedAttempt(identity) ?? this.captureBrowserProxyRetirement();
     return handle && localRetirement(handle);
   }
 

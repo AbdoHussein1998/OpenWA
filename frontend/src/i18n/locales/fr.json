@@ -1,4 +1,117 @@
 {
+  "sessionRuntime": {
+    "checking": "Vérification…",
+    "fallback": "Liste actualisée",
+    "reviewAgain": "Vérifier à nouveau",
+    "restart": "Redémarrer",
+    "restartConfirmTitle": "Redémarrer la session ?",
+    "restartConfirmBody": "Le navigateur actuel sera fermé puis remplacé avec le même profil et le même proxy. Les identifiants enregistrés sont conservés.",
+    "restartConfirmAction": "Confirmer le redémarrage",
+    "cooldown": "Réessayer dans {{seconds}}s",
+    "state": {
+      "connected": "Connectée",
+      "offline": "Hors ligne",
+      "waiting": "En attente",
+      "unresponsive": "Ne répond pas",
+      "unknown": "Inconnu",
+      "remote": "Sur un autre nœud",
+      "required": "Récupération requise"
+    },
+    "op": {
+      "stopping": "Arrêt du navigateur…",
+      "verifying": "Vérification de l’arrêt…",
+      "starting": "Démarrage du remplacement…",
+      "connected": "Redémarrée",
+      "pairing_required": "Jumelage requis",
+      "failed": "Échec du redémarrage",
+      "blocked": "Redémarrage bloqué",
+      "interrupted": "Redémarrage interrompu",
+      "launched": "Remplacement démarré"
+    },
+    "reason": {
+      "OWNED_ELSEWHERE": "Exécutée sur un autre nœud",
+      "RECOVERY_REQUIRED": "Fermeture précédente non vérifiée",
+      "LIFECYCLE_PENDING": "Transition en cours",
+      "ENGINE_CHANGED": "Session modifiée pendant le contrôle",
+      "NOT_LOADED": "Moteur non chargé",
+      "PROBE_FAILED": "Échec de la sonde",
+      "PROBE_UNSUPPORTED": "Sonde non prise en charge",
+      "PROXY_RETIREMENT_PENDING": "Retrait du proxy en attente",
+      "RESTART_STATE_CHANGED": "État modifié ; actualisez et réessayez",
+      "RETIREMENT_UNVERIFIED": "Arrêt non vérifié",
+      "RETIREMENT_FAILED": "Impossible d’arrêter le navigateur",
+      "START_FAILED": "Impossible de démarrer le remplacement",
+      "START_NOT_READY": "Le remplacement n’est pas prêt",
+      "REPLACEMENT_MISSING": "Tentative de remplacement manquante",
+      "SESSION_DRAINING": "Arrêt du serveur en cours",
+      "LIFECYCLE_BUSY": "Une autre action est en cours",
+      "PROXY_STOP_INTENT": "Session marquée arrêtée",
+      "INTERRUPTED_RECONCILED": "Redémarrage précédent réconcilié"
+    }
+  },
+  "sessionRecovery": {
+    "confirm": "Récupérer la session?",
+    "pending": "Connexion…",
+    "required": "Récupération requise",
+    "blocked": "Fermeture du navigateur précédent non confirmée.",
+    "remote": "Autre serveur",
+    "review": "Examiner",
+    "recover": "Récupérer la session",
+    "refresh": "Actualiser",
+    "waiting": "Vérification en attente",
+    "connected": "Dernière connexion",
+    "lease": "Expiration du bail",
+    "observed": "Arrêt observé",
+    "contact": "Contactez un administrateur",
+    "recoverReconnect": "Récupérer et reconnecter",
+    "identity": {
+      "verified": "Profil et nœud vérifiés",
+      "legacy": "Ancien profil trouvé sur ce nœud. Son identité sera enregistrée à la première utilisation.",
+      "mismatch": "Impossible de vérifier ce profil sur ce nœud."
+    },
+    "resume": "Session arrêtée. Confirmez pour la reprendre.",
+    "clear": "Aucune opération en conflit.",
+    "localProbe": {
+      "profile": "Répertoire du profil",
+      "profileFound": "Trouvé",
+      "profileMissing": "Manquant",
+      "owner": "Propriétaire précédent",
+      "ownerAlive": "Toujours actif",
+      "ownerDead": "Arrêté",
+      "ownerUnknown": "Non vérifié",
+      "browser": "Processus du navigateur",
+      "browserStopped": "Aucun actif",
+      "browserRunning": "Actif ({{count}})",
+      "browserUnknown": "Non vérifié",
+      "verdict": {
+        "NO_BROWSER_OWNER_DEAD": "Profil trouvé et aucun navigateur actif. La récupération conserve les identifiants et démarre un seul nouveau navigateur.",
+        "ORPHAN_BROWSER_ALIVE": "Un navigateur du propriétaire précédent est toujours actif. Démarrage en double refusé.",
+        "LIVE_OWNER_OR_BROWSER": "Le propriétaire précédent ou un autre navigateur utilise encore ce profil. Récupération bloquée.",
+        "UNKNOWN_UNVERIFIED": "Impossible de vérifier l’état local du profil ou du navigateur. Récupération bloquée.",
+        "PROFILE_MISSING_OWNER_DEAD": "Aucun profil enregistré trouvé et aucun navigateur actif. Levez le verrou obsolète pour supprimer cette session ou repartir à zéro."
+      }
+    },
+    "clearForDelete": "Lever le verrou pour supprimer"
+  },
+  "historyControls": {
+    "older": "Charger 500 messages précédents",
+    "refresh": "Actualiser",
+    "end": "Aucun message plus ancien",
+    "error": "Historique indisponible",
+    "local": "Messages enregistrés uniquement",
+    "resume": "Reprendre",
+    "gap": "Des messages sont masqués entre les pages"
+  },
+  "operationalLogs": {
+    "polling": "Interrogation",
+    "connected": "Connecté",
+    "reconnecting": "Reconnexion",
+    "pendingStream": "En attente",
+    "ackDelay": "Délai de confirmation",
+    "lastAck": "Dernière confirmation",
+    "retries": "Reconnexions",
+    "lastSweep": "Dernier nettoyage"
+  },
   "toast": {
     "connectionLost": {
       "title": "Connexion au serveur perdue",

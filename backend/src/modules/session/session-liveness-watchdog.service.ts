@@ -1,3 +1,4 @@
+import { probeSession } from './session-liveness-probe';
 import { Injectable, Optional } from '@nestjs/common';
 import { EngineRegistry } from '../../engine/engine-registry.service';
 import { EngineStatus, IWhatsAppEngine } from '../../engine/interfaces/whatsapp-engine.interface';
@@ -154,24 +155,7 @@ export class SessionLivenessWatchdog {
 
     // A wedged connection can hang the probe itself, so race it against a timeout; a timeout or a
     // probe error both count as "not proven alive".
-    let alive: boolean;
-    let probeTimer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      alive = await Promise.race([
-        engine.probeLiveness(),
-        new Promise<never>((_, reject) => {
-          probeTimer = setTimeout(
-            () => reject(new Error('liveness probe timed out')),
-            SESSION_WATCHDOG_PROBE_TIMEOUT_MS,
-          );
-        }),
-      ]);
-    } catch {
-      alive = false;
-    } finally {
-      if (probeTimer) clearTimeout(probeTimer);
-    }
-
+    const alive = await probeSession(engine);
     // The session may have been stopped/restarted (engine superseded) while the probe was in flight;
     // a stale result must not touch it (mirrors the isLive gate on engine callbacks).
     if (!current() || !this.engines.isLive(id, engine)) {
@@ -275,7 +259,7 @@ export class SessionLivenessWatchdog {
  */
 export const SESSION_WATCHDOG_INTERVAL_MS = 60_000;
 /** A wedged connection can hang the probe itself, so each probe is raced against this deadline. */
-export const SESSION_WATCHDOG_PROBE_TIMEOUT_MS = 15_000;
+export { SESSION_WATCHDOG_PROBE_TIMEOUT_MS } from './session-liveness-probe';
 /** Consecutive failed probes before a session is treated as disconnected. */
 export const SESSION_WATCHDOG_MAX_FAILURES = 2;
 /** Bounds watchdog waiting on a reconnect callback; does not cancel the underlying teardown. */
