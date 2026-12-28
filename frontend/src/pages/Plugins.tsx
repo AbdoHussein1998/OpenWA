@@ -31,6 +31,7 @@ import type { Plugin, CatalogPlugin, PluginConfigField } from '../services/api';
 import { injectConfigUiCsp } from '../utils/pluginFrameSecurity';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useTheme } from '../hooks/useTheme';
+import { useRole } from '../hooks/useRole';
 import { usePluginsQuery, useSessionsQuery, queryKeys } from '../hooks/queries';
 import { PageHeader } from '../components/PageHeader';
 import { Modal } from '../components/Modal';
@@ -553,6 +554,7 @@ function SessionsTab({ plugin }: { plugin: Plugin }) {
 
 export default function Plugins() {
   const { t, i18n } = useTranslation();
+  const { canManageInfrastructure } = useRole();
   useDocumentTitle(t('plugins.title'));
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -836,7 +838,7 @@ export default function Plugins() {
 
       <p className="plugin-browser-driver-note">
         {t('plugins.browserDriverNotice')}{' '}
-        <a href="/infrastructure">{t('plugins.browserDriverLink')}</a>
+        {canManageInfrastructure ? <a href="/infrastructure">{t('plugins.browserDriverLink')}</a> : null}
       </p>
 
       {error && (

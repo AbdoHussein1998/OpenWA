@@ -16,6 +16,8 @@ export enum ApiCapability {
   SESSION_RECOVER = 'session_recover',
   SESSION_START = 'session_start',
   SESSION_SHUTDOWN = 'session_shutdown',
+  /** View QR codes, subscribe to `session.qr`, and request pairing codes for authorized sessions. */
+  SESSION_PAIR = 'session_pair',
 
   // Chat access
   CHAT_READ = 'chat_read',

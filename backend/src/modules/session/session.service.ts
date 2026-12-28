@@ -2541,10 +2541,22 @@ export class SessionService
              {sessionId:In(ids),action:'STOP_ONLY',retirementVerifiedAt:IsNull()}],select:{sessionId:true},
     });
     const blocked=new Set(jobs.map(j=>j.sessionId));
+    const localSingleNode =
+      process.env.SESSION_RECOVERY_MODE === 'local-single-node' &&
+      !process.env.NODE_URL &&
+      process.env.BROWSER_PACKAGE_CLUSTER_MODE !== 'true';
+    const strictOwner = /^runtime:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
     for(const row of rows){
       if(this.engines.get(row.id) && this.ownership.owns(row.id)) continue;
       if(row.nodeId && row.leaseExpiresAt && row.leaseExpiresAt>new Date())
-        states.set(row.id,row.nodeId===this.ownership.nodeId?'waiting':'remote');
+        states.set(
+          row.id,
+          row.nodeId===this.ownership.nodeId
+            ? 'waiting'
+            : localSingleNode && strictOwner.test(row.nodeId) && row.nodeUrl === null
+              ? blocked.has(row.id) ? 'waiting' : 'required'
+              : 'remote',
+        );
       else if(blocked.has(row.id)) states.set(row.id,'waiting');
       else if(open.has(row.id)) states.set(row.id,'required');
       else if(row.nodeId || ['ready','initializing','qr_ready','authenticating'].includes(row.status)) states.set(row.id,'waiting');

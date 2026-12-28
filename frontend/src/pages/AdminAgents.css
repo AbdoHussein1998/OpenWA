@@ -474,7 +474,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .admin-agents-page {
     padding: 1rem;
   }
@@ -880,7 +880,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   :where(.admin-agents-page) .admin-agents-bulk-bar {
     margin-bottom: 1rem;
     padding: 1rem;

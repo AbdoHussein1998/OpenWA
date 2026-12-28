@@ -1034,6 +1034,9 @@ export interface ChatHistoryCapability {
     mediaMaxBytes?: number,
     signal?: AbortSignal,
   ): Promise<IncomingMessage[]>;
+
+  /** Fetch one existing attachment, verifying its chat before downloading. */
+  fetchChatAttachment?(chatIds: string[], messageId: string): Promise<IncomingMessage['media']>;
 }
 
 /**

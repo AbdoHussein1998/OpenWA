@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Save, Loader2, AlertTriangle } from 'lucide-react';
@@ -12,6 +12,8 @@ import { genericBrowserRestartBlocked } from '../types/browserRegistry';
 import { BrowserRuntimeSection } from '../components/infrastructure/BrowserRuntimeSection';
 import { BrowserPluginManagerSection } from '../components/infrastructure/BrowserPluginManagerSection';
 import { OperationalLogsSection } from '../components/infrastructure/OperationalLogsSection';
+import { MediaSection } from '../components/infrastructure/MediaSection';
+import { useMediaSettings } from '../hooks/useMediaSettings';
 import { useRole } from '../hooks/useRole';
 import { useRestartFlow } from '../hooks/useRestartFlow';
 import { useDataBackup } from '../hooks/useDataBackup';
@@ -37,6 +39,8 @@ export function Infrastructure() {
   const currentEngine = currentEngineData?.engineType ?? '';
 
   const configForm = useInfraConfigForm(infraStatus, savedConfig);
+  const media = useMediaSettings(isAdmin ? savedConfig?.media : undefined);
+  const mediaForm = useRef<HTMLFormElement>(null);
   const restartFlow = useRestartFlow();
   const dataBackup = useDataBackup();
 
@@ -44,8 +48,9 @@ export function Infrastructure() {
   // just-saved config crosses to a different backend, then hands the restart flow everything it needs
   // to open — the one-way edge between the save and restart hooks.
   const configSave = useConfigSave({
-    buildPayload: configForm.buildSavePayload,
+    buildPayload: () => ({ ...configForm.buildSavePayload(), ...media.payload }),
     beforeSave: async () => {
+      if (mediaForm.current && !mediaForm.current.reportValidity()) throw new Error(t('infrastructure.media.invalid'));
       // Other Infrastructure settings must remain usable on old Phase 2 backends. Never
       // write browser settings until the Phase 3 inventory and server preflight are available.
       if (!configForm.browserChangesPending) return;
@@ -71,6 +76,7 @@ export function Infrastructure() {
       if (!checked.available) throw new Error(checked.reason || t('infrastructure.browser.notDiscoveredHint'));
     },
     onSaved: profiles => {
+      media.reset();
       if (configForm.browserChangesPending) setBrowserSavedNeedsSafeRestart(true);
       // Refresh the configured/running comparison after the generated env file was written.
       void queryClient.invalidateQueries({ queryKey: queryKeys.infraBrowsers });
@@ -201,6 +207,7 @@ export function Infrastructure() {
         {isAdmin && <>
           <a href="#browser-plugins"><span aria-hidden="true">05</span>{t('infrastructure.browserPlugins.selection.compactTitle')}</a>
           <a href="#infra-logs"><span aria-hidden="true">06</span>{t('operationalLogs.title')}</a>
+          {savedConfig?.media && <a href="#infra-media"><span aria-hidden="true">07</span>{t('infrastructure.media.title')}</a>}
         </>}
       </nav>
 
@@ -237,6 +244,7 @@ export function Infrastructure() {
         {isAdmin && <BrowserPluginManagerSection isAdmin={isAdmin} switching={browserSwitch} configurationBusy={configSave.saving || browserDraftUnsaved} inventory={browserQuery.isSuccess ? browserQuery.data : undefined} />}
       </div>
       {isAdmin && <div id="infra-logs"><OperationalLogsSection /></div>}
+      {isAdmin && savedConfig?.media && <MediaSection settings={media} saved={savedConfig.media} formRef={mediaForm} />}
       <footer className="page-footer" id="infra-save">
         <button className="btn-primary large" onClick={configSave.saveConfig} disabled={configSave.saving || browserSwitch.busy || !savedConfig}>
           {configSave.saving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />}

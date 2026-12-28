@@ -18,6 +18,7 @@ export interface UseSessionPairingArgs {
 
 export interface SessionPairing {
   qrData: QrData | null;
+  qrError: string | null;
   pairingMode: boolean;
   phoneNumber: string;
   pairingCode: string | null;
@@ -48,6 +49,7 @@ export interface SessionPairing {
 export function useSessionPairing({ sessions, sessionsRef, reloadSessions }: UseSessionPairingArgs): SessionPairing {
   const { t } = useTranslation();
   const [qrData, setQrData] = useState<QrData | null>(null);
+  const [qrErrorState, setQrErrorState] = useState<{ sessionId: string; message: string } | null>(null);
   const [pairingMode, setPairingMode] = useState(false);
   const [phoneNumber, setPhoneNumber] = useState('');
   const [pairingCode, setPairingCode] = useState<string | null>(null);
@@ -63,6 +65,7 @@ export function useSessionPairing({ sessions, sessionsRef, reloadSessions }: Use
     if (status !== 'qr_ready') {
       if (status !== 'initializing' && status !== 'authenticating') {
         setQrData(current => current?.sessionId === openId ? null : current);
+        setQrErrorState(current => current?.sessionId === openId ? null : current);
       }
       return;
     }
@@ -70,6 +73,7 @@ export function useSessionPairing({ sessions, sessionsRef, reloadSessions }: Use
     // reopen a closed modal, or show a code after the device has linked.
     let cancelled = false;
     let inFlight = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
     const poll = async () => {
       if (cancelled || inFlight) return;
       inFlight = true;
@@ -81,21 +85,36 @@ export function useSessionPairing({ sessions, sessionsRef, reloadSessions }: Use
           await reloadSessions();
           return;
         }
+        setQrErrorState(current => current?.sessionId === openId ? null : current);
         setQrData(current => current?.sessionId === openId && current.qrCode !== qr.qrCode
           ? {...current,qrCode:qr.qrCode} : current);
-      } catch {
-        if (!cancelled) await reloadSessions();
+      } catch (err) {
+        if (cancelled) return;
+        const errStatus = (err as { status?: number })?.status;
+        if (errStatus === 401 || errStatus === 403 || errStatus === 404) {
+          cancelled = true;
+          if (timer) clearInterval(timer);
+          setQrErrorState({
+            sessionId: openId,
+            message: err instanceof Error && err.message ? err.message : t('common.errorGeneric'),
+          });
+          return;
+        }
+        await reloadSessions();
       } finally {
         inFlight = false;
       }
     };
     void poll();
-    const timer = setInterval(() => void poll(),5000);
-    return () => {cancelled = true;clearInterval(timer);};
-  }, [openId,status,reloadSessions]);
+    if (!cancelled) {
+      timer = setInterval(() => void poll(), 5000);
+    }
+    return () => {cancelled = true; if (timer) clearInterval(timer);};
+  }, [openId,status,reloadSessions,t]);
 
   const handleCloseQRModal = useCallback(() => {
     setQrData(null);
+    setQrErrorState(null);
     setPairingMode(false);
     setPhoneNumber('');
     setPairingCode(null);
@@ -147,6 +166,7 @@ export function useSessionPairing({ sessions, sessionsRef, reloadSessions }: Use
     setPairingError(null);
     // Show loading state immediately so the modal opens and polling starts
     // even before Chromium has finished initializing.
+    setQrErrorState(null);
     setQrData({ sessionId: id, sessionName, qrCode: '' });
   };
 
@@ -156,6 +176,7 @@ export function useSessionPairing({ sessions, sessionsRef, reloadSessions }: Use
     const state = sessionsRef.current.find(s=>s.id===event.sessionId)?.status;
     if (state !== 'qr_ready' && state !== 'initializing') return;
     qrRevision.current++;
+    setQrErrorState(current => (current?.sessionId === event.sessionId ? null : current));
     setQrData(prev => prev?.sessionId === event.sessionId && prev.qrCode !== event.qrCode
       ? { ...prev, qrCode: event.qrCode } : prev);
   }, [sessionsRef]);
@@ -164,11 +185,13 @@ export function useSessionPairing({ sessions, sessionsRef, reloadSessions }: Use
   // session's stale code. Functional form deliberately: reading `qrData` here would make it a
   // dependency everywhere this is held (the page's stop/force-kill/unlink handlers).
   const dismissQrForSession = useCallback((sessionId: string) => {
+    setQrErrorState(current => (current?.sessionId === sessionId ? null : current));
     setQrData(current => (current?.sessionId === sessionId ? null : current));
   }, []);
 
   return {
     qrData,
+    qrError: qrErrorState && qrErrorState.sessionId === openId ? qrErrorState.message : null,
     pairingMode,
     phoneNumber,
     pairingCode,

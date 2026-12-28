@@ -1,10 +1,12 @@
 import { ProxyBadge } from '../components/ProxyBadge';
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { lazyWithRetry as lazy } from '../utils/lazyWithRetry';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { MessageSquare, Send, Webhook, Activity, Loader2 } from 'lucide-react';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { useRole } from '../hooks/useRole';
+import { useToast } from '../hooks/useToast';
 import {
   useSessionsQuery,
   useSessionStatsQuery,
@@ -12,6 +14,7 @@ import {
   useStopSessionMutation,
   useStatsOverviewQuery,
 } from '../hooks/queries';
+import { Modal } from '../components/Modal';
 import { PageHeader } from '../components/PageHeader';
 import './Dashboard.css';
 
@@ -23,6 +26,9 @@ export function Dashboard() {
   const { t } = useTranslation();
   useDocumentTitle(t('dashboard.title'));
   const navigate = useNavigate();
+  const { canShutdownSessions } = useRole();
+  const { error: showErrorToast, success: showSuccessToast } = useToast();
+  const [disconnectTarget, setDisconnectTarget] = useState<{ id: string; name: string } | null>(null);
   const { data: sessions = [], isLoading: loadingSessions, error: sessionsError } = useSessionsQuery(true);
   const { data: stats } = useSessionStatsQuery();
   const { data: webhooks = [] } = useWebhooksQuery();
@@ -37,11 +43,22 @@ export function Dashboard() {
     sessionsError instanceof Error ? sessionsError.message : sessionsError ? t('dashboard.loadError') : null;
   const webhookCount = webhooks.length;
 
-  const handleDisconnect = async (id: string) => {
+  const confirmDisconnect = async () => {
+    if (!disconnectTarget) return;
     try {
-      await stopMutation.mutateAsync(id);
+      await stopMutation.mutateAsync(disconnectTarget.id);
+      showSuccessToast(
+        t('dashboard.disconnectSuccess', {
+          name: disconnectTarget.name,
+          defaultValue: `Disconnected ${disconnectTarget.name}.`,
+        }),
+      );
+      setDisconnectTarget(null);
     } catch (err) {
-      console.error('Failed to disconnect:', err);
+      showErrorToast(
+        t('dashboard.disconnectError', { defaultValue: 'Failed to disconnect session' }),
+        err instanceof Error ? err.message : undefined,
+      );
     }
   };
 
@@ -132,7 +149,7 @@ export function Dashboard() {
           </span>
         </div>
 
-        <div className="sessions-table">
+        <div className="sessions-table" role="region" aria-label={t('dashboard.sessionsOverview')} tabIndex={0}>
           <div className="table-header">
             <span>{t('dashboard.columns.sessionId')}</span>
             <span>{t('dashboard.columns.phone')}</span>
@@ -148,21 +165,37 @@ export function Dashboard() {
             sessions.map(session => (
               <div key={session.id} className="table-row">
                 <div className="session-info-cell">
-                  <span className="session-id">{session.id.substring(0, 12)}</span>
-                  <ProxyBadge proxy={session.proxy} />
-                  <span className="session-name" title={session.name}>
+                  <span className="session-name-primary" dir="auto" title={session.name}>
                     {session.name}
                   </span>
+                  <div className="session-meta-inline">
+                    <span className="session-id bidi-isolate">{session.id.substring(0, 12)}</span>
+                    <ProxyBadge proxy={session.proxy} />
+                  </div>
                 </div>
-                <span className="phone">{session.phone || '—'}</span>
+                <span className="phone bidi-isolate">{session.phone || '—'}</span>
                 <span className={`status-pill ${session.status}`}>{formatStatus(session.status)}</span>
                 <span className="last-active">{formatLastActive(session.lastActive)}</span>
                 <div className="actions">
-                  <button className="btn-sm" onClick={() => navigate('/sessions')}>
+                  <button
+                    type="button"
+                    className="btn-sm"
+                    onClick={() =>
+                      navigate(
+                        session.status === 'ready'
+                          ? `/chats?session=${encodeURIComponent(session.id)}`
+                          : '/sessions',
+                      )
+                    }
+                  >
                     {t('dashboard.view')}
                   </button>
-                  {['ready', 'initializing', 'qr_ready'].includes(session.status) && (
-                    <button className="btn-sm danger" onClick={() => handleDisconnect(session.id)}>
+                  {canShutdownSessions && ['ready', 'initializing', 'qr_ready'].includes(session.status) && (
+                    <button
+                      type="button"
+                      className="btn-sm danger"
+                      onClick={() => setDisconnectTarget({ id: session.id, name: session.name })}
+                    >
                       {t('dashboard.disconnect')}
                     </button>
                   )}
@@ -172,6 +205,43 @@ export function Dashboard() {
           )}
         </div>
       </section>
+
+      <Modal
+        open={Boolean(disconnectTarget)}
+        onClose={() => {
+          if (!stopMutation.isPending) setDisconnectTarget(null);
+        }}
+        title={t('dashboard.disconnectConfirmTitle', { defaultValue: 'Disconnect session?' })}
+        closeLabel={t('common.close', 'Close')}
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={stopMutation.isPending}
+              onClick={() => setDisconnectTarget(null)}
+            >
+              {t('common.cancel', 'Cancel')}
+            </button>
+            <button
+              type="button"
+              className="btn-danger"
+              disabled={stopMutation.isPending}
+              onClick={() => void confirmDisconnect()}
+            >
+              {stopMutation.isPending ? <Loader2 className="animate-spin" size={16} /> : null}
+              {t('dashboard.disconnect')}
+            </button>
+          </>
+        }
+      >
+        <p>
+          {t('dashboard.disconnectConfirmBody', {
+            name: disconnectTarget?.name ?? '',
+            defaultValue: `This will stop ${disconnectTarget?.name ?? 'this session'} and end its active WhatsApp connection.`,
+          })}
+        </p>
+      </Modal>
     </div>
   );
 }

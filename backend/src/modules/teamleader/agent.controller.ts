@@ -133,6 +133,15 @@ export class AgentController {
             'Team Leader that owns this Agent.',
         },
 
+        teamLeaderName: {
+          type: 'string',
+          nullable: true,
+          description:
+            'Display name of the Team Leader that owns this Agent.',
+          example:
+            'Ahmed Hassan',
+        },
+
         assignedSessionId: {
           type: 'string',
           format: 'uuid',
@@ -182,7 +191,7 @@ export class AgentController {
   async getMe(
     @CurrentApiKey()
     apiKey: ApiKey,
-  ): Promise<Agent> {
+  ): Promise<Agent & { teamLeaderName: string | null }> {
     const agentId =
       this.requireAgentId(apiKey);
 

@@ -125,7 +125,13 @@ export function Logs() {
         title={t('logs.title')}
         subtitle={t('logs.subtitle')}
         actions={
-          <button className="btn-secondary" onClick={() => void handleExportCsv()} disabled={exporting || total === 0}>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => void handleExportCsv()}
+            disabled={exporting || total === 0}
+            title={total === 0 ? t('logs.empty.title') : t('logs.exportCsv')}
+          >
             {exporting ? <Loader2 size={18} className="animate-spin" /> : <Download size={18} />}
             {t('logs.exportCsv')}
           </button>
@@ -144,6 +150,7 @@ export function Logs() {
           <Search size={18} />
           <input
             type="text"
+            aria-label={t('logs.searchPlaceholder')}
             placeholder={t('logs.searchPlaceholder')}
             value={searchQuery}
             onChange={e => {
@@ -172,7 +179,7 @@ export function Logs() {
         </div>
       </div>
 
-      <div className="logs-table-container">
+      <div className="logs-table-container" role="region" aria-label={t('logs.title')} tabIndex={0}>
         <div className="logs-table">
           <div className="table-row header">
             <span>{t('logs.columns.timestamp')}</span>
@@ -225,7 +232,13 @@ export function Logs() {
           </button>
           <span className="page-numbers">
             {pageWindow(page, totalPages).map(p => (
-              <button key={p} className={p === page ? 'active' : ''} onClick={() => setPage(p)}>
+              <button
+                key={p}
+                type="button"
+                className={p === page ? 'active' : ''}
+                aria-current={p === page ? 'page' : undefined}
+                onClick={() => setPage(p)}
+              >
                 {p}
               </button>
             ))}

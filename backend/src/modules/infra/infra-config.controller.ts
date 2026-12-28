@@ -34,6 +34,7 @@ import { BLANK_SHADOWED_ENV_KEYS, isEnvPinned, isOsProvidedEnv } from '../../con
 import * as fs from 'fs';
 import * as path from 'path';
 import { generatedEnvPath, readGeneratedEnv } from './generated-env';
+import { applyMediaSection, readMediaSection } from './media-config';
 import {
   applyDatabaseSection,
   applyEngineSection,
@@ -64,6 +65,7 @@ class RestartDto {
 // Saved infrastructure config returned to the dashboard form for hydration. Secret
 // values are never echoed back — a `*Set` boolean indicates whether one is stored.
 interface SavedConfigResponse {
+  media: ReturnType<typeof readMediaSection>;
   database: {
     type: 'sqlite' | 'postgres';
     builtIn: boolean;
@@ -158,6 +160,7 @@ export class InfraConfigController {
     // and an empty submission preserves the stored value (see saveConfig). This lets
     // the dashboard hydrate the form so a save no longer overwrites unseen fields (#226).
     return {
+      media: readMediaSection(effective),
       database: {
         type: effective('DATABASE_TYPE') === 'postgres' ? 'postgres' : 'sqlite',
         builtIn: effective('POSTGRES_BUILTIN') === 'true',
@@ -208,7 +211,7 @@ export class InfraConfigController {
 
   @Put('config')
   @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'Save infrastructure configuration to .env file' })
+  @ApiOperation({ summary: 'Save dashboard configuration to data/.env.generated' })
   @ApiResponse({
     status: 200,
     description: 'Save outcome. A failed write also answers 200 with `saved: false` — read the flag, not the status.',
@@ -282,6 +285,7 @@ export class InfraConfigController {
     ctx: ConfigSectionContext,
   ): void {
     const { updates } = ctx;
+    if (config.media) applyMediaSection(config.media, existing, updates);
     if (config.database) {
       applyDatabaseSection(config.database, existing, ctx);
     }

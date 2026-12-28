@@ -17,8 +17,12 @@ describe('RoleCapabilityPolicy', () => {
       .toBe(role === ApiKeyRole.ADMIN || role === ApiKeyRole.OPERATOR);
   });
 
+  it.each(Object.values(ApiKeyRole))('session recovery for %s', role => {
+    expect(RoleCapabilityPolicy.hasCapability(key(role), ApiCapability.SESSION_RECOVER))
+      .toBe(role === ApiKeyRole.ADMIN || role === ApiKeyRole.TEAM_LEADER || role === ApiKeyRole.AGENT);
+  });
+
   it.each([
-    ApiCapability.SESSION_RECOVER,
     ApiCapability.SESSION_RESTART,
     ApiCapability.PROXY_READ,
     ApiCapability.PROXY_CREATE,

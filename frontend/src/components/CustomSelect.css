@@ -35,7 +35,7 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  text-align: left;
+  text-align: start;
 }
 
 .custom-select-chevron {
@@ -89,7 +89,7 @@
   font-size: 0.875rem;
   font-weight: 500;
   font-family: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition: all 0.15s;
 }
@@ -116,7 +116,7 @@
 }
 
 /* Mobile responsive */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .custom-select-trigger {
     padding: 0.625rem 0;
     font-size: 0.875rem;

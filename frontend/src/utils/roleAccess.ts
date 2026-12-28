@@ -39,6 +39,7 @@ export const ROLE_CAPABILITIES: Readonly<
     canReadSessions: true,
     canStartSessions: true,
     canShutdownSessions: true,
+    canRecoverSessions: true,
 
     canOperateChats: true,
     canSendMessages: true,
@@ -70,6 +71,7 @@ export const ROLE_CAPABILITIES: Readonly<
     canReadSessions: true,
     canStartSessions: true,
     canShutdownSessions: true,
+    canRecoverSessions: false,
 
     canOperateChats: true,
     canSendMessages: true,
@@ -105,6 +107,7 @@ export const ROLE_CAPABILITIES: Readonly<
     canReadSessions: true,
     canStartSessions: false,
     canShutdownSessions: false,
+    canRecoverSessions: false,
 
     canOperateChats: false,
     canSendMessages: false,
@@ -143,6 +146,7 @@ export const ROLE_CAPABILITIES: Readonly<
     canReadSessions: true,
     canStartSessions: true,
     canShutdownSessions: true,
+    canRecoverSessions: true,
 
     canOperateChats: true,
     canSendMessages: true,
@@ -187,6 +191,7 @@ export const ROLE_CAPABILITIES: Readonly<
     canReadSessions: true,
     canStartSessions: true,
     canShutdownSessions: true,
+    canRecoverSessions: true,
 
     canOperateChats: true,
     canSendMessages: true,
@@ -223,6 +228,7 @@ const NO_CAPABILITIES: Readonly<RoleCapabilities> = {
   canReadSessions: false,
   canStartSessions: false,
   canShutdownSessions: false,
+  canRecoverSessions: false,
 
   canOperateChats: false,
   canSendMessages: false,

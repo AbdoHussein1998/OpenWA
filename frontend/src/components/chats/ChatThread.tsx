@@ -4,8 +4,8 @@ import { ChevronDown, CornerUpLeft, Loader2, MessageSquare, Smile, Trash2 } from
 import { sessionApi, type Chat } from '../../services/api';
 import { getMediaSrc, senderKey, type ChatMessageView } from '../../utils/chatMessages';
 import MessageBody from './MessageBody';
+import { ChatAttachment } from './ChatAttachment';
 
-// Stable per-sender colour for group message labels, like WhatsApp gives each participant a colour.
 // Hashed from the sender's name so the same person keeps the same colour across a session. The palette
 // is tuned to stay legible on both the light and dark incoming-bubble backgrounds.
 const SENDER_COLORS = ['#d1416f', '#7c5cff', '#0a86c4', '#1a8f5c', '#c26a00', '#c0392b', '#0e7c86', '#8e44ad'];
@@ -207,9 +207,13 @@ function ChatThread({
               );
             }
             if (!mediaInfo) return null;
+            if (mediaInfo.omitted && mediaInfo.onDemand && sessionId && msg.waMessageId) {
+              return <ChatAttachment key={JSON.stringify([sessionId, activeChat.id, msg.waMessageId])}
+                sessionId={sessionId} chatId={activeChat.id} messageId={msg.waMessageId}
+                type={msg.type} filename={mediaInfo.filename} onMediaLoad={onMediaLoad} />;
+            }
             if (mediaInfo.omitted) {
-              // Not a plain label: the bytes exist behind the per-message media route, so this is the
-              // only handle the viewer has on them.
+              // Storage-only mode. No WhatsApp request is made by the download route.
               const fetchState = msg.waMessageId ? mediaFetch[msg.waMessageId] : undefined;
               return (
                 <button
@@ -290,7 +294,7 @@ function ChatThread({
                       Colour keys on the stable sender id, so same-named participants
                       still get distinct colours; the label shows the human name. */}
                   {showSender && (
-                    <div className="message-sender" style={{ color: senderColor(senderKey(msg)!) }}>
+                    <div className="message-sender" dir="auto" style={{ color: senderColor(senderKey(msg)!) }}>
                       {msg.chatName}
                     </div>
                   )}
@@ -353,7 +357,7 @@ function ChatThread({
                   )}
                 </div>
 
-                {/* Message actions menu (hover) */}
+                {/* Message actions menu (hover, focus-within, and touch) */}
                 {!isRevoked && (
                   <div className="message-actions-menu">
                     <button
@@ -361,17 +365,28 @@ function ChatThread({
                       className="action-btn"
                       onClick={() => onReply(msg)}
                       title={t('chats.actions.reply')}
+                      aria-label={t('chats.actions.reply')}
                     >
-                      <CornerUpLeft size={14} />
+                      <CornerUpLeft size={14} aria-hidden="true" />
                     </button>
 
                     <div className="reaction-trigger-wrapper">
-                      <button type="button" className="action-btn reaction-btn" title={t('chats.actions.react')}>
-                        <Smile size={14} />
+                      <button
+                        type="button"
+                        className="action-btn reaction-btn"
+                        title={t('chats.actions.react')}
+                        aria-label={t('chats.actions.react')}
+                      >
+                        <Smile size={14} aria-hidden="true" />
                       </button>
                       <div className="reaction-quick-popover">
                         {['👍', '❤️', '😂', '😮', '😢', '🙏'].map(emoji => (
-                          <button key={emoji} type="button" onClick={() => onReact(msg, emoji)}>
+                          <button
+                            key={emoji}
+                            type="button"
+                            onClick={() => onReact(msg, emoji)}
+                            aria-label={`${t('chats.actions.react')} ${emoji}`}
+                          >
                             {emoji}
                           </button>
                         ))}
@@ -384,8 +399,9 @@ function ChatThread({
                         className="action-btn delete-btn"
                         onClick={() => onDelete(msg)}
                         title={t('chats.actions.delete')}
+                        aria-label={t('chats.actions.delete')}
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={14} aria-hidden="true" />
                       </button>
                     )}
                   </div>

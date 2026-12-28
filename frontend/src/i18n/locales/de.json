@@ -155,7 +155,14 @@
     "refresh": "Aktualisieren",
     "errorGeneric": "Ein Fehler ist aufgetreten",
     "unknownError": "Unbekannter Fehler",
-    "retry": "Erneut versuchen"
+    "retry": "Erneut versuchen",
+    "skipToContent": "Zum Hauptinhalt springen",
+    "openMenu": "Navigationsmenü öffnen",
+    "closeMenu": "Navigationsmenü schließen",
+    "navigation": "Hauptnavigation",
+    "openStandalone": "In neuem Tab öffnen",
+    "copy": "Kopieren",
+    "copied": "Kopiert"
   },
   "theme": {
     "light": "Hell",
@@ -274,7 +281,9 @@
       "send": "Nachricht konnte nicht gesendet werden",
       "react": "Reaktion auf die Nachricht fehlgeschlagen",
       "delete": "Nachricht konnte nicht gelöscht werden",
-      "fileTooLarge": "Die Datei ist zu groß (max. 18 MB)"
+      "fileTooLarge": "Die Datei ist zu groß (max. 18 MB)",
+      "loadTemplates": "Vorlagen konnten nicht geladen werden",
+      "sendFailedRestore": "Nachricht konnte nicht gesendet werden. Ihr Entwurf wurde gespeichert."
     },
     "loadMessagesError": "Nachrichten konnten nicht geladen werden. Prüfe die Serverprotokolle.",
     "messageStatus": {
@@ -283,6 +292,31 @@
       "delivered": "Zugestellt",
       "read": "Gelesen",
       "failed": "Fehlgeschlagen"
+    },
+    "removeAttachment": "Anhang entfernen",
+    "cancelReply": "Antwort abbrechen",
+    "loadingTemplates": "Vorlagen werden geladen…",
+    "noTemplates": "Keine Vorlagen verfügbar",
+    "templates": {
+      "title": "Vorlagen",
+      "searchPlaceholder": "Vorlagen suchen…",
+      "noMatches": "Keine Vorlage entspricht Ihrer Suche.",
+      "varCount": "{{count}} Var.",
+      "selected": "Gespeicherte Vorlage",
+      "useEditable": "Als bearbeitbaren Text nutzen",
+      "variablePlaceholder": "Wert",
+      "preview": "Vorlagenvorschau",
+      "send": "Vorlage senden",
+      "incompatibleShort": "Entfernen Sie Anhang oder Antwort, um eine gespeicherte Vorlage zu nutzen.",
+      "replaceDraftConfirm": "Vorhandenen Entwurf durch diesen Vorlagentext ersetzen?",
+      "cancelRestoresDraft": "Ihr bisheriger Entwurf ist gespeichert. Abbrechen stellt ihn unverändert wieder her.",
+      "draftPreservedNotice": "Ihr vorheriger Entwurf wurde aufbewahrt.",
+      "restoreDraft": "Vorherigen Entwurf wiederherstellen",
+      "missingVariables": "Füllen Sie vor dem Senden alle Platzhalter aus: {{vars}}",
+      "quotaReached": "Vorlagen-Sendelimit erreicht",
+      "quotaRetry": "{{used}} von {{limit}} verwendet. Erneut versuchen in ca. {{retryAfter}}.",
+      "quotaUsage": "{{used}} von {{limit}} Vorlagen-Sendungen in den letzten 24 Stunden genutzt.",
+      "quotaRetryShort": "Erneut versuchen in ca. {{retryAfter}}."
     }
   },
   "errorBoundary": {
@@ -301,7 +335,12 @@
     "help": "Brauchst du Hilfe?",
     "viewDocs": "Dokumentation ansehen",
     "footer": "Mit ❤️ erstellt von Yudhi Armyndharis und der OpenWA-Community",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "rememberMe": "Auf diesem Gerät angemeldet bleiben",
+    "rememberHint": "Auf gemeinsam genutzten Geräten deaktiviert lassen, damit der Schlüssel beim Schließen gelöscht wird.",
+    "offlineHint": "Prüfen Sie Ihre Netzwerkverbindung und die Erreichbarkeit des Gateways und versuchen Sie es erneut.",
+    "embedSessionNote": "Eingebettete Sitzungen bleiben nur im Arbeitsspeicher und werden beim Schließen oder Neuladen gelöscht.",
+    "sessionExpired": "Ihre Sitzung ist abgelaufen oder wurde widerrufen. Geben Sie Ihren API-Schlüssel erneut ein."
   },
   "dashboard": {
     "title": "Dashboard",
@@ -342,7 +381,11 @@
       "messages": "Nachrichten",
       "empty": "In diesem Zeitraum gab es keine Nachrichtenaktivität.",
       "error": "Die Nachrichtenanalyse konnte nicht geladen werden. Prüfe die Serverprotokolle."
-    }
+    },
+    "disconnectConfirmTitle": "Sitzung trennen?",
+    "disconnectConfirmBody": "Dadurch wird {{name}} gestoppt und die aktive WhatsApp-Verbindung beendet.",
+    "disconnectSuccess": "{{name}} wurde getrennt.",
+    "disconnectError": "Sitzung konnte nicht getrennt werden"
   },
   "sessionStatus": {
     "created": "Neu",
@@ -365,7 +408,10 @@
       "all": "Alle Status",
       "active": "Aktiv (verbunden)",
       "inactive": "Inaktiv",
-      "connecting": "Verbindung wird hergestellt"
+      "connecting": "Verbindung wird hergestellt",
+      "assignmentAll": "Alle Zuweisungen",
+      "assigned": "Zugewiesen",
+      "unassigned": "Nicht zugewiesen"
     },
     "empty": {
       "title": "Keine Sitzungen gefunden",
@@ -425,7 +471,8 @@
       "reconnect": "Erneut verbinden",
       "unlink": "Trennen",
       "delete": "Löschen",
-      "killStuck": "Hängende Sitzung beenden"
+      "killStuck": "Hängende Sitzung beenden",
+      "manageAssignment": "Zuweisung verwalten"
     },
     "toasts": {
       "readyTitle": "Sitzung bereit",
@@ -493,6 +540,16 @@
       "tos_block": "Von WhatsApp gesperrt",
       "proxy_block": "Verbindung gesperrt",
       "until": "bis {{date}}"
+    },
+    "assignment": {
+      "teamLabel": "Team",
+      "confirmAgent": "Agent zuweisen",
+      "confirmOwner": "Eigentum übertragen"
+    },
+    "summary": {
+      "ariaLabel": "Filter für Sitzungsübersicht",
+      "connected": "Verbundene Sitzungen",
+      "connectedHint": "Bereit zum Senden und Empfangen"
     }
   },
   "webhooks": {
@@ -621,7 +678,8 @@
       "deleteFailed": "Vorlage konnte nicht gelöscht werden: {{message}}",
       "copied": "Vorlagenname wurde kopiert"
     },
-    "sessionSelect": "Sitzung"
+    "sessionSelect": "Sitzung",
+    "new": "Vorlage erstellen"
   },
   "apiKeys": {
     "title": "API-Schlüssel",
@@ -799,6 +857,27 @@
     }
   },
   "infrastructure": {
+    "media": {
+      "title": "Chatmedien",
+      "hint": "Speichern und Server neu starten, um Änderungen für alle Sitzungen zu übernehmen.",
+      "downloadEnabled": "Eingehende Medien herunterladen",
+      "downloadEnabledHint": "Anhänge neuer Nachrichten herunterladen.",
+      "onDemand": "Fehlende Medien per Klick laden",
+      "onDemandHint": "Erfordert Downloads und eine aktive WhatsApp Web-Sitzung. Ältere Dateien sind eventuell nicht verfügbar.",
+      "timeoutMs": "Zeitlimit (Sekunden)",
+      "concurrency": "Parallele Downloads",
+      "maxBytes": "Dateilimit beim Laden und Senden (MiB)",
+      "archiveEnabled": "Chatmedien archivieren",
+      "archiveEnabledHint": "Eine zusätzliche Kopie im gewählten Speicher benötigt mehr Platz.",
+      "archiveOutbound": "Gesendete Medien einschließen",
+      "archiveOutboundHint": "Nur bei aktiver Archivierung und verfügbaren Dateidaten.",
+      "archiveMaxBytes": "Dateilimit im Archiv (MiB)",
+      "retentionDays": "Aufbewahrung (Tage)",
+      "retentionHint": "0 bedeutet unbegrenzt. Die Frist gilt ab Nachrichtendatum auch bei deaktivierter Archivierung. Nachrichten bleiben erhalten.",
+      "confirm": "Ich bestätige, dass ältere Archivdateien nach dem Neustart gelöscht werden dürfen.",
+      "pinned": "Durch Startkonfiguration festgelegt",
+      "invalid": "Medienfelder prüfen und kürzere Aufbewahrung bestätigen."
+    },
     "title": "Infrastruktur",
     "subtitle": "Server-, Datenbank-, Cache-, Speicher- und Engine-Einstellungen konfigurieren",
     "saveConfig": "Konfiguration speichern",
@@ -1224,6 +1303,15 @@
     "unknownAssignment": "Managed proxy names and capacity are estimates from the latest inventory. The server checks capacity and compatibility atomically.",
     "estimatedNewSlots": "Estimated new slots",
     "tracking": "Tracking operation. Completion is reported by the server.",
-    "unverifiedLocalHint": "Ungeprüfter lokaler Modus ist aktiviert: Ungetestete Proxys können bereitgestellt/zugewiesen und zugewiesene Chromium- oder Baileys-Sitzungen ohne signierten Netzwerknachweis gestartet werden. Nicht in der Produktion verwenden."
+    "unverifiedLocalHint": "Ungeprüfter lokaler Modus ist aktiviert: Ungetestete Proxys können bereitgestellt/zugewiesen und zugewiesene Chromium- oder Baileys-Sitzungen ohne signierten Netzwerknachweis gestartet werden. Nicht in der Produktion verwenden.",
+    "assignProxy": "Proxy zuweisen",
+    "reassign": "Proxy neu zuweisen",
+    "checkProxy": "Proxy prüfen",
+    "selectedSessionContext": "Angeforderte Sitzung:",
+    "returnToSessions": "Zurück zu Sitzungen"
+  },
+  "agent": {
+    "title": "Agent",
+    "sessionDetailsToggle": "Sitzungsdetails"
   }
 }

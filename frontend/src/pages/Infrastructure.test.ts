@@ -847,13 +847,53 @@ test('unknown publisher is refused without an automatic enrollment request', asy
   assert.deepEqual(fetchCalls.filter(c => c.method === 'POST' && c.path.includes('/infra/browsers/')).map(c => c.path), ['/api/infra/browsers/plugins/install']);
 });
 
+const MEDIA_SETTINGS: NonNullable<SavedConfig['media']> = {
+  downloadEnabled: true, onDemand: false, maxBytes: 52428800, timeoutMs: 30000, concurrency: 4,
+  archiveEnabled: false, archiveOutbound: false, archiveMaxBytes: 26214400, retentionDays: 0,
+  pendingRestart: false, pinned: ['concurrency'],
+};
+
+test('admin saves only edited media settings and confirms destructive retention changes', async () => {
+  localStorage.setItem('openwa_user_role', 'admin');
+  overrides.saved = { ...SAVED_CONFIG, media: MEDIA_SETTINGS };
+  resetFetchCalls();
+  const { container } = renderInfrastructure();
+  await awaitConfigHydrated(container);
+  const input = (key: string) => container.querySelector<HTMLInputElement>('#media-' + key)!;
+  assert.equal(input('concurrency').disabled, true);
+  assert.equal(input('archiveOutbound').disabled, true);
+  assert.equal(input('timeoutMs').value, '30');
+  assert.equal(input('maxBytes').value, '50');
+  rtl.fireEvent.click(input('onDemand'));
+  rtl.fireEvent.click(input('archiveEnabled'));
+  rtl.fireEvent.click(input('archiveOutbound'));
+  rtl.fireEvent.change(input('timeoutMs'), { target: { value: '60' } });
+  rtl.fireEvent.change(input('archiveMaxBytes'), { target: { value: '50' } });
+  rtl.fireEvent.change(input('retentionDays'), { target: { value: '90' } });
+  const save = rtl.screen.getByRole('button', { name: 'Save Configuration' });
+  rtl.fireEvent.click(save);
+  await rtl.waitFor(() => assert.equal((save as HTMLButtonElement).disabled, false));
+  assert.equal(findFetchCall('PUT', '/api/infra/config'), undefined);
+  rtl.fireEvent.click(container.querySelector('.media-confirm input')!);
+  rtl.fireEvent.click(save);
+  await rtl.waitFor(() => {
+    const body = findFetchCall('PUT', '/api/infra/config')?.body as { media?: unknown };
+    assert.deepEqual(body?.media, {
+      onDemand: true, archiveEnabled: true, archiveOutbound: true, archiveMaxBytes: 52428800,
+      timeoutMs: 60000, retentionDays: 90, acknowledgeRetentionReduction: true,
+    });
+  });
+});
+
 test('browser plugin panel is not available to non-admin users', async () => {
+  overrides.saved = { ...SAVED_CONFIG, media: MEDIA_SETTINGS };
   localStorage.setItem('openwa_user_role', 'viewer');
   overrides.pluginCapabilities = PLUGIN_CAPABILITIES;
   resetFetchCalls();
   const { container } = renderInfrastructure();
   await rtl.screen.findByRole('heading', { name: 'Database Configuration' });
   assert.equal(container.querySelector('#browser-plugins'), null);
+  assert.equal(container.querySelector('#infra-media'), null);
   assert.equal(findFetchCall('GET', '/api/infra/browsers/plugins/capabilities'), undefined);
 });
 

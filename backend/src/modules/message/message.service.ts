@@ -100,7 +100,7 @@ export const DEFAULT_PIN_DURATION_SECONDS = 86400;
 const INERT_MEDIA_MIMETYPE =
   /^(image\/(jpeg|png|gif|webp|bmp)|video\/(mp4|webm|quicktime|3gpp)|audio\/(mpeg|mp4|ogg|aac|wav|webm))(;|$)/;
 /** The declared mimetype when it is safe to echo back, else inert octet-stream. */
-function inertMimetype(mimetype: string): string {
+export function inertMimetype(mimetype: string): string {
   return INERT_MEDIA_MIMETYPE.test(mimetype) ? mimetype : 'application/octet-stream';
 }
 

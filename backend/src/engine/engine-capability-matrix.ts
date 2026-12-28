@@ -191,6 +191,11 @@ export const CURATED_CAPABILITY_EXCEPTIONS: Record<string, MethodCapability> = {
     evidence:
       'baileys Socket/newsletter.d.ts:19 newsletterFetchMessages(jid,count,since,after) returns RAW BinaryNode of <message_updates> (newsletter.js:144) — adapter unwired AND no exposed library parser (BinaryNode→ChannelMessage mapping is the work); wwjs Channel.fetchMessages (Channel.js:327)',
   },
+  fetchChatAttachment: {
+    wwjs: { status: 'supported' },
+    baileys: { status: 'not-available', rootCause: 'adapter-gap' },
+    evidence: 'wwjs Client.getMessageById and Message.downloadMedia. Baileys downloadMediaMessage requires a stored protocol message.',
+  },
   getChatHistory: {
     wwjs: { status: 'supported' },
     baileys: { status: 'not-available', rootCause: 'library-limitation' },

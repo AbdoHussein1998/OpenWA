@@ -1118,19 +1118,19 @@ export function Chats() {
                     )}
                   </div>
                   <div className="room-contact-info">
-                    <h3>{activeChat.name || activeChat.id.split('@')[0]}</h3>
+                    <h3 dir="auto">{activeChat.name || activeChat.id.split('@')[0]}</h3>
                     {/* Personal chats show the prettified phone number — local formatting for
                         @c.us ids, engine-resolved for @lid privacy ids (which are NOT phones and
                         must never be formatted as one). Groups fall back to a semantic label;
                         the raw JID follows below for the technical case. */}
-                    <span className="room-contact-phone">
+                    <span className="room-contact-phone bidi-isolate">
                       {activePhoneText ??
                         (activeChat.isGroup ? t('chats.groupSubtitle') : t('chats.privateContactSubtitle'))}
                     </span>
                     {/* Raw JID preserved for the technical case (the gateway speaks JIDs everywhere:
                         webhooks, message rows, lid resolution). Monospace + muted so it doesn't compete
                         with the human-facing name/number. */}
-                    <span className="room-contact-jid" title={activeChat.id}>
+                    <span className="room-contact-jid bidi-isolate" title={activeChat.id}>
                       {activeChat.id}
                     </span>
                   </div>
@@ -1183,7 +1183,7 @@ export function Chats() {
                     <ArrowLeft size={20} />
                   </button>
                   <Megaphone size={20} />
-                  <h2 title={activeChannel.name}>{activeChannel.name}</h2>
+                  <h2 dir="auto" title={activeChannel.name}>{activeChannel.name}</h2>
                 </header>
                 <div className="messages-list" ref={channelFeedRef}>
                   {channelMessages.isLoading ? (
@@ -1225,7 +1225,7 @@ export function Chats() {
                     <ArrowLeft size={20} />
                   </button>
                   <CircleDashed size={20} />
-                  <h2 title={activeStatusTitle}>{activeStatusTitle}</h2>
+                  <h2 dir="auto" title={activeStatusTitle}>{activeStatusTitle}</h2>
                 </header>
                 <div className="messages-list" ref={statusFeedRef}>
                   {activeStatusGroup.items.map(item => (

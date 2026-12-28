@@ -1,25 +1,29 @@
-
-
-
 .layout {
   display: flex;
-  min-height: 100vh;
+  height: 100%;
+  min-block-size: 0;
+  min-inline-size: 0;
+  width: 100%;
 }
 
 /* ==================== Sidebar ==================== */
 
 .sidebar {
   width: 260px;
+  inset-block: 0;
+  inset-inline-start: 0;
   background: var(--bg-white);
-  border-right: 1px solid var(--border);
+  border-inline-end: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   position: fixed;
-  height: 100vh;
+  height: 100%;
+  max-height: 100dvh;
   z-index: 100;
   transition:
-    width 0.3s ease,
-    transform 0.3s ease;
+    width 0.25s ease,
+    transform 0.25s ease,
+    visibility 0.25s ease;
 }
 
 .sidebar.collapsed {
@@ -30,14 +34,19 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 1.5rem;
+  padding: 1.25rem 1.5rem;
   border-bottom: 1px solid var(--border);
-  min-height: 72px;
+  min-height: 68px;
+}
+
+.layout--embed .sidebar-header {
+  padding: 0.75rem 1rem;
+  min-height: 48px;
 }
 
 .sidebar.collapsed .sidebar-header {
   justify-content: center;
-  padding: 1.5rem 1rem;
+  padding: 1.25rem 1rem;
 }
 
 .sidebar-logo {
@@ -52,11 +61,31 @@
   height: 24px;
 }
 
+.mobile-drawer-close {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+}
+
+.mobile-drawer-close:hover {
+  background: var(--bg-light);
+  color: var(--text-primary);
+}
+
 .sidebar-brand {
   display: flex;
   flex-direction: column;
   overflow: hidden;
   white-space: nowrap;
+  min-inline-size: 0;
 }
 
 .brand-name {
@@ -67,20 +96,18 @@
 }
 
 .brand-version {
-  font-size: 0.625rem;
+  font-size: 0.75rem;
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--text-muted);
-  opacity: 0.7;
   margin-top: 1px;
 }
 
-/* Collapse Toggle Button - Circular design at edge */
-
+/* Collapse Toggle Button */
 .collapse-toggle {
   position: absolute;
-  right: -14px;
-  top: 36px;
+  inset-inline-end: -14px;
+  top: 32px;
   width: 28px;
   height: 28px;
   border-radius: 50%;
@@ -100,22 +127,20 @@
 .collapse-toggle:hover {
   background: var(--primary);
   border-color: var(--primary);
-  color: white;
+  color: var(--text-on-primary);
   box-shadow: 0 4px 12px var(--focus-ring);
 }
 
 .collapse-toggle svg {
   width: 16px;
   height: 16px;
-}
-
-.sidebar.collapsed .collapse-toggle {
-  right: -14px;
+  flex-shrink: 0;
 }
 
 .sidebar-nav {
   flex: 1;
-  padding: 1rem 0.75rem;
+  min-block-size: 0;
+  padding: 0.75rem;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -123,14 +148,15 @@
 }
 
 .sidebar.collapsed .sidebar-nav {
-  padding: 1rem 0.5rem;
+  padding: 0.75rem 0.5rem;
 }
 
 .nav-item {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.7rem 1rem;
+  padding: 0.625rem 0.875rem;
+  min-height: 40px;
   color: var(--text-secondary);
   text-decoration: none;
   border-radius: var(--radius);
@@ -139,11 +165,16 @@
   transition: all 0.2s;
   white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-item svg {
+  flex-shrink: 0;
 }
 
 .sidebar.collapsed .nav-item {
   justify-content: center;
-  padding: 0.7rem;
+  padding: 0.625rem;
 }
 
 .nav-item:hover {
@@ -155,6 +186,7 @@
 .nav-item.active {
   background: var(--primary-soft);
   color: var(--primary-text);
+  font-weight: 600;
 }
 
 .nav-item.active svg {
@@ -167,6 +199,12 @@
   flex-direction: column;
   gap: 0.5rem;
   border-top: 1px solid var(--border);
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.layout--embed .sidebar-footer {
+  padding: 0.5rem;
+  gap: 0.375rem;
 }
 
 .sidebar.collapsed .sidebar-footer {
@@ -177,7 +215,8 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.6rem 0.9rem;
+  padding: 0.55rem 0.875rem;
+  min-height: 38px;
   color: var(--text-secondary);
   background: none;
   border: 1px solid var(--border);
@@ -188,6 +227,13 @@
   transition: all 0.2s;
   white-space: nowrap;
   overflow: hidden;
+  text-decoration: none;
+}
+
+.theme-toggle-btn:hover {
+  background: var(--bg-light);
+  color: var(--text-primary);
+  text-decoration: none;
 }
 
 .appearance-button-cue {
@@ -204,12 +250,7 @@
 .sidebar.collapsed .theme-toggle-btn,
 .sidebar.collapsed .logout-btn {
   justify-content: center;
-  padding: 0.6rem;
-}
-
-.theme-toggle-btn:hover {
-  background: var(--bg-light);
-  color: var(--text-primary);
+  padding: 0.55rem;
 }
 
 .language-menu,
@@ -218,19 +259,21 @@
 }
 
 .language-menu .theme-toggle-btn,
-.appearance-menu .theme-toggle-btn {
+.appearance-menu .theme-toggle-btn,
+.embed-open-link {
   width: 100%;
 }
 
 .language-menu-list {
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline: 0;
   bottom: calc(100% + 0.35rem);
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
   min-width: 160px;
+  max-height: min(320px, 50dvh);
+  overflow-y: auto;
   padding: 0.3rem;
   background: var(--bg-white);
   border: 1px solid var(--border);
@@ -243,7 +286,7 @@
   display: flex;
   align-items: center;
   width: 100%;
-  min-height: 34px;
+  min-height: 36px;
   padding: 0.45rem 0.6rem;
   color: var(--text-secondary);
   background: transparent;
@@ -251,7 +294,7 @@
   border-radius: calc(var(--radius) - 2px);
   font-size: 0.875rem;
   font-weight: 500;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -264,11 +307,12 @@
 .language-menu-item.active {
   background: var(--primary-soft);
   color: var(--primary-text);
+  font-weight: 600;
 }
 
 .sidebar.collapsed .language-menu-list {
-  right: auto;
-  left: calc(100% + 0.5rem);
+  inset-inline-end: auto;
+  inset-inline-start: calc(100% + 0.5rem);
   bottom: 0;
 }
 
@@ -276,7 +320,8 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.6rem 0.9rem;
+  padding: 0.55rem 0.875rem;
+  min-height: 38px;
   color: var(--text-secondary);
   background: none;
   border: 1px solid var(--border);
@@ -291,129 +336,69 @@
 
 .logout-btn:hover {
   background: var(--error-soft);
-  border-color: color-mix(
-    in srgb,
-    var(--error) 35%,
-    transparent
-  );
+  border-color: color-mix(in srgb, var(--error) 35%, transparent);
   color: var(--error-text);
 }
 
 /* ==================== Main Content ==================== */
 
 .main-content {
-  flex: 1;
-  margin-left: 260px;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  margin-inline-start: 260px;
   width: calc(100% - 260px);
+  height: 100%;
   background: var(--bg-light);
-  min-height: 100vh;
   overflow-x: hidden;
-
-  /*
-   * Creates the positioning and stacking context used by the
-   * application-wide watermark.
-   */
+  overflow-y: auto;
   position: relative;
   isolation: isolate;
-
   transition:
-    margin-left 0.3s ease,
-    width 0.3s ease;
+    margin-inline-start 0.25s ease,
+    width 0.25s ease;
 }
 
-/*
- * ========================================================
- * GLOBAL APPLICATION WATERMARK
- * ========================================================
- *
- * The watermark is attached to .main-content, so every page
- * rendered through the shared Layout automatically receives it.
- *
- * /openwa_logo.webp is served from dashboard/public.
- *
- * Replacing that file later with your final company logo updates:
- * - Sidebar logo
- * - Mobile logo
- * - Watermark
- *
- * automatically.
- */
+.main-content:focus {
+  outline: none;
+}
+
 .main-content::before {
   content: '';
-
-  /*
-   * Fixed rather than absolute so the watermark remains centered
-   * while long dashboard pages scroll.
-   */
   position: fixed;
-
-  /*
-   * Desktop content begins after the 260px sidebar.
-   */
-  left: 260px;
-  right: 0;
-  top: 0;
-  bottom: 0;
-
+  inset-inline-start: 260px;
+  inset-inline-end: 0;
+  inset-block: 0;
   background-image: url('/openwa_logo.webp');
   background-repeat: no-repeat;
   background-position: center;
-
-  /*
-   * Responsive sizing:
-   * minimum 220px
-   * scales with viewport
-   * maximum 460px
-   */
   background-size: clamp(220px, 32vw, 460px);
-
-  /*
-   * Values come from App.css:
-   *
-   * Light:
-   * --watermark-opacity: 0.045
-   *
-   * Dark:
-   * --watermark-opacity: 0.055
-   */
   opacity: var(--watermark-opacity, 0.045);
   filter: var(--watermark-filter, none);
-
-  /*
-   * Watermark must never intercept clicks, selections,
-   * scrolling or hover events.
-   */
   pointer-events: none;
   user-select: none;
-
-  /*
-   * Keep the watermark below the actual page contents.
-   */
   z-index: 0;
 }
 
-/*
- * Every direct page rendered by <Outlet /> sits above the watermark.
- */
+.layout--embed .main-content::before {
+  opacity: 0;
+}
+
 .main-content > * {
   position: relative;
   z-index: 1;
 }
 
 .main-content.expanded {
-  margin-left: 72px;
+  margin-inline-start: 72px;
   width: calc(100% - 72px);
 }
 
-/*
- * Sidebar collapsed:
- * shift watermark to remain centered in the larger content region.
- */
 .main-content.expanded::before {
-  left: 72px;
+  inset-inline-start: 72px;
 }
 
-/* ==================== Mobile Styles ==================== */
+/* ==================== Mobile Styles (<768px) ==================== */
 
 .mobile-header {
   display: none;
@@ -430,57 +415,83 @@
     justify-content: space-between;
     position: fixed;
     top: 0;
-    left: 0;
-    right: 0;
-    height: 56px;
-    padding: 0 1rem;
+    inset-inline: 0;
+    height: calc(56px + env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+    padding-inline: 0.75rem;
     background: var(--bg-white);
     border-bottom: 1px solid var(--border);
     z-index: 90;
   }
 
+  .layout--embed .mobile-header {
+    height: calc(44px + env(safe-area-inset-top));
+    padding-inline: 0.5rem;
+  }
+
   .mobile-menu-btn {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 40px;
-    height: 40px;
-    background: transparent !important;
+    width: 44px;
+    height: 44px;
+    background: transparent;
     border: none;
     color: var(--text-primary);
     cursor: pointer;
     border-radius: var(--radius);
     transition: background 0.2s;
     padding: 0;
+    flex-shrink: 0;
+  }
+
+  .layout--embed .mobile-menu-btn {
+    width: 36px;
+    height: 36px;
   }
 
   .mobile-menu-btn svg {
     color: var(--text-primary);
     stroke: var(--text-primary);
+    flex-shrink: 0;
   }
 
   .mobile-menu-btn:hover {
-    background: var(--bg-light) !important;
+    background: var(--bg-light);
   }
 
   .mobile-brand {
     display: flex;
     align-items: center;
     gap: 0.5rem;
+    min-inline-size: 0;
   }
 
   .mobile-brand .brand-name {
     font-size: 1rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .sidebar.mobile {
     transform: translateX(-100%);
-    width: 280px;
-    box-shadow: 2px 0 20px rgba(0, 0, 0, 0.1);
+    visibility: hidden;
+    pointer-events: none;
+    width: min(280px, 85vw);
+    box-shadow: 2px 0 20px rgba(0, 0, 0, 0.16);
   }
 
-  .sidebar.mobile.open {
+  [dir='rtl'] .sidebar.mobile {
+    transform: translateX(100%);
+    box-shadow: -2px 0 20px rgba(0, 0, 0, 0.16);
+  }
+
+  .sidebar.mobile.open,
+  [dir='rtl'] .sidebar.mobile.open {
     transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
   }
 
   .sidebar-overlay {
@@ -496,34 +507,29 @@
     from {
       opacity: 0;
     }
-
     to {
       opacity: 1;
     }
   }
 
   .main-content.mobile {
-    margin-left: 0;
+    margin-inline-start: 0;
     width: 100%;
-    padding-top: 56px;
-    height: 100vh;
+    padding-top: calc(56px + env(safe-area-inset-top));
+    height: 100%;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
 
-  /*
-   * On mobile there is no permanent sidebar.
-   *
-   * Start the watermark below the fixed 56px mobile header and
-   * make it smaller so it does not dominate narrow screens.
-   */
+  .layout--embed .main-content.mobile {
+    padding-top: calc(44px + env(safe-area-inset-top));
+  }
+
   .main-content.mobile::before,
   .main-content.mobile.expanded::before {
-    left: 0;
-    right: 0;
+    inset-inline: 0;
     top: 56px;
     bottom: 0;
-
     background-size: clamp(160px, 55vw, 260px);
   }
 
@@ -532,72 +538,8 @@
   }
 }
 
-/* ==================== RTL support ==================== */
-
-[dir='rtl'] .sidebar {
-  border-right: none;
-  border-left: 1px solid var(--border);
-}
-
-[dir='rtl'] .collapse-toggle {
-  right: auto;
-  left: -14px;
-}
+/* ==================== RTL tweaks ==================== */
 
 [dir='rtl'] .collapse-toggle svg {
   transform: scaleX(-1);
 }
-
-[dir='rtl'] .language-menu-item {
-  text-align: right;
-}
-
-[dir='rtl'] .sidebar.collapsed .language-menu-list {
-  right: calc(100% + 0.5rem);
-  left: auto;
-}
-
-[dir='rtl'] .main-content {
-  margin-left: 0;
-  margin-right: 260px;
-
-  transition:
-    margin-right 0.3s ease,
-    width 0.3s ease;
-}
-
-[dir='rtl'] .main-content.expanded {
-  margin-right: 72px;
-}
-
-/*
- * RTL watermark:
- * sidebar lives on the right, so reserve that side instead.
- */
-[dir='rtl'] .main-content::before {
-  left: 0;
-  right: 260px;
-}
-
-[dir='rtl'] .main-content.expanded::before {
-  left: 0;
-  right: 72px;
-}
-
-@media (max-width: 768px) {
-  [dir='rtl'] .main-content,
-  [dir='rtl'] .main-content.mobile {
-    margin-right: 0;
-  }
-
-  /*
-   * No permanent sidebar on mobile, regardless of direction.
-   */
-  [dir='rtl'] .main-content::before,
-  [dir='rtl'] .main-content.mobile::before,
-  [dir='rtl'] .main-content.expanded::before {
-    left: 0;
-    right: 0;
-  }
-}
-

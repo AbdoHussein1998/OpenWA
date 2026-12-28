@@ -155,7 +155,14 @@
     "refresh": "새로고침",
     "errorGeneric": "오류가 발생했습니다",
     "unknownError": "알 수 없는 오류",
-    "retry": "다시 시도"
+    "retry": "다시 시도",
+    "skipToContent": "본문으로 건너뛰기",
+    "openMenu": "탐색 메뉴 열기",
+    "closeMenu": "탐색 메뉴 닫기",
+    "navigation": "기본 탐색",
+    "openStandalone": "새 탭에서 열기",
+    "copy": "복사",
+    "copied": "복사됨"
   },
   "theme": {
     "light": "라이트",
@@ -274,7 +281,9 @@
       "send": "메시지를 보내지 못했습니다",
       "react": "메시지에 반응하지 못했습니다",
       "delete": "메시지를 삭제하지 못했습니다",
-      "fileTooLarge": "파일이 너무 큽니다 (최대 18 MB)"
+      "fileTooLarge": "파일이 너무 큽니다 (최대 18 MB)",
+      "loadTemplates": "템플릿을 불러올 수 없습니다",
+      "sendFailedRestore": "메시지를 보내지 못했습니다. 수정하거나 다시 보낼 수 있도록 초안이 저장되었습니다."
     },
     "loadMessagesError": "메시지를 불러올 수 없습니다. 서버 로그를 확인하세요.",
     "messageStatus": {
@@ -283,6 +292,31 @@
       "delivered": "전달됨",
       "read": "읽음",
       "failed": "실패"
+    },
+    "removeAttachment": "첨부 파일 제거",
+    "cancelReply": "답장 취소",
+    "loadingTemplates": "템플릿 불러오는 중…",
+    "noTemplates": "사용 가능한 템플릿이 없습니다",
+    "templates": {
+      "title": "템플릿",
+      "searchPlaceholder": "템플릿 검색…",
+      "noMatches": "검색과 일치하는 템플릿이 없습니다.",
+      "varCount": "변수 {{count}}개",
+      "selected": "저장된 템플릿",
+      "useEditable": "편집 가능한 텍스트로 사용",
+      "variablePlaceholder": "값",
+      "preview": "템플릿 미리보기",
+      "send": "템플릿 보내기",
+      "incompatibleShort": "저장된 템플릿을 사용하려면 첨부 파일이나 답장을 지우세요.",
+      "replaceDraftConfirm": "기존 초안을 이 템플릿 텍스트로 바꾸시겠습니까?",
+      "cancelRestoresDraft": "기존 초안이 보관되어 있습니다. 취소하면 변경 없이 복원됩니다.",
+      "draftPreservedNotice": "이전 초안이 유지되었습니다.",
+      "restoreDraft": "이전 초안 복원",
+      "missingVariables": "보내기 전에 모든 템플릿 변수를 입력하세요: {{vars}}",
+      "quotaReached": "템플릿 전송 한도에 도달했습니다",
+      "quotaRetry": "{{limit}}개 중 {{used}}개 사용됨. 약 {{retryAfter}} 후 다시 시도하세요.",
+      "quotaUsage": "최근 24시간 동안 저장된 템플릿 {{limit}}회 중 {{used}}회를 사용했습니다.",
+      "quotaRetryShort": "약 {{retryAfter}} 후 다시 시도하세요."
     }
   },
   "errorBoundary": {
@@ -301,7 +335,12 @@
     "help": "도움이 필요하신가요?",
     "viewDocs": "문서 보기",
     "footer": "Yudhi Armyndharis와 OpenWA 커뮤니티가 ❤️로 만들었습니다",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "rememberMe": "이 기기에서 로그인 유지",
+    "rememberHint": "공용 컴퓨터에서는 탭을 닫을 때 키가 삭제되도록 선택하지 마세요.",
+    "offlineHint": "네트워크 연결과 게이트웨이 상태를 확인한 뒤 다시 시도하세요.",
+    "embedSessionNote": "임베드 세션은 메모리에만 유지되며 프레임을 닫거나 새로고침하면 지워집니다.",
+    "sessionExpired": "세션이 만료되었거나 해지되었습니다. API 키를 입력해 다시 로그인하세요."
   },
   "dashboard": {
     "title": "대시보드",
@@ -342,7 +381,11 @@
       "messages": "메시지",
       "empty": "이 기간에는 메시지 활동이 없습니다.",
       "error": "메시지 분석을 불러올 수 없습니다. 서버 로그를 확인하세요."
-    }
+    },
+    "disconnectConfirmTitle": "세션 연결을 끊으시겠습니까?",
+    "disconnectConfirmBody": "{{name}} 세션을 중지하고 활성 WhatsApp 연결을 종료합니다.",
+    "disconnectSuccess": "{{name}} 연결이 해제되었습니다.",
+    "disconnectError": "세션 연결 해제에 실패했습니다"
   },
   "sessionStatus": {
     "created": "신규",
@@ -365,7 +408,10 @@
       "all": "전체 상태",
       "active": "활성 (연결됨)",
       "inactive": "비활성",
-      "connecting": "연결 중"
+      "connecting": "연결 중",
+      "assignmentAll": "전체 할당",
+      "assigned": "할당됨",
+      "unassigned": "미할당"
     },
     "empty": {
       "title": "세션이 없습니다",
@@ -425,7 +471,8 @@
       "reconnect": "재연결",
       "unlink": "연결 해제",
       "delete": "삭제",
-      "killStuck": "강제 종료"
+      "killStuck": "강제 종료",
+      "manageAssignment": "할당 관리"
     },
     "toasts": {
       "readyTitle": "세션 준비 완료",
@@ -493,6 +540,16 @@
       "tos_block": "WhatsApp에 의해 차단됨",
       "proxy_block": "연결 차단됨",
       "until": "{{date}}까지"
+    },
+    "assignment": {
+      "teamLabel": "팀",
+      "confirmAgent": "상담원 할당",
+      "confirmOwner": "소유권 이전"
+    },
+    "summary": {
+      "ariaLabel": "세션 요약 필터",
+      "connected": "연결된 세션",
+      "connectedHint": "송수신 준비 완료"
     }
   },
   "webhooks": {
@@ -621,7 +678,8 @@
       "deleteFailed": "템플릿 삭제 실패: {{message}}",
       "copied": "템플릿 이름이 복사되었습니다"
     },
-    "sessionSelect": "세션"
+    "sessionSelect": "세션",
+    "new": "템플릿 만들기"
   },
   "apiKeys": {
     "title": "API 키",
@@ -799,6 +857,27 @@
     }
   },
   "infrastructure": {
+    "media": {
+      "title": "채팅 미디어",
+      "hint": "저장 후 서버를 다시 시작하면 모든 세션에 변경 사항이 적용됩니다.",
+      "downloadEnabled": "수신 미디어 다운로드",
+      "downloadEnabledHint": "새 메시지의 첨부 파일을 다운로드합니다.",
+      "onDemand": "클릭하여 누락된 미디어 불러오기",
+      "onDemandHint": "다운로드가 켜져 있고 WhatsApp Web이 연결되어야 합니다. 오래된 파일은 없을 수 있습니다.",
+      "timeoutMs": "제한 시간(초)",
+      "concurrency": "동시 다운로드 수",
+      "maxBytes": "다운로드 및 전송 파일 한도(MiB)",
+      "archiveEnabled": "채팅 미디어 보관",
+      "archiveEnabledHint": "선택한 저장소에 사본을 추가로 저장하여 공간을 더 사용합니다.",
+      "archiveOutbound": "보낸 미디어 포함",
+      "archiveOutboundHint": "보관 기능이 켜져 있고 파일 데이터가 있어야 합니다.",
+      "archiveMaxBytes": "보관 파일 한도(MiB)",
+      "retentionDays": "보관 기간(일)",
+      "retentionHint": "0은 무기한입니다. 보관을 꺼도 메시지 날짜 기준으로 기간이 적용됩니다. 메시지는 유지됩니다.",
+      "confirm": "재시작 후 오래된 보관 파일 삭제에 동의합니다.",
+      "pinned": "시작 설정에서 관리",
+      "invalid": "미디어 설정을 확인하고 보관 기간 단축을 승인하세요."
+    },
     "title": "인프라",
     "subtitle": "서버, 데이터베이스, 캐시, 스토리지, 엔진 설정을 구성하세요",
     "saveConfig": "설정 저장",
@@ -1224,6 +1303,15 @@
     "unknownAssignment": "Managed proxy names and capacity are estimates from the latest inventory. The server checks capacity and compatibility atomically.",
     "estimatedNewSlots": "Estimated new slots",
     "tracking": "Tracking operation. Completion is reported by the server.",
-    "unverifiedLocalHint": "검증되지 않은 로컬 모드가 활성화되었습니다. 테스트되지 않은 프록시를 배포/할당하고 서명된 네트워크 증거 없이 할당된 Chromium 또는 Baileys 세션을 시작할 수 있습니다. 프로덕션에서 사용하지 마세요."
+    "unverifiedLocalHint": "검증되지 않은 로컬 모드가 활성화되었습니다. 테스트되지 않은 프록시를 배포/할당하고 서명된 네트워크 증거 없이 할당된 Chromium 또는 Baileys 세션을 시작할 수 있습니다. 프로덕션에서 사용하지 마세요.",
+    "assignProxy": "프록시 할당",
+    "reassign": "프록시 재할당",
+    "checkProxy": "프록시 확인",
+    "selectedSessionContext": "요청한 세션:",
+    "returnToSessions": "세션으로 돌아가기"
+  },
+  "agent": {
+    "title": "상담원",
+    "sessionDetailsToggle": "세션 세부정보"
   }
 }

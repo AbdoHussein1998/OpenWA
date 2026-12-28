@@ -3182,6 +3182,58 @@
         "tags": [
           "messages"
         ]
+      },
+      "post": {
+        "operationId": "ChatHistoryController_attachment",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chatId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "messageId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": "Retrieval disabled, message missing or file unavailable"
+          },
+          "409": {
+            "description": "Session unavailable for retrieval"
+          }
+        },
+        "summary": "Load one chat attachment from storage or an active WhatsApp Web session when enabled",
+        "tags": [
+          "messages"
+        ]
       }
     },
     "/api/sessions/{sessionId}/messages/delete": {
@@ -4089,7 +4141,7 @@
             }
           }
         },
-        "summary": "Save infrastructure configuration to .env file",
+        "summary": "Save dashboard configuration to data/.env.generated",
         "tags": [
           "infrastructure"
         ]
@@ -13330,6 +13382,9 @@
           },
           "engine": {
             "$ref": "#/components/schemas/InfraConfigEngineDto"
+          },
+          "media": {
+            "$ref": "#/components/schemas/InfraConfigMediaDto"
           }
         },
         "required": [
@@ -13337,7 +13392,8 @@
           "redis",
           "queue",
           "storage",
-          "engine"
+          "engine",
+          "media"
         ]
       },
       "DatabaseConfigDto": {
@@ -13483,6 +13539,9 @@
           },
           "engine": {
             "$ref": "#/components/schemas/EngineConfigDto"
+          },
+          "media": {
+            "$ref": "#/components/schemas/MediaConfigDto"
           }
         }
       },
@@ -16641,6 +16700,115 @@
           "total",
           "tookMs",
           "provider"
+        ]
+      },
+      "MediaConfigDto": {
+        "type": "object",
+        "properties": {
+          "downloadEnabled": {
+            "type": "boolean"
+          },
+          "onDemand": {
+            "type": "boolean"
+          },
+          "timeoutMs": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 300000
+          },
+          "maxBytes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 524288000
+          },
+          "concurrency": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 32
+          },
+          "archiveEnabled": {
+            "type": "boolean"
+          },
+          "archiveOutbound": {
+            "type": "boolean"
+          },
+          "archiveMaxBytes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 524288000
+          },
+          "retentionDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 36500
+          },
+          "acknowledgeRetentionReduction": {
+            "type": "boolean"
+          }
+        }
+      },
+      "InfraConfigMediaDto": {
+        "type": "object",
+        "properties": {
+          "downloadEnabled": {
+            "type": "boolean",
+            "example": true
+          },
+          "onDemand": {
+            "type": "boolean",
+            "example": false
+          },
+          "timeoutMs": {
+            "type": "number",
+            "example": 30000
+          },
+          "maxBytes": {
+            "type": "number",
+            "example": 52428800
+          },
+          "concurrency": {
+            "type": "number",
+            "example": 4
+          },
+          "archiveEnabled": {
+            "type": "boolean",
+            "example": false
+          },
+          "archiveOutbound": {
+            "type": "boolean",
+            "example": false
+          },
+          "archiveMaxBytes": {
+            "type": "number",
+            "example": 26214400
+          },
+          "retentionDays": {
+            "type": "number",
+            "example": 0
+          },
+          "pinned": {
+            "description": "Fields controlled by the host or startup configuration.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pendingRestart": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "downloadEnabled",
+          "onDemand",
+          "timeoutMs",
+          "maxBytes",
+          "concurrency",
+          "archiveEnabled",
+          "archiveOutbound",
+          "archiveMaxBytes",
+          "retentionDays",
+          "pinned",
+          "pendingRestart"
         ]
       }
     }

@@ -69,6 +69,32 @@ describe('RoleCapabilityPolicy capability matrix — TEAM_LEADER / AGENT', () =>
 
     {
       capability:
+        ApiCapability.SESSION_RECOVER,
+
+      teamLeader:
+        true,
+
+      agent:
+        true,
+    },
+
+    {
+      capability:
+        ApiCapability.SESSION_PAIR,
+
+      /*
+       * Both Team Leaders and Agents may pair sessions within their tenant
+       * / assignment scope (QR code, session.qr WS feed, pairing code).
+       */
+      teamLeader:
+        true,
+
+      agent:
+        true,
+    },
+
+    {
+      capability:
         ApiCapability.SESSION_MANAGE,
 
       /*
@@ -204,6 +230,16 @@ describe('RoleCapabilityPolicy capability matrix — TEAM_LEADER / AGENT', () =>
         },
 
         [ApiCapability.CHAT_OPERATE]: {
+          teamLeader: true,
+          agent: true,
+        },
+
+        [ApiCapability.SESSION_RECOVER]: {
+          teamLeader: true,
+          agent: true,
+        },
+
+        [ApiCapability.SESSION_PAIR]: {
           teamLeader: true,
           agent: true,
         },

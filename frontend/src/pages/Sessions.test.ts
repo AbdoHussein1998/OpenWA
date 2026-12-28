@@ -836,3 +836,73 @@ test('recovery dialog offers Clear lock for delete when profile data is missing'
     globalThis.fetch = original;
   }
 });
+
+test('Review recovery stays visible for remote state and shows owner-fenced reason inside the dialog', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/api/sessions')) {
+      return Promise.resolve(jsonResponse([{ ...SESSION_TIMELOCKED, runtimeState: 'remote', engineLoaded: false }]));
+    }
+    if (url.endsWith('/recovery')) {
+      return Promise.resolve(jsonResponse({ eligible: false, result: 'OWNER_FENCED' }));
+    }
+    return original(input, init);
+  };
+  try {
+    renderSessions();
+    const card = (await rtl.screen.findByText('limited-bot')).closest('.session-card') as HTMLElement;
+    const review = rtl.within(card).getByRole('button', { name: /review recovery/i });
+    rtl.fireEvent.click(review);
+    await rtl.screen.findByText(/running on another node/i);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('stale Connected readout and Restart button clear when runtimeState becomes required', async () => {
+  const original = globalThis.fetch;
+  const rev = '1766840000000.' + 'b'.repeat(64);
+  let state: 'ready' | 'required' = 'ready';
+  globalThis.fetch = (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/api/sessions')) {
+      return Promise.resolve(jsonResponse([
+        state === 'required'
+          ? { ...SESSION_TIMELOCKED, runtimeState: 'required', engineLoaded: false }
+          : SESSION_TIMELOCKED,
+      ]));
+    }
+    if (url.endsWith('/runtime-status')) {
+      return Promise.resolve(jsonResponse({
+        state: 'connected',
+        checkedAt: new Date(Date.now() - 5000).toISOString(),
+        storedStatus: 'ready',
+        engineLoaded: true,
+        revision: rev,
+        supportedActions: ['refresh', 'restart'],
+      }));
+    }
+    if (url.endsWith('/recovery')) {
+      return Promise.resolve(jsonResponse({ eligible: false, result: 'RUNTIME_UNVERIFIED' }));
+    }
+    return original(input, init);
+  };
+  try {
+    renderSessions();
+    const card = (await rtl.screen.findByText('limited-bot')).closest('.session-card') as HTMLElement;
+    rtl.fireEvent.click(rtl.within(card).getByRole('button', { name: /refresh status/i }));
+    await rtl.within(card).findByRole('button', { name: /^restart$/i });
+    const status = await rtl.within(card).findByRole('status');
+    assert.match(status.textContent ?? '', /^Connected/);
+
+    // Trigger visibilitychange refresh with runtimeState now 'required'.
+    state = 'required';
+    document.dispatchEvent(new window.Event('visibilitychange'));
+    await rtl.within(card).findByText('Recovery required');
+    assert.equal(rtl.within(card).queryByRole('button', { name: /^restart$/i }), null);
+    assert.equal(rtl.within(card).getByRole('status').textContent?.trim(), '');
+  } finally {
+    globalThis.fetch = original;
+  }
+});

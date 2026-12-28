@@ -679,6 +679,22 @@ describe('WhatsAppWebJsAdapter.requestPairingCode readiness', () => {
     return adapter;
   };
 
+  it('only downloads a matching, non-ephemeral chat attachment through the media limiter', async () => {
+    const downloadMedia = jest.fn().mockResolvedValue({ data: 'YWJj', mimetype: 'image/jpeg' });
+    const row = { id: { _serialized: 'id' }, from: '42@c.us', hasMedia: true, downloadMedia };
+    const client = { eventsAttached: true, getMessageById: jest.fn().mockResolvedValue(row) };
+    const adapter = adapterWith(EngineStatus.READY, client);
+    await adapter.fetchChatAttachment(['43@c.us'], 'id');
+    await adapter.fetchChatAttachment(['42@c.us'], 'wrong-id');
+    client.getMessageById.mockResolvedValueOnce({ ...row, rawData: { isViewOnce: true } });
+    await adapter.fetchChatAttachment(['42@c.us'], 'id');
+    client.getMessageById.mockResolvedValueOnce({ ...row, isEphemeral: true });
+    await adapter.fetchChatAttachment(['42@c.us'], 'id');
+    expect(downloadMedia).not.toHaveBeenCalled();
+    await expect(adapter.fetchChatAttachment(['42@c.us'], 'id')).resolves.toMatchObject({ data: 'YWJj' });
+    expect(downloadMedia).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects with EngineNotReadyError while the client exists but its page does not', async () => {
     const client = clientBeforeItsPageExists();
     const adapter = adapterWith(EngineStatus.INITIALIZING, client);

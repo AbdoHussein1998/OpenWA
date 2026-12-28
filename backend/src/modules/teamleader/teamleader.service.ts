@@ -2352,10 +2352,10 @@ export class TeamLeaderService {
     return agent;
   }
 
-  /** Resolve the authenticated Agent identity. */
+  /** Resolve the authenticated Agent identity, including the owning Team Leader name. */
   async getAgentIdentity(
     agentId: string,
-  ): Promise<Agent> {
+  ): Promise<Agent & { teamLeaderName: string | null }> {
     const agent = await this.agentRepository.findOne({
       where: {
         id: agentId,
@@ -2366,7 +2366,20 @@ export class TeamLeaderService {
       throw new NotFoundException('Agent not found');
     }
 
-    return agent;
+    const teamLeader = await this.teamLeaderRepository.findOne({
+      where: {
+        id: agent.teamLeaderId,
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+
+    return {
+      ...agent,
+      teamLeaderName: teamLeader?.name ?? null,
+    };
   }
 
   /** Delete an Agent belonging to the authenticated Team Leader. */

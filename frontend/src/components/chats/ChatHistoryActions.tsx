@@ -58,12 +58,14 @@ export function ChatHistoryActions({
   const state = status.data;
   const now =
     (state?.serverNow ?? 0) + Math.max(0, clock - status.dataUpdatedAt);
-  const lastDeadline=useRef(0);
-  useEffect(()=>{
-    const deadline= Math.min(...[state?.olderUntil,state?.refetchUntil].filter((v):v is number=>!!v&&v>now));
-    if(lastDeadline.current && now>=lastDeadline.current) void status.refetch();
-    lastDeadline.current=Number.isFinite(deadline)?deadline:0;
-  },[now,state]);
+  const lastDeadline = useRef(0);
+  useEffect(() => {
+    const deadline = Math.min(
+      ...[state?.olderUntil, state?.refetchUntil].filter((v): v is number => !!v && v > now),
+    );
+    if (lastDeadline.current && now >= lastDeadline.current) void status.refetch();
+    lastDeadline.current = Number.isFinite(deadline) ? deadline : 0;
+  }, [now, state, status]);
   const older = countdown((state?.olderUntil ?? 0) - now);
   const refresh = countdown((state?.refetchUntil ?? 0) - now);
   useEffect(() => {
@@ -123,9 +125,10 @@ export function ChatHistoryActions({
   });
   useLayoutEffect(() => {
     const saved = anchor.current;
-    if (saved && container.current?.contains(saved.element)) {
-      container.current.scrollTop +=
-        saved.element.getBoundingClientRect().top - saved.top;
+    const host = container.current;
+    if (saved && host?.contains(saved.element)) {
+      const delta = saved.element.getBoundingClientRect().top - saved.top;
+      if (delta !== 0) host.scrollBy(0, delta);
     }
     anchor.current = null;
   });

@@ -1,3 +1,15 @@
+.infrastructure-page #infra-media { margin-block-start: var(--infra-gap); }
+.infrastructure-page .media-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 1rem;
+}
+.infrastructure-page .media-settings > div { background: var(--infra-subtle); border-radius: 8px; padding: .8rem; }
+.infrastructure-page .media-settings .toggle-info label { font-size: .875rem; font-weight: 600; }
+.infrastructure-page .media-settings .media-confirm { display: flex; gap: .5rem; align-items: start; font-size: .83rem; }
+.infrastructure-page .media-settings .media-confirm input { flex: none; }
+.infrastructure-page #infra-media .media-hint { font-size: .8rem; color: var(--text-secondary); margin: .6rem 0; }
+
 /* Infrastructure page: local design tokens extend the application's existing theme. */
 .infrastructure-page {
   --infra-gap: .75rem;

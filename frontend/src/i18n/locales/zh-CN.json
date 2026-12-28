@@ -155,7 +155,14 @@
     "refresh": "刷新",
     "errorGeneric": "发生错误",
     "unknownError": "未知错误",
-    "retry": "重试"
+    "retry": "重试",
+    "skipToContent": "跳转到主要内容",
+    "openMenu": "打开导航菜单",
+    "closeMenu": "关闭导航菜单",
+    "navigation": "主导航",
+    "openStandalone": "在新标签页中打开",
+    "copy": "复制",
+    "copied": "已复制"
   },
   "theme": {
     "light": "浅色",
@@ -274,7 +281,9 @@
       "send": "发送消息失败",
       "react": "回应消息失败",
       "delete": "删除消息失败",
-      "fileTooLarge": "文件过大（最大 18 MB）"
+      "fileTooLarge": "文件过大（最大 18 MB）",
+      "loadTemplates": "无法加载模板",
+      "sendFailedRestore": "消息发送失败。您的草稿已保留，可编辑或重新发送。"
     },
     "loadMessagesError": "无法加载消息。请检查服务器日志。",
     "messageStatus": {
@@ -283,6 +292,31 @@
       "delivered": "已送达",
       "read": "已读",
       "failed": "发送失败"
+    },
+    "removeAttachment": "移除附件",
+    "cancelReply": "取消回复",
+    "loadingTemplates": "正在加载模板…",
+    "noTemplates": "暂无可用模板",
+    "templates": {
+      "title": "模板",
+      "searchPlaceholder": "搜索模板…",
+      "noMatches": "没有匹配的模板。",
+      "varCount": "{{count}} 个变量",
+      "selected": "已保存模板",
+      "useEditable": "转为可编辑文本",
+      "variablePlaceholder": "值",
+      "preview": "模板预览",
+      "send": "发送模板",
+      "incompatibleShort": "请先清除附件或回复，再使用已保存模板。",
+      "replaceDraftConfirm": "要用此模板文本替换现有草稿吗？",
+      "cancelRestoresDraft": "已保留您现有的草稿。取消后将原样恢复。",
+      "draftPreservedNotice": "已保留您之前的草稿。",
+      "restoreDraft": "恢复之前的草稿",
+      "missingVariables": "发送前请填写所有模板占位符：{{vars}}",
+      "quotaReached": "已达到模板发送上限",
+      "quotaRetry": "已使用 {{used}} / {{limit}}。请在约 {{retryAfter}} 后重试。",
+      "quotaUsage": "在过去 24 小时滚动窗口内已使用 {{used}} / {{limit}} 次模板发送。",
+      "quotaRetryShort": "请在约 {{retryAfter}} 后重试。"
     }
   },
   "errorBoundary": {
@@ -301,7 +335,12 @@
     "help": "需要帮助？",
     "viewDocs": "查看文档",
     "footer": "由 Yudhi Armyndharis 和 OpenWA 社区用 ❤️ 打造",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "rememberMe": "在此设备上记住我",
+    "rememberHint": "在共享设备上请勿勾选，以便关闭标签页时清除密钥。",
+    "offlineHint": "请检查网络连接和网关可用性，然后重试。",
+    "embedSessionNote": "嵌入会话仅保存在内存中，关闭或刷新此框架后即会清除。",
+    "sessionExpired": "您的会话已过期或已被撤销。请输入 API 密钥重新登录。"
   },
   "dashboard": {
     "title": "仪表盘",
@@ -342,7 +381,11 @@
       "messages": "消息",
       "empty": "此期间没有消息活动。",
       "error": "无法加载消息分析数据。请检查服务器日志。"
-    }
+    },
+    "disconnectConfirmTitle": "断开会话连接？",
+    "disconnectConfirmBody": "这将停止 {{name}} 并结束其活动的 WhatsApp 连接。",
+    "disconnectSuccess": "已断开 {{name}}。",
+    "disconnectError": "断开会话失败"
   },
   "sessionStatus": {
     "created": "新建",
@@ -365,7 +408,10 @@
       "all": "所有状态",
       "active": "活跃（已连接）",
       "inactive": "非活跃",
-      "connecting": "正在连接"
+      "connecting": "正在连接",
+      "assignmentAll": "全部分配",
+      "assigned": "已分配",
+      "unassigned": "未分配"
     },
     "empty": {
       "title": "未找到会话",
@@ -425,7 +471,8 @@
       "reconnect": "重新连接",
       "unlink": "取消关联",
       "delete": "删除",
-      "killStuck": "终止卡死会话"
+      "killStuck": "终止卡死会话",
+      "manageAssignment": "管理分配"
     },
     "toasts": {
       "readyTitle": "会话就绪",
@@ -493,6 +540,16 @@
       "tos_block": "被 WhatsApp 封禁",
       "proxy_block": "连接被阻止",
       "until": "至 {{date}}"
+    },
+    "assignment": {
+      "teamLabel": "团队",
+      "confirmAgent": "分配代理",
+      "confirmOwner": "转移所有权"
+    },
+    "summary": {
+      "ariaLabel": "会话概览筛选器",
+      "connected": "已连接会话",
+      "connectedHint": "可正常收发消息"
     }
   },
   "webhooks": {
@@ -621,7 +678,8 @@
       "deleteFailed": "删除模板失败：{{message}}",
       "copied": "已复制模板名称"
     },
-    "sessionSelect": "会话"
+    "sessionSelect": "会话",
+    "new": "创建模板"
   },
   "apiKeys": {
     "title": "API 密钥",
@@ -799,6 +857,27 @@
     }
   },
   "infrastructure": {
+    "media": {
+      "title": "聊天媒体",
+      "hint": "保存配置并重启服务器后，更改将应用于所有会话。",
+      "downloadEnabled": "下载收到的媒体",
+      "downloadEnabledHint": "收到新消息时下载附件。",
+      "onDemand": "点击加载缺失的媒体",
+      "onDemandHint": "需启用下载并连接 WhatsApp Web。旧文件可能已无法获取。",
+      "timeoutMs": "超时（秒）",
+      "concurrency": "并行下载数",
+      "maxBytes": "下载和发送的单个文件上限 (MiB)",
+      "archiveEnabled": "归档聊天媒体",
+      "archiveEnabledHint": "在所选存储中额外保留一份副本，会占用更多空间。",
+      "archiveOutbound": "包括已发送的媒体",
+      "archiveOutboundHint": "需开启归档且文件数据可用。",
+      "archiveMaxBytes": "归档文件上限 (MiB)",
+      "retentionDays": "保留天数",
+      "retentionHint": "0 表示永久保留。期限从消息日期开始计算，停用归档后仍有效。消息记录会保留。",
+      "confirm": "我确认重启后可以删除较早的归档文件。",
+      "pinned": "由启动配置管理",
+      "invalid": "请检查媒体设置并确认缩短保留期限。"
+    },
     "title": "基础设施",
     "subtitle": "配置服务器、数据库、缓存、存储和引擎设置",
     "saveConfig": "保存配置",
@@ -1224,6 +1303,15 @@
     "unknownAssignment": "Managed proxy names and capacity are estimates from the latest inventory. The server checks capacity and compatibility atomically.",
     "estimatedNewSlots": "Estimated new slots",
     "tracking": "Tracking operation. Completion is reported by the server.",
-    "unverifiedLocalHint": "已启用未验证的本地模式：可以部署/分配未经测试的代理，并在没有签名网络证据的情况下启动已分配的 Chromium 或 Baileys 会话。请勿在生产环境中使用。"
+    "unverifiedLocalHint": "已启用未验证的本地模式：可以部署/分配未经测试的代理，并在没有签名网络证据的情况下启动已分配的 Chromium 或 Baileys 会话。请勿在生产环境中使用。",
+    "assignProxy": "分配代理服务器",
+    "reassign": "重新分配代理",
+    "checkProxy": "检查代理",
+    "selectedSessionContext": "请求的会话：",
+    "returnToSessions": "返回会话列表"
+  },
+  "agent": {
+    "title": "代理",
+    "sessionDetailsToggle": "会话详情"
   }
 }

@@ -155,7 +155,14 @@
     "refresh": "Actualiser",
     "errorGeneric": "Une erreur est survenue",
     "unknownError": "Erreur inconnue",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "skipToContent": "Aller au contenu principal",
+    "openMenu": "Ouvrir le menu de navigation",
+    "closeMenu": "Fermer le menu de navigation",
+    "navigation": "Navigation principale",
+    "openStandalone": "Ouvrir dans un nouvel onglet",
+    "copy": "Copier",
+    "copied": "Copié"
   },
   "theme": {
     "light": "Clair",
@@ -274,7 +281,9 @@
       "send": "Échec de l'envoi du message",
       "react": "Échec de la réaction au message",
       "delete": "Échec de la suppression du message",
-      "fileTooLarge": "Le fichier est trop volumineux (max 18 Mo)"
+      "fileTooLarge": "Le fichier est trop volumineux (max 18 Mo)",
+      "loadTemplates": "Impossible de charger les modèles",
+      "sendFailedRestore": "L’envoi du message a échoué. Votre brouillon est conservé pour être modifié ou renvoyé."
     },
     "loadMessagesError": "Impossible de charger les messages. Vérifiez les journaux du serveur.",
     "messageStatus": {
@@ -283,6 +292,31 @@
       "delivered": "Remis",
       "read": "Lu",
       "failed": "Échec"
+    },
+    "removeAttachment": "Supprimer la pièce jointe",
+    "cancelReply": "Annuler la réponse",
+    "loadingTemplates": "Chargement des modèles…",
+    "noTemplates": "Aucun modèle disponible",
+    "templates": {
+      "title": "Modèles",
+      "searchPlaceholder": "Rechercher des modèles…",
+      "noMatches": "Aucun modèle ne correspond à votre recherche.",
+      "varCount": "{{count}} var.",
+      "selected": "Modèle enregistré",
+      "useEditable": "Utiliser comme texte modifiable",
+      "variablePlaceholder": "Valeur",
+      "preview": "Aperçu du modèle",
+      "send": "Envoyer le modèle",
+      "incompatibleShort": "Retirez la pièce jointe ou la réponse pour utiliser un modèle enregistré.",
+      "replaceDraftConfirm": "Remplacer votre brouillon actuel par le texte de ce modèle ?",
+      "cancelRestoresDraft": "Votre brouillon actuel est conservé. Annuler le restaure tel quel.",
+      "draftPreservedNotice": "Votre brouillon précédent a été conservé.",
+      "restoreDraft": "Restaurer le brouillon précédent",
+      "missingVariables": "Renseignez toutes les variables du modèle avant l’envoi : {{vars}}",
+      "quotaReached": "Limite d’envoi de modèles atteinte",
+      "quotaRetry": "{{used}} sur {{limit}} utilisés. Réessayez dans environ {{retryAfter}}.",
+      "quotaUsage": "{{used}} sur {{limit}} envois de modèles utilisés sur les dernières 24 heures.",
+      "quotaRetryShort": "Réessayez dans environ {{retryAfter}}."
     }
   },
   "errorBoundary": {
@@ -301,7 +335,12 @@
     "help": "Besoin d'aide ?",
     "viewDocs": "Voir la documentation",
     "footer": "Fait avec ❤️ par Yudhi Armyndharis et la communauté OpenWA",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "rememberMe": "Se souvenir de moi sur cet appareil",
+    "rememberHint": "Laissez décoché sur les ordinateurs partagés afin d’effacer la clé à la fermeture de l’onglet.",
+    "offlineHint": "Vérifiez votre connexion réseau et la disponibilité de la passerelle, puis réessayez.",
+    "embedSessionNote": "Les sessions intégrées restent en mémoire uniquement et sont effacées à la fermeture ou au rechargement.",
+    "sessionExpired": "Votre session a expiré ou a été révoquée. Saisissez votre clé API pour vous reconnecter."
   },
   "dashboard": {
     "title": "Tableau de bord",
@@ -342,7 +381,11 @@
       "messages": "Messages",
       "empty": "Aucune activité de message sur cette période.",
       "error": "Impossible de charger les statistiques des messages. Vérifiez les journaux du serveur."
-    }
+    },
+    "disconnectConfirmTitle": "Déconnecter la session ?",
+    "disconnectConfirmBody": "Cela arrêtera {{name}} et mettra fin à sa connexion WhatsApp active.",
+    "disconnectSuccess": "{{name}} déconnecté.",
+    "disconnectError": "Échec de la déconnexion de la session"
   },
   "sessionStatus": {
     "created": "Nouveau",
@@ -365,7 +408,10 @@
       "all": "Tous les statuts",
       "active": "Actif (Connecté)",
       "inactive": "Inactif",
-      "connecting": "Connexion en cours"
+      "connecting": "Connexion en cours",
+      "assignmentAll": "Toutes les attributions",
+      "assigned": "Attribuées",
+      "unassigned": "Non attribuées"
     },
     "empty": {
       "title": "Aucune session trouvée",
@@ -425,7 +471,8 @@
       "reconnect": "Reconnecter",
       "unlink": "Dissocier",
       "delete": "Supprimer",
-      "killStuck": "Arrêter (bloquée)"
+      "killStuck": "Arrêter (bloquée)",
+      "manageAssignment": "Gérer l’attribution"
     },
     "toasts": {
       "readyTitle": "Session prête",
@@ -493,6 +540,16 @@
       "tos_block": "Bloqué par WhatsApp",
       "proxy_block": "Connexion bloquée",
       "until": "jusqu'au {{date}}"
+    },
+    "assignment": {
+      "teamLabel": "Équipe",
+      "confirmAgent": "Attribuer un agent",
+      "confirmOwner": "Transférer la propriété"
+    },
+    "summary": {
+      "ariaLabel": "Filtres d’aperçu des sessions",
+      "connected": "Sessions connectées",
+      "connectedHint": "Prêtes à envoyer et recevoir"
     }
   },
   "webhooks": {
@@ -621,7 +678,8 @@
       "deleteFailed": "Échec de la suppression du template : {{message}}",
       "copied": "Nom du template copié"
     },
-    "sessionSelect": "Session"
+    "sessionSelect": "Session",
+    "new": "Créer un modèle"
   },
   "apiKeys": {
     "title": "Clés API",
@@ -799,6 +857,27 @@
     }
   },
   "infrastructure": {
+    "media": {
+      "title": "Médias des conversations",
+      "hint": "Enregistrez et redémarrez le serveur pour appliquer les changements à toutes les sessions.",
+      "downloadEnabled": "Télécharger les médias reçus",
+      "downloadEnabledHint": "Télécharger les pièces jointes des nouveaux messages.",
+      "onDemand": "Charger les médias manquants au clic",
+      "onDemandHint": "Nécessite les téléchargements et une session WhatsApp Web connectée. Certains fichiers anciens peuvent être indisponibles.",
+      "timeoutMs": "Délai (secondes)",
+      "concurrency": "Téléchargements simultanés",
+      "maxBytes": "Limite par fichier en réception et envoi (Mio)",
+      "archiveEnabled": "Archiver les médias",
+      "archiveEnabledHint": "Une copie supplémentaire dans le stockage configuré utilise plus d’espace.",
+      "archiveOutbound": "Inclure les médias envoyés",
+      "archiveOutboundHint": "Nécessite l’archivage et des données accessibles.",
+      "archiveMaxBytes": "Limite par fichier archivé (Mio)",
+      "retentionDays": "Conservation (jours)",
+      "retentionHint": "0 signifie sans limite. Le délai court dès la date du message même si l’archivage est désactivé. Les messages restent disponibles.",
+      "confirm": "J’autorise la suppression des anciennes archives après redémarrage.",
+      "pinned": "Défini au démarrage",
+      "invalid": "Vérifiez les champs et confirmez la réduction de la durée."
+    },
     "title": "Infrastructure",
     "subtitle": "Configurez les paramètres du serveur, de la base de données, du cache, du stockage et du moteur",
     "saveConfig": "Enregistrer la configuration",
@@ -1224,6 +1303,15 @@
     "unknownAssignment": "Managed proxy names and capacity are estimates from the latest inventory. The server checks capacity and compatibility atomically.",
     "estimatedNewSlots": "Estimated new slots",
     "tracking": "Tracking operation. Completion is reported by the server.",
-    "unverifiedLocalHint": "Le mode local non vérifié est activé : les proxys non testés peuvent être déployés/attribués et les sessions Chromium ou Baileys attribuées peuvent démarrer sans preuve réseau signée. Ne pas utiliser en production."
+    "unverifiedLocalHint": "Le mode local non vérifié est activé : les proxys non testés peuvent être déployés/attribués et les sessions Chromium ou Baileys attribuées peuvent démarrer sans preuve réseau signée. Ne pas utiliser en production.",
+    "assignProxy": "Attribuer un proxy",
+    "reassign": "Réattribuer le proxy",
+    "checkProxy": "Vérifier le proxy",
+    "selectedSessionContext": "Session demandée :",
+    "returnToSessions": "Retour aux sessions"
+  },
+  "agent": {
+    "title": "Agent",
+    "sessionDetailsToggle": "Détails de la session"
   }
 }

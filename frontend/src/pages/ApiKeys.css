@@ -264,7 +264,7 @@
   color: var(--error-text);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .api-keys-page {
     padding: 1rem;
   }

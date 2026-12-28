@@ -98,6 +98,7 @@ const OMITTED_MEDIA_MESSAGE_2: ChatMessage = {
 /** The per-message media route the omitted marker sends the viewer to. */
 const mediaPathFor = (waMessageId: string): string =>
   `/api/sessions/${SESSION.id}/messages/${encodeURIComponent(CHAT.id)}/${encodeURIComponent(waMessageId)}/media`;
+let loadOnDemand = false;
 const MEDIA_PATH = mediaPathFor(OMITTED_MEDIA_MESSAGE.waMessageId as string);
 const MEDIA_PATH_2 = mediaPathFor(OMITTED_MEDIA_MESSAGE_2.waMessageId as string);
 
@@ -187,6 +188,9 @@ function installFetchStub(): void {
       return Promise.resolve(jsonResponse([CONTACT]));
     }
     if ((path.endsWith("/window") || path.endsWith("/window/fill"))) {
+      if (loadOnDemand) return Promise.resolve(jsonResponse({ messages: [
+        { ...OMITTED_MEDIA_MESSAGE, metadata: { media: { mimetype: '', omitted: true, onDemand: true } } },
+      ] }));
       return Promise.resolve(
         jsonResponse({ messages: [DB_MESSAGE, OMITTED_MEDIA_MESSAGE, OMITTED_MEDIA_MESSAGE_2], oldestCursor: DB_MESSAGE.id, total: 3 }),
       );
@@ -195,6 +199,9 @@ function installFetchStub(): void {
     if(path.endsWith('/history-actions/refetch')) return Promise.resolve(jsonResponse({messages:[DB_MESSAGE],oldestCursor:DB_MESSAGE.id}));
     if(path.endsWith('/history-actions')) return Promise.resolve(jsonResponse({ready:true,remaining:3,serverNow:Date.now(),refetchUntil:0,olderUntil:0}));
     // The media route answers bytes, not JSON — Content-Disposition: attachment.
+    if (method === 'POST' && path === MEDIA_PATH) {
+      return Promise.resolve(new Response('jpeg-bytes', { headers: { 'Content-Type': 'image/jpeg' } }));
+    }
     if (method === 'GET' && (path === MEDIA_PATH || path === MEDIA_PATH_2)) {
       const bytes = () => new Response(new Blob(['jpeg-bytes']), { status: 200 });
       const gate = mediaGates.get(path);
@@ -261,7 +268,7 @@ afterEach(() => {
   mediaGates.clear();
 });
 
-function renderChats(): { container: HTMLElement } {
+function renderChats(): { container: HTMLElement; unmount: () => void } {
   // Small gcTime so the QueryClient's garbage-collection timers don't hold the test process open.
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 1_000 } } });
   return rtl.render(
@@ -554,6 +561,27 @@ test('two media downloads in flight do not clobber each other', async () => {
     true,
     "B's download was still open — A settling must not re-enable it",
   );
+});
+
+test('opt-in missing image loads inline on click and releases its URL on exit', async () => {
+  resetFetchCalls();
+  loadOnDemand = true;
+  const revoked: string[] = [];
+  URL.createObjectURL = () => 'blob:recovered';
+  URL.revokeObjectURL = url => { revoked.push(url); };
+  try {
+    const { container, unmount } = renderChats();
+    rtl.fireEvent.click(await rtl.screen.findByText('Alice'));
+    const button = await rtl.screen.findByRole('button', { name: 'Media' });
+    assert.equal(countFetchCalls('POST', MEDIA_PATH), 0);
+    rtl.fireEvent.click(button);
+    await rtl.waitFor(() => assert.ok(container.querySelector('img[src="blob:recovered"]')));
+    assert.equal(countFetchCalls('POST', MEDIA_PATH), 1);
+    unmount();
+    assert.deepEqual(revoked, ['blob:recovered']);
+  } finally {
+    loadOnDemand = false;
+  }
 });
 
 test('manual actions retain older rows across refetch', async()=>{

@@ -1632,8 +1632,10 @@ describe('API key management, provisioning and bootstrap', () => {
 
       const allowed = [
         ApiCapability.SESSION_READ,
+        ApiCapability.SESSION_RECOVER,
         ApiCapability.SESSION_START,
         ApiCapability.SESSION_SHUTDOWN,
+        ApiCapability.SESSION_PAIR,
         ApiCapability.CHAT_READ,
         ApiCapability.CHAT_OPERATE,
         ApiCapability.MESSAGE_SEND,
@@ -1669,8 +1671,10 @@ describe('API key management, provisioning and bootstrap', () => {
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.SESSION_CREATE)).toBe(true);
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.SESSION_MANAGE)).toBe(true);
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.SESSION_CONFIGURE)).toBe(true);
+      expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.SESSION_RECOVER)).toBe(true);
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.SESSION_START)).toBe(true);
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.SESSION_SHUTDOWN)).toBe(true);
+      expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.SESSION_PAIR)).toBe(true);
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.TEMPLATE_READ)).toBe(true);
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.TEMPLATE_MANAGE)).toBe(true);
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.TEAM_MANAGE)).toBe(true);
@@ -1692,7 +1696,9 @@ describe('API key management, provisioning and bootstrap', () => {
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.CHAT_READ)).toBe(true);
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.PRINCIPAL_READ)).toBe(true);
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.PRINCIPAL_MANAGE)).toBe(false);
+      expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.SESSION_RECOVER)).toBe(false);
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.SESSION_START)).toBe(false);
+      expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.SESSION_PAIR)).toBe(false);
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.MESSAGE_SEND)).toBe(false);
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.TEMPLATE_READ)).toBe(false);
     });
@@ -1702,6 +1708,7 @@ describe('API key management, provisioning and bootstrap', () => {
 
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.SESSION_START)).toBe(true);
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.SESSION_SHUTDOWN)).toBe(true);
+      expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.SESSION_PAIR)).toBe(true);
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.WEBHOOK_MANAGE)).toBe(true);
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.TEMPLATE_READ)).toBe(true);
       expect(RoleCapabilityPolicy.hasCapability(key, ApiCapability.TEMPLATE_MANAGE)).toBe(true);

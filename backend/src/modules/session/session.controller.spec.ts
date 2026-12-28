@@ -50,6 +50,9 @@ import type {
   ApiKey,
 } from '../auth/entities/api-key.entity';
 
+import { REQUIRED_CAPABILITY_KEY } from '../auth/decorators/capability.decorator';
+import { ApiCapability } from '../auth/capabilities/api-capability';
+
 /**
  * Produce a complete enough API-key fixture for controller-unit tests.
  *
@@ -1504,6 +1507,15 @@ describe('SessionController runtime status and restart', () => {
     expect((operator as { revision?: string }).revision).toBeUndefined();
     expect(restarts.review).not.toHaveBeenCalled();
 
+    const teamLeader = await ctrl.runtimeStatus('sess-1', { id: 'tl-1', role: 'team_leader' } as never);
+    expect(teamLeader).toMatchObject({ state: 'connected', supportedActions: ['refresh', 'review_recovery'] });
+    expect((teamLeader as { revision?: string }).revision).toBeUndefined();
+
+    const agent = await ctrl.runtimeStatus('sess-1', { id: 'ag-1', role: 'agent' } as never);
+    expect(agent).toMatchObject({ state: 'connected', supportedActions: ['refresh', 'review_recovery'] });
+    expect((agent as { revision?: string }).revision).toBeUndefined();
+    expect(restarts.review).not.toHaveBeenCalled();
+
     const admin = await ctrl.runtimeStatus('sess-1', { id: 'ad-1', role: 'admin' } as never);
     expect(admin).toMatchObject({ state: 'connected', revision: '123.' + 'a'.repeat(64), supportedActions: ['refresh', 'restart', 'review_recovery'] });
     expect(restarts.review).toHaveBeenCalledWith('sess-1', 'ad-1');
@@ -1521,6 +1533,13 @@ describe('SessionController runtime status and restart', () => {
       ctrl.restart('sess-1', { id: 'ad-1', role: 'admin' } as never, { requestId: 'r', revision: 'v' }, res as never),
     ).rejects.toBeInstanceOf(HttpException);
     expect(res.setHeader).toHaveBeenCalledWith('Retry-After', expect.stringMatching(/^[1-9][0-9]*$/));
+  });
+
+  it('requires SESSION_PAIR for pairing endpoints and keeps SESSION_MANAGE on delete', () => {
+    const proto = SessionControllerClass.prototype as unknown as Record<string, object>;
+    expect(Reflect.getMetadata(REQUIRED_CAPABILITY_KEY, proto.getQRCode)).toBe(ApiCapability.SESSION_PAIR);
+    expect(Reflect.getMetadata(REQUIRED_CAPABILITY_KEY, proto.requestPairingCode)).toBe(ApiCapability.SESSION_PAIR);
+    expect(Reflect.getMetadata(REQUIRED_CAPABILITY_KEY, proto.delete)).toBe(ApiCapability.SESSION_MANAGE);
   });
 });
 

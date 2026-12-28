@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { sessionApi } from '../services/api';
 import { useToast } from '../hooks/useToast';
 import { createRequestQueue } from '../utils/requestQueue';
@@ -120,14 +120,16 @@ export function useMarkChatRead(
     errorTitleRef.current = errorTitle;
   }, [errorTitle]);
 
-  const markReadCoalescer = useMemo(() => {
+  const coalescerRef = useRef<ReturnType<typeof createTrailingCoalescer<string>> | null>(null);
+
+  useEffect(() => {
     if (!sessionId) {
-      return null;
+      coalescerRef.current = null;
+      return;
     }
 
     const currentSessionId = sessionId;
-
-    return createTrailingCoalescer<string>(
+    const coalescer = createTrailingCoalescer<string>(
       chatId => {
         void markChatReadQueue
           .enqueue(() =>
@@ -150,35 +152,25 @@ export function useMarkChatRead(
       },
       MARK_READ_DEBOUNCE_MS,
     );
+
+    coalescerRef.current = coalescer;
+
+    return () => {
+      coalescer.flush();
+      if (coalescerRef.current === coalescer) {
+        coalescerRef.current = null;
+      }
+    };
   }, [sessionId]);
 
   /**
    * Calling markChatRead only schedules/coalesces the operation. No network
    * request happens directly from the caller.
    */
-  const markChatRead = useCallback(
-    (chatId: string) => {
-      if (!chatId || !markReadCoalescer) {
-        return;
-      }
-
-      markReadCoalescer.call(chatId);
-    },
-    [markReadCoalescer],
-  );
-
-  /**
-   * Important: flush the pending trailing request for THIS session when its
-   * coalescer is replaced/unmounted. The callback captured the old sessionId,
-   * so the flushed request still belongs to the session being left.
-   *
-   * We do NOT clear the global queue here because another page may be using it.
-   */
-  useEffect(() => {
-    return () => {
-      markReadCoalescer?.flush();
-    };
-  }, [markReadCoalescer]);
+  const markChatRead = useCallback((chatId: string) => {
+    if (!chatId) return;
+    coalescerRef.current?.call(chatId);
+  }, []);
 
   return {
     markChatRead,

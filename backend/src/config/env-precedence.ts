@@ -28,9 +28,7 @@ export const BLANK_SHADOWED_ENV_KEYS: string[] = [
   'BROWSER_TYPE',
   'BROWSER_EXECUTABLE_PATH',
   'BROWSER_PROFILE_BASE_PATH',
-  // Inbound-media knobs. Not dashboard-managed, but every blank compose forward must be cleared or
-  // the empty value shadows .env / data/.env.generated — which is why the gate above requires an
-  // entry for each one.
+  // Blank compose forwards must not shadow dashboard-managed media settings.
   'MESSAGE_LIST_INLINE_MEDIA_BUDGET_BYTES',
   'MEDIA_DOWNLOAD_ENABLED',
   'MEDIA_DOWNLOAD_MAX_BYTES',

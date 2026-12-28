@@ -155,7 +155,14 @@
     "refresh": "Yenile",
     "errorGeneric": "Bir hata oluştu",
     "unknownError": "Bilinmeyen hata",
-    "retry": "Yeniden Dene"
+    "retry": "Yeniden Dene",
+    "skipToContent": "Ana içeriğe geç",
+    "openMenu": "Gezinme menüsünü aç",
+    "closeMenu": "Gezinme menüsünü kapat",
+    "navigation": "Ana gezinme",
+    "openStandalone": "Yeni sekmede aç",
+    "copy": "Kopyala",
+    "copied": "Kopyalandı"
   },
   "theme": {
     "light": "Açık",
@@ -274,7 +281,9 @@
       "send": "Mesaj gönderilemedi",
       "react": "Mesaja tepki verilemedi",
       "delete": "Mesaj silinemedi",
-      "fileTooLarge": "Dosya çok büyük (maks 18 MB)"
+      "fileTooLarge": "Dosya çok büyük (maks 18 MB)",
+      "loadTemplates": "Şablonlar yüklenemedi",
+      "sendFailedRestore": "Mesaj gönderilemedi. Taslağınız düzenlemek veya yeniden göndermek üzere kaydedildi."
     },
     "loadMessagesError": "Mesajlar yüklenemedi. Sunucu kayıtlarını kontrol edin.",
     "messageStatus": {
@@ -283,6 +292,31 @@
       "delivered": "İletildi",
       "read": "Okundu",
       "failed": "Başarısız"
+    },
+    "removeAttachment": "Eki kaldır",
+    "cancelReply": "Yanıtı iptal et",
+    "loadingTemplates": "Şablonlar yükleniyor…",
+    "noTemplates": "Kullanılabilir şablon yok",
+    "templates": {
+      "title": "Şablonlar",
+      "searchPlaceholder": "Şablon ara…",
+      "noMatches": "Aramanızla eşleşen şablon yok.",
+      "varCount": "{{count}} değ.",
+      "selected": "Kayıtlı şablon",
+      "useEditable": "Düzenlenebilir metin olarak kullan",
+      "variablePlaceholder": "Değer",
+      "preview": "Şablon önizlemesi",
+      "send": "Şablon gönder",
+      "incompatibleShort": "Kayıtlı şablon kullanmak için eki veya yanıtı temizleyin.",
+      "replaceDraftConfirm": "Mevcut taslağınız bu şablon metniyle değiştirilsin mi?",
+      "cancelRestoresDraft": "Mevcut taslağınız saklandı. İptal, değişikliğe uğramadan geri yükler.",
+      "draftPreservedNotice": "Önceki taslağınız korundu.",
+      "restoreDraft": "Önceki taslağı geri yükle",
+      "missingVariables": "Göndermeden önce tüm şablon yer tutucularını doldurun: {{vars}}",
+      "quotaReached": "Şablon gönderim sınırına ulaşıldı",
+      "quotaRetry": "{{limit}} üzerinden {{used}} kullanıldı. Yaklaşık {{retryAfter}} sonra tekrar deneyin.",
+      "quotaUsage": "Son 24 saat içinde {{limit}} kayıtlı şablon gönderiminden {{used}} tanesi kullanıldı.",
+      "quotaRetryShort": "Yaklaşık {{retryAfter}} sonra yeniden deneyin."
     }
   },
   "errorBoundary": {
@@ -301,7 +335,12 @@
     "help": "Yardıma mı ihtiyacınız var?",
     "viewDocs": "Dokümantasyonu Görüntüle",
     "footer": "Yudhi Armyndharis ve OpenWA Topluluğu tarafından ❤️ ile yapılmıştır",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "rememberMe": "Bu cihazda beni hatırla",
+    "rememberHint": "Paylaşılan bilgisayarlarda sekmeyi kapattığınızda anahtarın silinmesi için işaretlemeyin.",
+    "offlineHint": "Ağ bağlantınızı ve ağ geçidinin erişilebilirliğini kontrol edip tekrar deneyin.",
+    "embedSessionNote": "Gömülü oturumlar yalnızca bellekte tutulur ve bu çerçeve kapatıldığında veya yenilendiğinde silinir.",
+    "sessionExpired": "Oturumunuzun süresi doldu veya iptal edildi. Tekrar giriş yapmak için API anahtarınızı girin."
   },
   "dashboard": {
     "title": "Kontrol Paneli",
@@ -342,7 +381,11 @@
       "messages": "Mesajlar",
       "empty": "Bu dönemde mesaj aktivitesi bulunamadı.",
       "error": "Mesaj analitiği yüklenemedi. Sunucu kayıtlarını kontrol edin."
-    }
+    },
+    "disconnectConfirmTitle": "Oturum bağlantısı kesilsin mi?",
+    "disconnectConfirmBody": "Bu işlem {{name}} oturumunu durdurur ve etkin WhatsApp bağlantısını sonlandırır.",
+    "disconnectSuccess": "{{name}} bağlantısı kesildi.",
+    "disconnectError": "Oturum bağlantısı kesilemedi"
   },
   "sessionStatus": {
     "created": "Yeni",
@@ -365,7 +408,10 @@
       "all": "Tüm Durumlar",
       "active": "Aktif (Bağlı)",
       "inactive": "Devre Dışı",
-      "connecting": "Bağlanıyor"
+      "connecting": "Bağlanıyor",
+      "assignmentAll": "Tüm atamalar",
+      "assigned": "Atandı",
+      "unassigned": "Atanmamış"
     },
     "empty": {
       "title": "Oturum bulunamadı",
@@ -429,7 +475,8 @@
       "reconnect": "Yeniden Bağlan",
       "unlink": "Bağlantıyı Kaldır",
       "delete": "Sil",
-      "killStuck": "Takılanı Sonlandır"
+      "killStuck": "Takılanı Sonlandır",
+      "manageAssignment": "Atamayı yönet"
     },
     "toasts": {
       "readyTitle": "Oturum Hazır",
@@ -493,6 +540,16 @@
       "tos_block": "WhatsApp tarafından engellendi",
       "proxy_block": "Bağlantı engellendi",
       "until": "{{date}} tarihine kadar"
+    },
+    "assignment": {
+      "teamLabel": "Ekip",
+      "confirmAgent": "Temsilci ata",
+      "confirmOwner": "Sahipliği aktar"
+    },
+    "summary": {
+      "ariaLabel": "Oturum özeti filtreleri",
+      "connected": "Bağlı oturumlar",
+      "connectedHint": "Göndermeye ve almaya hazır"
     }
   },
   "webhooks": {
@@ -621,7 +678,8 @@
       "deleteFailed": "Şablon silinemedi: {{message}}",
       "copied": "Şablon adı kopyalandı"
     },
-    "sessionSelect": "Oturum"
+    "sessionSelect": "Oturum",
+    "new": "Şablon oluştur"
   },
   "apiKeys": {
     "title": "API Anahtarları",
@@ -799,6 +857,27 @@
     }
   },
   "infrastructure": {
+    "media": {
+      "title": "Sohbet medyası",
+      "hint": "Değişiklikleri tüm oturumlara uygulamak için kaydedip sunucuyu yeniden başlatın.",
+      "downloadEnabled": "Gelen medyayı indir",
+      "downloadEnabledHint": "Yeni iletilerin eklerini indir.",
+      "onDemand": "Eksik medyayı tıklayınca yükle",
+      "onDemandHint": "İndirme açık ve WhatsApp Web bağlı olmalı. Eski dosyalar kullanılamayabilir.",
+      "timeoutMs": "Zaman aşımı (saniye)",
+      "concurrency": "Eş zamanlı indirme",
+      "maxBytes": "İndirme ve gönderme dosya sınırı (MiB)",
+      "archiveEnabled": "Sohbet medyasını arşivle",
+      "archiveEnabledHint": "Seçilen depodaki ek kopya daha fazla alan kullanır.",
+      "archiveOutbound": "Gönderilen medyayı dahil et",
+      "archiveOutboundHint": "Arşivleme açık ve dosya verileri mevcut olmalı.",
+      "archiveMaxBytes": "Arşiv dosyası sınırı (MiB)",
+      "retentionDays": "Saklama süresi (gün)",
+      "retentionHint": "0 süresizdir. Süre ileti tarihinden başlar ve arşiv kapalıyken de geçerlidir. İletiler korunur.",
+      "confirm": "Yeniden başlatınca eski arşiv dosyalarının silinmesini onaylıyorum.",
+      "pinned": "Başlangıç ayarlarıyla yönetilir",
+      "invalid": "Alanları kontrol edip süre kısaltmasını onaylayın."
+    },
     "title": "Altyapı",
     "subtitle": "Sunucu, veritabanı, önbellek, depolama ve motor ayarlarını yapılandırın",
     "saveConfig": "Yapılandırmayı Kaydet",
@@ -1224,6 +1303,15 @@
     "unknownAssignment": "Managed proxy names and capacity are estimates from the latest inventory. The server checks capacity and compatibility atomically.",
     "estimatedNewSlots": "Estimated new slots",
     "tracking": "Tracking operation. Completion is reported by the server.",
-    "unverifiedLocalHint": "Doğrulanmamış yerel mod etkin: test edilmemiş proxy'ler dağıtılabilir/atanabilir ve atanan Chromium veya Baileys oturumları imzalı ağ kanıtı olmadan başlatılabilir. Üretimde kullanmayın."
+    "unverifiedLocalHint": "Doğrulanmamış yerel mod etkin: test edilmemiş proxy'ler dağıtılabilir/atanabilir ve atanan Chromium veya Baileys oturumları imzalı ağ kanıtı olmadan başlatılabilir. Üretimde kullanmayın.",
+    "assignProxy": "Proxy ata",
+    "reassign": "Proxy yeniden ata",
+    "checkProxy": "Proxy kontrol et",
+    "selectedSessionContext": "İstenen oturum:",
+    "returnToSessions": "Oturumlara dön"
+  },
+  "agent": {
+    "title": "Temsilci",
+    "sessionDetailsToggle": "Oturum ayrıntıları"
   }
 }

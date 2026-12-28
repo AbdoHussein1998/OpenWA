@@ -140,9 +140,7 @@ export function useInfraConfigForm(
   const engineHydrated = useRef(false);
   const engineTouched = useRef(false);
   const browserEdited = useRef(new Set<BrowserConfigField>());
-  const [browserEditRevision, setBrowserEditRevision] = useState(0);
-  // The revision is state so a browser edit updates the page's save guard immediately.
-  void browserEditRevision;
+  const [browserEditedKeys, setBrowserEditedKeys] = useState<BrowserConfigField[]>([]);
 
   /** Whether engineConfig.type reflects a real value (seeded from the saved config or user-picked)
    * rather than the useState default — the save payload omits `type` when it doesn't. */
@@ -262,7 +260,7 @@ export function useInfraConfigForm(
       } else {
         setEngineConfig(prev => ({ ...prev, [key]: value }));
       }
-      setBrowserEditRevision(revision => revision + 1);
+      setBrowserEditedKeys(Array.from(browserEdited.current));
     } else {
       setEngineConfig(prev => ({ ...prev, [key]: value }));
     }
@@ -321,8 +319,8 @@ export function useInfraConfigForm(
     redisConfig,
     storageConfig,
     engineConfig,
-    browserChangesPending: browserEdited.current.size > 0,
-    browserEditedKeys: Array.from(browserEdited.current),
+    browserChangesPending: browserEditedKeys.length > 0,
+    browserEditedKeys,
     redisEnabled,
     queueEnabled,
     setRedisEnabled,

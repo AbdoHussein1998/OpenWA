@@ -113,6 +113,56 @@ describe('InfraConfigController PostgreSQL schema (POSTGRES_SCHEMA)', () => {
   });
 });
 
+describe('Infrastructure chat media', () => {
+  const controller = new InfraConfigController({} as never, {} as never, {} as never);
+  beforeEach(() => {
+    recordPinnedEnvKeys({});
+    (fs.existsSync as jest.Mock).mockReturnValue(true);
+    (fs.readFileSync as jest.Mock).mockReturnValue('DATABASE_TYPE=sqlite\nMEDIA_DOWNLOAD_ENABLED=no\n');
+    (fs.writeFileSync as jest.Mock).mockClear();
+  });
+  afterEach(() => {
+    recordPinnedEnvKeys({});
+    (fs.existsSync as jest.Mock).mockReturnValue(false);
+    (fs.readFileSync as jest.Mock).mockReturnValue('');
+  });
+
+  it('round trips changed fields through the generated overlay only', () => {
+    expect(controller.getConfig().media).toMatchObject({
+      downloadEnabled: false, onDemand: false, concurrency: 4, timeoutMs: 30000, maxBytes: 52428800,
+      archiveEnabled: false, archiveOutbound: false, archiveMaxBytes: 26214400, retentionDays: 0,
+    });
+    const media = { onDemand: true, timeoutMs: 60000, archiveEnabled: true, archiveOutbound: true,
+      concurrency: 2, maxBytes: 1234567, archiveMaxBytes: 1234567, retentionDays: 0 };
+    expect(controller.saveConfig({ media }).saved).toBe(true);
+    expect(fs.writeFileSync).toHaveBeenCalledTimes(1);
+    const [path, contents] = (fs.writeFileSync as jest.Mock).mock.calls[0];
+    expect(path.replaceAll('\\', '/')).toMatch(/data\/\.env\.generated$/);
+    expect(contents).toContain('DATABASE_TYPE=sqlite');
+    expect(contents).toContain('MEDIA_DOWNLOAD_ENABLED=no');
+    expect(contents).toContain('CHAT_MEDIA_ON_DEMAND=true');
+    expect(contents).toContain('CHAT_MEDIA_ARCHIVE_TTL_DAYS=0');
+    (fs.readFileSync as jest.Mock).mockReturnValue(contents);
+    expect(controller.getConfig().media).toMatchObject({ ...media, pendingRestart: true });
+  });
+
+  it('refuses pinned values and requires confirmation before removing old archives', () => {
+    recordPinnedEnvKeys({ MEDIA_DOWNLOAD_ENABLED: 'true' });
+    expect(controller.getConfig().media.pinned).toEqual(['downloadEnabled']);
+    expect(() => controller.saveConfig({ media: { downloadEnabled: false } })).toThrow(BadRequestException);
+    expect(() => controller.saveConfig({ media: { retentionDays: 14 } })).toThrow(BadRequestException);
+    expect(fs.writeFileSync).not.toHaveBeenCalled();
+    expect(controller.saveConfig({ media: { retentionDays: 14, acknowledgeRetentionReduction: true } }).saved).toBe(true);
+  });
+
+  it.each([{ timeoutMs: 0 }, { concurrency: 33 }, { maxBytes: -1 }, { retentionDays: null },
+    { onDemand: 'yes' }, { archiveEnabled: '1' }, { archiveMaxBytes: 'abc' }, { retentionDays: 1.5 },
+  ])('rejects invalid settings %j', async media => {
+    const dto = plainToInstance(SaveConfigDto, { media }, { enableImplicitConversion: true });
+    expect((await validate(dto)).length).toBeGreaterThan(0);
+  });
+});
+
 describe('InfraConfigController.saveConfig writes the generated env owner-only', () => {
   // data/.env.generated holds DB/S3/Redis credentials, so it must be written 0600 — not the
   // default 0644 (world-readable). The write must go through the same owner-only path the
@@ -641,8 +691,8 @@ describe('InfraConfigController.saveConfig built-in/external mode flips and the 
     expect(env).toContain('POSTGRES_BUILTIN=false');
     expect(env).toContain('DATABASE_HOST=db.example.com');
     expect(env).toContain('DATABASE_PASSWORD=Sup3rSecret!');
-    // No trace of the bundled 'al-hakim' credential may survive the flip.
-    expect(env).not.toContain('al-hakim');
+    // Check the credentials, excluding the product name in the generated file header.
+    expect(env).not.toMatch(/^DATABASE_(?:PASSWORD|USERNAME)=al-hakim$/m);
   });
 
   it('rejects flipping Postgres built-in -> external without a fresh password instead of crash-looping', () => {

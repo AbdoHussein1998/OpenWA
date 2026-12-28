@@ -2,6 +2,7 @@ import i18n from 'i18next';
 import type { BackendModule, ReadCallback, ResourceKey } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
+import { getEmbedPreferencesFromUrl, isEmbedMode, safeLocalStorage } from '../utils/safeStorage';
 
 export const supportedLanguages = [
   'en',
@@ -98,9 +99,34 @@ function applyDirection() {
 // happens to work too, but only because init defers — this way the order cannot matter.
 i18n.on('languageChanged', applyDirection);
 
+const embedLangOverride = isEmbedMode() ? getEmbedPreferencesFromUrl().lang : undefined;
+
+const safeDetectorStorage = {
+  name: 'safeLocalStorage',
+  lookup(options: { lookupLocalStorage?: string }) {
+    if (embedLangOverride) {
+      return resolveSupportedLanguage(embedLangOverride);
+    }
+    if (isEmbedMode()) {
+      return undefined;
+    }
+    const key = options.lookupLocalStorage ?? 'openwa_language';
+    const value = safeLocalStorage.getItem(key);
+    return value ? resolveSupportedLanguage(value) : undefined;
+  },
+  cacheUserLanguage(lng: string, options: { lookupLocalStorage?: string }) {
+    if (isEmbedMode()) return;
+    const key = options.lookupLocalStorage ?? 'openwa_language';
+    safeLocalStorage.setItem(key, lng);
+  },
+};
+
+const languageDetector = new LanguageDetector();
+languageDetector.addDetector(safeDetectorStorage);
+
 export const i18nReady = i18n
   .use(lazyLocaleBackend)
-  .use(LanguageDetector)
+  .use(languageDetector)
   .use(initReactI18next)
   .init({
     fallbackLng: 'en',
@@ -108,9 +134,9 @@ export const i18nReady = i18n
     nonExplicitSupportedLngs: false,
     interpolation: { escapeValue: false },
     detection: {
-      order: ['localStorage', 'navigator'],
+      order: ['safeLocalStorage', 'navigator'],
       lookupLocalStorage: 'openwa_language',
-      caches: ['localStorage'],
+      caches: isEmbedMode() ? [] : ['safeLocalStorage'],
       convertDetectedLanguage: (lang: string) => resolveSupportedLanguage(lang),
     },
     react: { useSuspense: false },

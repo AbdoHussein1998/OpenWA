@@ -155,7 +155,14 @@
     "unknownError": "Erro desconhecido",
     "showApiKey": "Mostrar chave API",
     "hideApiKey": "Ocultar chave API",
-    "retry": "Tentar novamente"
+    "retry": "Tentar novamente",
+    "skipToContent": "Ir para o conteúdo principal",
+    "openMenu": "Abrir menu de navegação",
+    "closeMenu": "Fechar menu de navegação",
+    "navigation": "Navegação principal",
+    "openStandalone": "Abrir em nova aba",
+    "copy": "Copiar",
+    "copied": "Copiado"
   },
   "theme": {
     "light": "Claro",
@@ -274,7 +281,9 @@
       "send": "Erro ao enviar a mensagem",
       "react": "Erro ao reagir à mensagem",
       "delete": "Erro ao excluir a mensagem",
-      "fileTooLarge": "O arquivo é muito grande (máx. 18 MB)"
+      "fileTooLarge": "O arquivo é muito grande (máx. 18 MB)",
+      "loadTemplates": "Não foi possível carregar os modelos",
+      "sendFailedRestore": "Falha ao enviar a mensagem. Seu rascunho foi salvo para editar ou reenviar."
     },
     "loadMessagesError": "Não foi possível carregar as mensagens. Verifique os registros do servidor.",
     "messageStatus": {
@@ -283,6 +292,31 @@
       "delivered": "Entregue",
       "read": "Lido",
       "failed": "Falhou"
+    },
+    "removeAttachment": "Remover anexo",
+    "cancelReply": "Cancelar resposta",
+    "loadingTemplates": "Carregando modelos…",
+    "noTemplates": "Nenhum modelo disponível",
+    "templates": {
+      "title": "Modelos",
+      "searchPlaceholder": "Pesquisar modelos…",
+      "noMatches": "Nenhum modelo corresponde à sua pesquisa.",
+      "varCount": "{{count}} vars",
+      "selected": "Modelo salvo",
+      "useEditable": "Usar como texto editável",
+      "variablePlaceholder": "Valor",
+      "preview": "Prévia do modelo",
+      "send": "Enviar modelo",
+      "incompatibleShort": "Remova o anexo ou a resposta para usar um modelo salvo.",
+      "replaceDraftConfirm": "Substituir seu rascunho atual pelo texto deste modelo?",
+      "cancelRestoresDraft": "Seu rascunho atual está salvo. Cancelar restaura sem alterações.",
+      "draftPreservedNotice": "Seu rascunho anterior foi mantido.",
+      "restoreDraft": "Restaurar rascunho anterior",
+      "missingVariables": "Preencha todas as variáveis do modelo antes de enviar: {{vars}}",
+      "quotaReached": "Limite de envio de modelos atingido",
+      "quotaRetry": "Usados {{used}} de {{limit}}. Tente novamente em cerca de {{retryAfter}}.",
+      "quotaUsage": "Usados {{used}} de {{limit}} envios de modelos salvos nas últimas 24 horas.",
+      "quotaRetryShort": "Tente novamente em cerca de {{retryAfter}}."
     }
   },
   "errorBoundary": {
@@ -301,7 +335,12 @@
     "help": "Precisa de ajuda?",
     "viewDocs": "Ver documentação",
     "footer": "Feito com ❤️ por Yudhi Armyndharis e a comunidade OpenWA",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "rememberMe": "Lembrar-me neste dispositivo",
+    "rememberHint": "Deixe desmarcado em computadores compartilhados para limpar a chave ao fechar a aba.",
+    "offlineHint": "Verifique sua conexão de rede e a disponibilidade do gateway e tente novamente.",
+    "embedSessionNote": "Sessões incorporadas ficam apenas na memória e são limpas ao fechar ou recarregar este quadro.",
+    "sessionExpired": "Sua sessão expirou ou foi revogada. Digite sua chave API para entrar novamente."
   },
   "dashboard": {
     "title": "Painel",
@@ -342,7 +381,11 @@
       "messages": "Mensagens",
       "empty": "Sem atividade de mensagens neste período.",
       "error": "Não foi possível carregar as análises de mensagens. Verifique os registros do servidor."
-    }
+    },
+    "disconnectConfirmTitle": "Desconectar sessão?",
+    "disconnectConfirmBody": "Isso interromperá {{name}} e encerrará a conexão ativa do WhatsApp.",
+    "disconnectSuccess": "{{name}} desconectada.",
+    "disconnectError": "Falha ao desconectar sessão"
   },
   "sessionStatus": {
     "created": "Nova",
@@ -365,7 +408,10 @@
       "all": "Todos os status",
       "active": "Ativas (Conectadas)",
       "inactive": "Inativas",
-      "connecting": "Conectando"
+      "connecting": "Conectando",
+      "assignmentAll": "Todas as atribuições",
+      "assigned": "Atribuídas",
+      "unassigned": "Não atribuídas"
     },
     "empty": {
       "title": "Nenhuma sessão encontrada",
@@ -425,7 +471,8 @@
       "reconnect": "Reconectar",
       "unlink": "Desvincular",
       "delete": "Excluir",
-      "killStuck": "Forçar encerramento"
+      "killStuck": "Forçar encerramento",
+      "manageAssignment": "Gerenciar atribuição"
     },
     "toasts": {
       "readyTitle": "Sessão pronta",
@@ -493,6 +540,16 @@
       "tos_block": "Bloqueado pelo WhatsApp",
       "proxy_block": "Conexão bloqueada",
       "until": "até {{date}}"
+    },
+    "assignment": {
+      "teamLabel": "Equipe",
+      "confirmAgent": "Atribuir agente",
+      "confirmOwner": "Transferir propriedade"
+    },
+    "summary": {
+      "ariaLabel": "Filtros de resumo de sessões",
+      "connected": "Sessões conectadas",
+      "connectedHint": "Prontas para enviar e receber"
     }
   },
   "webhooks": {
@@ -796,9 +853,31 @@
       "deleteFailed": "Erro ao excluir o modelo: {{message}}",
       "copied": "Nome do modelo copiado"
     },
-    "sessionSelect": "Sessão"
+    "sessionSelect": "Sessão",
+    "new": "Criar modelo"
   },
   "infrastructure": {
+    "media": {
+      "title": "Mídia das conversas",
+      "hint": "Salve e reinicie o servidor para aplicar as alterações a todas as sessões.",
+      "downloadEnabled": "Baixar mídia recebida",
+      "downloadEnabledHint": "Baixar anexos de novas mensagens.",
+      "onDemand": "Carregar mídia ausente ao clicar",
+      "onDemandHint": "Requer downloads e uma sessão conectada do WhatsApp Web. Arquivos antigos podem estar indisponíveis.",
+      "timeoutMs": "Tempo limite (segundos)",
+      "concurrency": "Downloads simultâneos",
+      "maxBytes": "Limite por arquivo para baixar e enviar (MiB)",
+      "archiveEnabled": "Arquivar mídia",
+      "archiveEnabledHint": "Uma cópia extra no armazenamento configurado ocupa mais espaço.",
+      "archiveOutbound": "Incluir mídia enviada",
+      "archiveOutboundHint": "Requer arquivamento e dados disponíveis.",
+      "archiveMaxBytes": "Limite por arquivo arquivado (MiB)",
+      "retentionDays": "Retenção (dias)",
+      "retentionHint": "0 mantém os arquivos para sempre. O prazo conta da data da mensagem mesmo com o arquivamento desativado. As mensagens são mantidas.",
+      "confirm": "Autorizo excluir arquivos antigos após reiniciar.",
+      "pinned": "Definido na inicialização",
+      "invalid": "Confira os campos e confirme a redução do prazo."
+    },
     "title": "Infraestrutura",
     "subtitle": "Configure o servidor, banco de dados, cache, armazenamento e motor",
     "saveConfig": "Salvar configuração",
@@ -1224,6 +1303,15 @@
     "unknownAssignment": "Managed proxy names and capacity are estimates from the latest inventory. The server checks capacity and compatibility atomically.",
     "estimatedNewSlots": "Estimated new slots",
     "tracking": "Tracking operation. Completion is reported by the server.",
-    "unverifiedLocalHint": "O modo local não verificado está ativado: proxies não testados podem ser implantados/atribuídos e sessões Chromium ou Baileys atribuídas podem iniciar sem evidência de rede assinada. Não use em produção."
+    "unverifiedLocalHint": "O modo local não verificado está ativado: proxies não testados podem ser implantados/atribuídos e sessões Chromium ou Baileys atribuídas podem iniciar sem evidência de rede assinada. Não use em produção.",
+    "assignProxy": "Atribuir proxy",
+    "reassign": "Reatribuir proxy",
+    "checkProxy": "Verificar proxy",
+    "selectedSessionContext": "Sessão solicitada:",
+    "returnToSessions": "Voltar para Sessões"
+  },
+  "agent": {
+    "title": "Agente",
+    "sessionDetailsToggle": "Detalhes da sessão"
   }
 }

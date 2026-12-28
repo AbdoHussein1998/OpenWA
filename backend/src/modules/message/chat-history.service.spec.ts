@@ -1,8 +1,52 @@
+import { NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { Message } from './entities/message.entity';
 import { HistoryAttempt } from './entities/chat-history-attempt.entity';
 import { ChatHistoryService } from './chat-history.service';
 import { HistoryAdmission } from './chat-history-admission.service';
+it('scopes on-demand media to an existing row and respects session, storage and archive policy', async () => {
+  const db = await new DataSource({
+    type: 'better-sqlite3', database: ':memory:', entities: [Message, HistoryAttempt], synchronize: true,
+  }).initialize();
+  try {
+    const repo = db.getRepository(Message);
+    const chat = '123@c.us';
+    await repo.insert({ sessionId: 's', chatId: chat, from: chat, to: 'me', waMessageId: 'wamid',
+      type: 'image', metadata: { media: { omitted: true, mimetype: '' } } });
+    const settings: Record<string, boolean> = { 'chatMedia.onDemand': false };
+    const engine = { getStatus: () => 'ready', fetchChatAttachment: jest.fn().mockResolvedValue({
+      data: 'YWJj', mimetype: 'image/jpeg',
+    }) };
+    const registry = { get: () => engine, isLive: jest.fn().mockReturnValue(true) };
+    const archive = { enabled: true, archive: jest.fn() };
+    const storage = { resolveJidCandidates: (c: string) => [c], getChatMedia: jest.fn().mockRejectedValue(new NotFoundException()) };
+    const service = new ChatHistoryService(repo, storage as never, new HistoryAdmission(db.getRepository(HistoryAttempt)),
+      registry as never, { get: () => undefined } as never,
+      { get: (key: string, fallback: unknown) => settings[key] ?? fallback } as never, {} as never, archive as never);
+    const load = () => service.attachment('s', chat, 'wamid');
+    await expect(load()).rejects.toMatchObject({ status: 404 });
+    settings['chatMedia.onDemand'] = true;
+    await expect(service.attachment('other', chat, 'wamid')).rejects.toMatchObject({ status: 404 });
+    await expect(service.attachment('s', '999@c.us', 'wamid')).rejects.toMatchObject({ status: 404 });
+    expect((await service.window('s', chat)).messages[0].metadata.media).toMatchObject({ onDemand: true });
+    expect(engine.fetchChatAttachment).not.toHaveBeenCalled();
+    await expect(load()).resolves.toEqual({ mimetype: 'image/jpeg', buffer: Buffer.from('abc') });
+    expect(engine.fetchChatAttachment).toHaveBeenCalledWith([chat], 'wamid');
+    expect(archive.archive).not.toHaveBeenCalled();
+    settings['chatMedia.archiveOutbound'] = true;
+    await load();
+    expect(archive.archive).toHaveBeenCalledTimes(1);
+    registry.isLive.mockReturnValue(false);
+    await expect(load()).rejects.toMatchObject({ status: 409 });
+    expect(archive.archive).toHaveBeenCalledTimes(1);
+    storage.getChatMedia.mockResolvedValueOnce({ mimetype: 'image/png', buffer: Buffer.from('stored') });
+    await expect(load()).resolves.toMatchObject({ mimetype: 'image/png' });
+    expect(engine.fetchChatAttachment).toHaveBeenCalledTimes(3);
+  } finally {
+    await db.destroy();
+  }
+});
+
 it('pages timestamp ties and requests a fixed fresh window', async () => {
   const db = await new DataSource({
     type: 'better-sqlite3',

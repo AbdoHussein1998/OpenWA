@@ -155,7 +155,14 @@
     "refresh": "重新整理",
     "errorGeneric": "發生錯誤",
     "unknownError": "未知錯誤",
-    "retry": "重試"
+    "retry": "重試",
+    "skipToContent": "跳至主要內容",
+    "openMenu": "開啟導覽選單",
+    "closeMenu": "關閉導覽選單",
+    "navigation": "主導覽",
+    "openStandalone": "在新分頁開啟",
+    "copy": "複製",
+    "copied": "已複製"
   },
   "theme": {
     "light": "淺色",
@@ -274,7 +281,9 @@
       "send": "傳送訊息失敗",
       "react": "回應訊息失敗",
       "delete": "刪除訊息失敗",
-      "fileTooLarge": "檔案過大（最大 18 MB）"
+      "fileTooLarge": "檔案過大（最大 18 MB）",
+      "loadTemplates": "無法載入範本",
+      "sendFailedRestore": "訊息傳送失敗。你的草稿已保留，可編輯或重新傳送。"
     },
     "loadMessagesError": "無法載入訊息。請檢查伺服器日誌。",
     "messageStatus": {
@@ -283,6 +292,31 @@
       "delivered": "已送達",
       "read": "已讀",
       "failed": "傳送失敗"
+    },
+    "removeAttachment": "移除附件",
+    "cancelReply": "取消回覆",
+    "loadingTemplates": "正在載入範本…",
+    "noTemplates": "暫無可用範本",
+    "templates": {
+      "title": "範本",
+      "searchPlaceholder": "搜尋範本…",
+      "noMatches": "沒有符合搜尋條件的範本。",
+      "varCount": "{{count}} 個變數",
+      "selected": "已儲存範本",
+      "useEditable": "轉為可編輯文字",
+      "variablePlaceholder": "值",
+      "preview": "範本預覽",
+      "send": "傳送範本",
+      "incompatibleShort": "請先清除附件或回覆，再使用已儲存範本。",
+      "replaceDraftConfirm": "要用此範本文字取代現有草稿嗎？",
+      "cancelRestoresDraft": "已保留你現有的草稿。取消後會原樣還原。",
+      "draftPreservedNotice": "已保留你先前的草稿。",
+      "restoreDraft": "還原先前的草稿",
+      "missingVariables": "傳送前請填寫所有範本佔位符：{{vars}}",
+      "quotaReached": "已達到範本傳送上限",
+      "quotaRetry": "已使用 {{used}} / {{limit}}。請於約 {{retryAfter}} 後重試。",
+      "quotaUsage": "在過去 24 小時滾動時段內已使用 {{used}} / {{limit}} 次範本傳送。",
+      "quotaRetryShort": "請於約 {{retryAfter}} 後重試。"
     }
   },
   "errorBoundary": {
@@ -301,7 +335,12 @@
     "help": "需要協助？",
     "viewDocs": "查看文件",
     "footer": "由 Yudhi Armyndharis 及 OpenWA 社群用 ❤️ 打造",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "rememberMe": "在此裝置記住我",
+    "rememberHint": "在共用裝置上請勿勾選，以便關閉分頁時清除金鑰。",
+    "offlineHint": "請檢查網絡連線及閘道可用性，然後重試。",
+    "embedSessionNote": "嵌入工作階段僅保存於記憶體中，關閉或重新載入此框架後即會清除。",
+    "sessionExpired": "你的工作階段已過期或已被撤銷。請輸入 API 金鑰重新登入。"
   },
   "dashboard": {
     "title": "控制面板",
@@ -342,7 +381,11 @@
       "messages": "訊息",
       "empty": "此期間沒有訊息活動。",
       "error": "無法載入訊息分析。請查看伺服器日誌。"
-    }
+    },
+    "disconnectConfirmTitle": "中斷工作階段連線？",
+    "disconnectConfirmBody": "這將會停止 {{name}} 並結束其使用中的 WhatsApp 連線。",
+    "disconnectSuccess": "已中斷 {{name}}。",
+    "disconnectError": "中斷工作階段失敗"
   },
   "sessionStatus": {
     "created": "新增",
@@ -365,7 +408,10 @@
       "all": "所有狀態",
       "active": "活躍（已連線）",
       "inactive": "非活躍",
-      "connecting": "正在連線"
+      "connecting": "正在連線",
+      "assignmentAll": "全部指派",
+      "assigned": "已指派",
+      "unassigned": "未指派"
     },
     "empty": {
       "title": "找不到工作階段",
@@ -425,7 +471,8 @@
       "reconnect": "重新連線",
       "unlink": "解除連結",
       "delete": "刪除",
-      "killStuck": "強制終止"
+      "killStuck": "強制終止",
+      "manageAssignment": "管理指派"
     },
     "toasts": {
       "readyTitle": "工作階段就緒",
@@ -493,6 +540,16 @@
       "tos_block": "被 WhatsApp 封鎖",
       "proxy_block": "連線被封鎖",
       "until": "至 {{date}}"
+    },
+    "assignment": {
+      "teamLabel": "團隊",
+      "confirmAgent": "指派代理",
+      "confirmOwner": "轉移擁有權"
+    },
+    "summary": {
+      "ariaLabel": "工作階段概覽篩選器",
+      "connected": "已連線工作階段",
+      "connectedHint": "可正常收發訊息"
     }
   },
   "webhooks": {
@@ -621,7 +678,8 @@
       "deleteFailed": "刪除範本失敗：{{message}}",
       "copied": "已複製範本名稱"
     },
-    "sessionSelect": "工作階段"
+    "sessionSelect": "工作階段",
+    "new": "建立範本"
   },
   "apiKeys": {
     "title": "API 金鑰",
@@ -799,6 +857,27 @@
     }
   },
   "infrastructure": {
+    "media": {
+      "title": "聊天媒體",
+      "hint": "儲存設定並重新啟動伺服器後，更改將套用至所有工作階段。",
+      "downloadEnabled": "下載收到的媒體",
+      "downloadEnabledHint": "收到新訊息時下載附件。",
+      "onDemand": "按一下載入缺少的媒體",
+      "onDemandHint": "需要啟用下載並連接 WhatsApp Web。舊檔案可能已無法取得。",
+      "timeoutMs": "逾時（秒）",
+      "concurrency": "同時下載數目",
+      "maxBytes": "下載和傳送的單一檔案上限 (MiB)",
+      "archiveEnabled": "封存聊天媒體",
+      "archiveEnabledHint": "在所選儲存空間額外保留一份副本，會佔用更多空間。",
+      "archiveOutbound": "包括已傳送的媒體",
+      "archiveOutboundHint": "需啟用封存且檔案資料可用。",
+      "archiveMaxBytes": "封存檔案上限 (MiB)",
+      "retentionDays": "保留日數",
+      "retentionHint": "0 表示永久保留。期限從訊息日期開始計算，停用封存後仍有效。訊息記錄會保留。",
+      "confirm": "我確認重新啟動後可以刪除較舊的封存檔案。",
+      "pinned": "由啟動設定管理",
+      "invalid": "請檢查媒體設定並確認縮短保留期限。"
+    },
     "title": "基礎架構",
     "subtitle": "設定伺服器、資料庫、快取、儲存空間和引擎設定",
     "saveConfig": "儲存設定",
@@ -1224,6 +1303,15 @@
     "unknownAssignment": "Managed proxy names and capacity are estimates from the latest inventory. The server checks capacity and compatibility atomically.",
     "estimatedNewSlots": "Estimated new slots",
     "tracking": "Tracking operation. Completion is reported by the server.",
-    "unverifiedLocalHint": "已啟用未驗證的本機模式：可以部署/分配未經測試的代理，並在沒有簽名網絡證據的情況下啟動已分配的 Chromium 或 Baileys 會話。請勿在生產環境中使用。"
+    "unverifiedLocalHint": "已啟用未驗證的本機模式：可以部署/分配未經測試的代理，並在沒有簽名網絡證據的情況下啟動已分配的 Chromium 或 Baileys 會話。請勿在生產環境中使用。",
+    "assignProxy": "指派代理伺服器",
+    "reassign": "重新指派代理",
+    "checkProxy": "檢查代理",
+    "selectedSessionContext": "請求的工作階段：",
+    "returnToSessions": "返回工作階段列表"
+  },
+  "agent": {
+    "title": "代理",
+    "sessionDetailsToggle": "工作階段詳情"
   }
 }

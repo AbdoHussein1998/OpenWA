@@ -27,6 +27,7 @@ import {
   UserCheck,
   UserMinus,
   Users,
+  Wifi,
 } from 'lucide-react';
 import type { TFunction } from 'i18next';
 
@@ -74,6 +75,8 @@ import type {
 import { useSessionCreateForm } from '../hooks/useSessionCreateForm';
 import { Link } from 'react-router-dom';
 import { ProxyBadge } from '../components/ProxyBadge';
+import { proxyBadgeState } from '../utils/proxyPolicy';
+import { copyToClipboard } from '../utils/clipboard';
 import { legacyProxyInputEnabled } from '../utils/proxyUi';
 import { PageHeader } from '../components/PageHeader';
 import { CustomSelect } from '../components/CustomSelect';
@@ -172,6 +175,7 @@ export function Sessions() {
     canManageSessions,
     canStartSessions,
     canShutdownSessions,
+    canRecoverSessions,
     canManagePrincipals,
     isTeamLeader,
   } = useRole();
@@ -195,12 +199,17 @@ export function Sessions() {
   const initialLoadDone = useRef(false);
   const sessionFetchGeneration = useRef(0);
   const runtimeCheckAtRef = useRef<Map<string, { at: number; runtimeState: Session['runtimeState'] }>>(new Map());
+  const starting = useRef(new Set<string>());
+  const [startFeedback, setStartFeedback] = useState<Record<string, string>>({});
+  const [startingIds, setStartingIds] = useState<Record<string, boolean>>({});
   const [error, setError] =
     useState<string | null>(null);
   const [searchQuery, setSearchQuery] =
     useState('');
   const [statusFilter, setStatusFilter] =
     useState('all');
+  const [assignmentFilter, setAssignmentFilter] =
+    useState<'all' | 'assigned' | 'unassigned'>('all');
   const [selectedSession, setSelectedSession] =
     useState<Session | null>(null);
   const [assignmentSessionId, setAssignmentSessionId] =
@@ -580,8 +589,6 @@ export function Sessions() {
     }
   };
 
-  const starting = useRef(new Set<string>());
-  const [startFeedback,setStartFeedback] = useState<Record<string,string>>({});
   const handleStart = async (
     id: string,
   ) => {
@@ -607,27 +614,33 @@ export function Sessions() {
 
     if (starting.current.has(id)) return;
     starting.current.add(id);
-    const feedback=(message:string)=>setStartFeedback(old=>({...old,[id]:message}));
+    setStartingIds(old => ({ ...old, [id]: true }));
+    const feedback = (message: string) => setStartFeedback(old => ({ ...old, [id]: message }));
     feedback(t('sessionRecovery.pending'));
     try {
-      const started=await sessionApi.start(id);
-      setSessions(current=>replaceSession(current,started));
-      const current=(await fetchSessions()).find(item=>item.id===id)??started;
+      const started = await sessionApi.start(id);
+      setSessions(current => replaceSession(current, started));
+      const current = (await fetchSessions()).find(item => item.id === id) ?? started;
       feedback('');
-      if(canManageSessions && isSessionStarted(current) &&
-          ['initializing','qr_ready','authenticating'].includes(current.status)) handleShowQR(id);
+      if (canManageSessions && isSessionStarted(current) &&
+          ['initializing', 'qr_ready', 'authenticating'].includes(current.status)) handleShowQR(id);
     } catch (err) {
-      const code=(err as {code?:string})?.code;
-      const message=code==='SESSION_NAME_TEARDOWN_PENDING' ? t('sessions.start.teardownPending')
-        : code==='RUNTIME_ATTEMPT_UNVERIFIED' ? t('sessionRecovery.blocked')
+      const code = (err as { code?: string })?.code;
+      const message = code === 'SESSION_NAME_TEARDOWN_PENDING' ? t('sessions.start.teardownPending')
+        : code === 'RUNTIME_ATTEMPT_UNVERIFIED' ? t('sessionRecovery.blocked')
         : err instanceof Error ? err.message : t('sessions.toasts.failedDesc');
       dismissQrForSession(id);
       feedback(message);
-      if(code==='SESSION_NAME_TEARDOWN_PENDING') toast.warning(t('sessions.start.teardownPendingTitle'),message);
-      else toast.error(t('sessions.toasts.failedTitle'),message);
+      if (code === 'SESSION_NAME_TEARDOWN_PENDING') toast.warning(t('sessions.start.teardownPendingTitle'), message);
+      else toast.error(t('sessions.toasts.failedTitle'), message);
       void fetchSessions();
     } finally {
       starting.current.delete(id);
+      setStartingIds(old => {
+        const next = { ...old };
+        delete next[id];
+        return next;
+      });
     }
   };
 
@@ -720,6 +733,10 @@ export function Sessions() {
       console.error(
         'Failed to stop:',
         err,
+      );
+      toast.error(
+        t('sessions.toasts.failedTitle'),
+        err instanceof Error ? err.message : t('sessions.toasts.failedDesc'),
       );
       await fetchSessions();
     }
@@ -1158,6 +1175,27 @@ export function Sessions() {
   const totalSessionCount =
     sessions.length;
 
+  const connectedSessionCount =
+    sessions.filter(
+      session =>
+        !session.runtimeState &&
+        session.status === 'ready',
+    ).length;
+
+  const connectingSessionCount =
+    sessions.filter(
+      session =>
+        !session.runtimeState &&
+        (session.status === 'initializing' ||
+          session.status === 'authenticating' ||
+          session.status === 'qr_ready'),
+    ).length;
+
+  const inactiveSessionCount =
+    totalSessionCount -
+    connectedSessionCount -
+    connectingSessionCount;
+
   const assignedSessionCount =
     assignmentDataAvailable
       ? sessions.reduce(
@@ -1183,7 +1221,13 @@ export function Sessions() {
       sessions,
       searchQuery,
       statusFilter,
-    );
+    ).filter(session => {
+      if (!assignmentDataAvailable || assignmentFilter === 'all') {
+        return true;
+      }
+      const isAssigned = assignedSessionIds.has(session.id);
+      return assignmentFilter === 'assigned' ? isAssigned : !isAssigned;
+    });
   const existingSessionNames =
     sessions.map(session => session.name);
   const nameIssues = createInput.name
@@ -1381,123 +1425,112 @@ export function Sessions() {
 
       <section
         className="sessions-summary-grid"
-        aria-label="Session assignment overview"
+        aria-label={t('sessions.summary.ariaLabel', { defaultValue: 'Session overview filters' })}
       >
-        <article className="sessions-summary-card">
+        <button
+          type="button"
+          className={`sessions-summary-card${statusFilter === 'all' && assignmentFilter === 'all' ? ' is-active' : ''}`}
+          aria-pressed={statusFilter === 'all' && assignmentFilter === 'all'}
+          onClick={() => {
+            setStatusFilter('all');
+            setAssignmentFilter('all');
+          }}
+        >
           <div className="sessions-summary-icon">
-            <Layers3 size={20} />
+            <Layers3 size={20} aria-hidden="true" />
           </div>
           <div>
             <span className="sessions-summary-label">
-              {t(
-                'sessions.summary.total',
-                {
-                  defaultValue:
-                    'Total Sessions',
-                },
-              )}
+              {t('sessions.summary.total', { defaultValue: 'Total Sessions' })}
             </span>
             <strong className="sessions-summary-value">
               {totalSessionCount}
             </strong>
             <span className="sessions-summary-hint">
-              {t(
-                'sessions.summary.totalHint',
-                {
-                  defaultValue:
-                    'All Sessions visible to this account',
-                },
-              )}
+              {t('sessions.summary.totalHint', { defaultValue: 'All Sessions visible to this account' })}
             </span>
           </div>
-        </article>
+        </button>
 
-        <article className="sessions-summary-card sessions-summary-card--assigned">
+        <button
+          type="button"
+          className={`sessions-summary-card sessions-summary-card--connected${statusFilter === 'active' ? ' is-active' : ''}`}
+          aria-pressed={statusFilter === 'active'}
+          onClick={() => setStatusFilter(prev => (prev === 'active' ? 'all' : 'active'))}
+        >
           <div className="sessions-summary-icon">
-            <UserCheck size={20} />
+            <Wifi size={20} aria-hidden="true" />
           </div>
           <div>
             <span className="sessions-summary-label">
-              {t(
-                'sessions.summary.assigned',
-                {
-                  defaultValue:
-                    'Assigned Sessions',
-                },
-              )}
+              {t('sessions.summary.connected', { defaultValue: 'Connected Sessions' })}
             </span>
             <strong className="sessions-summary-value">
-              {assignmentDataLoading
-                ? '…'
-                : assignedSessionCount ??
-                  '—'}
+              {connectedSessionCount}
             </strong>
             <span className="sessions-summary-hint">
-              {assignmentDataAvailable
-                ? t(
-                    'sessions.summary.assignedHint',
-                    {
-                      defaultValue:
-                        'Sessions assigned to Agents',
-                    },
-                  )
-                : t(
-                    'sessions.summary.assignmentUnavailable',
-                    {
-                      defaultValue:
-                        'Assignment data unavailable for this role',
-                    },
-                  )}
+              {t('sessions.summary.connectedHint', { defaultValue: 'Ready to send and receive' })}
             </span>
           </div>
-        </article>
+        </button>
 
-        <article className="sessions-summary-card sessions-summary-card--unassigned">
+        <button
+          type="button"
+          className={`sessions-summary-card sessions-summary-card--assigned${assignmentFilter === 'assigned' ? ' is-active' : ''}`}
+          aria-pressed={assignmentFilter === 'assigned'}
+          disabled={!assignmentDataAvailable}
+          onClick={() => setAssignmentFilter(prev => (prev === 'assigned' ? 'all' : 'assigned'))}
+        >
           <div className="sessions-summary-icon">
-            <UserMinus size={20} />
+            <UserCheck size={20} aria-hidden="true" />
           </div>
           <div>
             <span className="sessions-summary-label">
-              {t(
-                'sessions.summary.unassigned',
-                {
-                  defaultValue:
-                    'Unassigned Sessions',
-                },
-              )}
+              {t('sessions.summary.assigned', { defaultValue: 'Assigned Sessions' })}
             </span>
             <strong className="sessions-summary-value">
-              {assignmentDataLoading
-                ? '…'
-                : unassignedSessionCount ??
-                  '—'}
+              {assignmentDataLoading ? '…' : (assignedSessionCount ?? '—')}
             </strong>
             <span className="sessions-summary-hint">
               {assignmentDataAvailable
-                ? t(
-                    'sessions.summary.unassignedHint',
-                    {
-                      defaultValue:
-                        'Sessions with no Agent assignment',
-                    },
-                  )
-                : t(
-                    'sessions.summary.assignmentUnavailable',
-                    {
-                      defaultValue:
-                        'Assignment data unavailable for this role',
-                    },
-                  )}
+                ? t('sessions.summary.assignedHint', { defaultValue: 'Sessions assigned to Agents' })
+                : t('sessions.summary.assignmentUnavailable', { defaultValue: 'Assignment data unavailable for this role' })}
             </span>
           </div>
-        </article>
+        </button>
+
+        <button
+          type="button"
+          className={`sessions-summary-card sessions-summary-card--unassigned${assignmentFilter === 'unassigned' ? ' is-active' : ''}`}
+          aria-pressed={assignmentFilter === 'unassigned'}
+          disabled={!assignmentDataAvailable}
+          onClick={() => setAssignmentFilter(prev => (prev === 'unassigned' ? 'all' : 'unassigned'))}
+        >
+          <div className="sessions-summary-icon">
+            <UserMinus size={20} aria-hidden="true" />
+          </div>
+          <div>
+            <span className="sessions-summary-label">
+              {t('sessions.summary.unassigned', { defaultValue: 'Unassigned Sessions' })}
+            </span>
+            <strong className="sessions-summary-value">
+              {assignmentDataLoading ? '…' : (unassignedSessionCount ?? '—')}
+            </strong>
+            <span className="sessions-summary-hint">
+              {assignmentDataAvailable
+                ? t('sessions.summary.unassignedHint', { defaultValue: 'Sessions with no Agent assignment' })
+                : t('sessions.summary.assignmentUnavailable', { defaultValue: 'Assignment data unavailable for this role' })}
+            </span>
+          </div>
+        </button>
       </section>
 
       <div className="filters-bar">
         <div className="search-input">
-          <Search size={18} />
+          <Search size={18} aria-hidden="true" />
           <input
             type="text"
+            aria-label={t('sessions.searchPlaceholder')}
             placeholder={t(
               'sessions.searchPlaceholder',
             )}
@@ -1511,38 +1544,56 @@ export function Sessions() {
         </div>
 
         <div className="filter-group">
-          <Filter size={16} />
+          <Filter size={16} aria-hidden="true" />
           <CustomSelect
+            ariaLabel={t('sessions.filter.all')}
             value={statusFilter}
             onChange={setStatusFilter}
             options={[
               {
                 value: 'all',
-                label: t(
-                  'sessions.filter.all',
-                ),
+                label: `${t('sessions.filter.all')} (${totalSessionCount})`,
               },
               {
                 value: 'active',
-                label: t(
-                  'sessions.filter.active',
-                ),
-              },
-              {
-                value: 'inactive',
-                label: t(
-                  'sessions.filter.inactive',
-                ),
+                label: `${t('sessions.filter.active')} (${connectedSessionCount})`,
               },
               {
                 value: 'connecting',
-                label: t(
-                  'sessions.filter.connecting',
-                ),
+                label: `${t('sessions.filter.connecting')} (${connectingSessionCount})`,
+              },
+              {
+                value: 'inactive',
+                label: `${t('sessions.filter.inactive')} (${inactiveSessionCount})`,
               },
             ]}
           />
         </div>
+
+        {assignmentDataAvailable && (
+          <div className="filter-group">
+            <Users size={16} aria-hidden="true" />
+            <CustomSelect
+              ariaLabel={t('sessions.filter.assignmentAll', { defaultValue: 'All Assignment' })}
+              value={assignmentFilter}
+              onChange={value => setAssignmentFilter(value as 'all' | 'assigned' | 'unassigned')}
+              options={[
+                {
+                  value: 'all',
+                  label: `${t('sessions.filter.assignmentAll', { defaultValue: 'All Assignment' })} (${totalSessionCount})`,
+                },
+                {
+                  value: 'assigned',
+                  label: `${t('sessions.filter.assigned', { defaultValue: 'Assigned' })} (${assignedSessionCount ?? 0})`,
+                },
+                {
+                  value: 'unassigned',
+                  label: `${t('sessions.filter.unassigned', { defaultValue: 'Unassigned' })} (${unassignedSessionCount ?? 0})`,
+                },
+              ]}
+            />
+          </div>
+        )}
       </div>
 
       {error && (
@@ -2321,9 +2372,9 @@ export function Sessions() {
                   ) : (
                     <Users size={16} />
                   )}
-                  {t('sessions.assignment.confirm', {
-                    defaultValue: 'Assign',
-                  })}
+                  {assignmentMode === 'agent'
+                    ? t('sessions.assignment.confirmAgent', { defaultValue: 'Assign agent' })
+                    : t('sessions.assignment.confirmOwner', { defaultValue: 'Transfer ownership' })}
                 </button>
               </>
             }
@@ -2582,9 +2633,22 @@ export function Sessions() {
                   'sessions.details.sessionId',
                 )}
               </span>
-              <span className="detail-value mono">
-                {selectedSession.id}
-              </span>
+              <div className="detail-id-row">
+                <span className="detail-value mono bidi-isolate">
+                  {selectedSession.id}
+                </span>
+                <button
+                  type="button"
+                  className="btn-secondary btn-copy-inline"
+                  onClick={() => {
+                    void copyToClipboard(selectedSession.id).then(ok => {
+                      if (ok) toast.success(t('common.copied', { defaultValue: 'Copied' }));
+                    });
+                  }}
+                >
+                  {t('common.copy', { defaultValue: 'Copy' })}
+                </button>
+              </div>
             </div>
             <div className="detail-item">
               <span className="detail-label">
@@ -2861,7 +2925,19 @@ export function Sessions() {
             </p>
           </div>
         ) : (
-          filteredSessions.map(session => (
+          filteredSessions.map(session => {
+            const pState = proxyBadgeState(session.proxy);
+            const proxyActionLabel =
+              pState === 'assigned'
+                ? t('proxies.reassign', { defaultValue: 'Reassign proxy' })
+                : pState === 'direct'
+                  ? t('proxies.assignProxy', { defaultValue: 'Assign proxy' })
+                  : t('proxies.checkProxy', { defaultValue: 'Check proxy' });
+            const ownerTeamLeader = session.ownerTeamLeaderId
+              ? adminTeamLeaders.find(tl => tl.id === session.ownerTeamLeaderId)?.name ?? session.ownerTeamLeaderId.slice(0, 8)
+              : null;
+
+            return (
             <div
               key={session.id}
               className="session-card"
@@ -2870,17 +2946,10 @@ export function Sessions() {
                 {startFeedback[session.id]}
               </div>}
               <div className="card-header">
-                <h3 title={session.name}>
+                <h3 dir="auto" title={session.name}>
                   {session.name}
                 </h3>
                 <div className="session-card-badges">
-                  <ProxyBadge proxy={session.proxy} />
-                  {isAdmin && (
-                    <Link to={'/admin/proxies?session=' + encodeURIComponent(session.id)}
-                      onClick={event => event.stopPropagation()}>
-                      {t('proxies.assign')}
-                    </Link>
-                  )}
                   <span
                     className={`status-pill ${session.runtimeState?'disconnected':session.status}`}
                   >
@@ -2920,7 +2989,7 @@ export function Sessions() {
                         session.id,
                       ) ? (
                         <>
-                          <UserCheck size={13} />
+                          <UserCheck size={13} aria-hidden="true" />
                           {t(
                             'sessions.assignment.assigned',
                             {
@@ -2931,7 +3000,7 @@ export function Sessions() {
                         </>
                       ) : (
                         <>
-                          <UserMinus size={13} />
+                          <UserMinus size={13} aria-hidden="true" />
                           {t(
                             'sessions.assignment.unassigned',
                             {
@@ -2949,8 +3018,9 @@ export function Sessions() {
               {!session.runtimeState && (session.status === 'initializing' || session.status === 'qr_ready') ? (
                 <div className="qr-placeholder">
                   <QrCode
-                    size={80}
+                    size={56}
                     className="qr-icon"
+                    aria-hidden="true"
                   />
                   <p>
                     {session.status ===
@@ -2986,87 +3056,124 @@ export function Sessions() {
                     </button>
                   )}
                 </div>
-              ) : (
-                <div className="session-info">
-                  <div className="info-row">
-                    <span className="info-label">
-                      {t(
-                        'sessions.card.phone',
-                      )}
-                    </span>
-                    <span className="info-value">
-                      {session.phone || '—'}
-                    </span>
-                  </div>
-                  <div className="info-row">
-                    <span className="info-label">
-                      {t(
-                        'sessions.card.sessionId',
-                      )}
-                    </span>
-                    <span className="info-value mono">
-                      {session.id.substring(
-                        0,
-                        12,
-                      )}
-                    </span>
-                  </div>
-                  <div className="info-row">
-                    <span className="info-label">
-                      {t(
-                        'sessions.card.lastActive',
-                      )}
-                    </span>
-                    <span className="info-value">
-                      {formatLastActive(
-                        session.lastActive,
-                      )}
-                    </span>
-                  </div>
+              ) : null}
 
-                  {(session.status === 'failed' ||
-                    session.status ===
-                      'action_required') &&
-                  session.lastError ? (
-                    <div className="info-row session-error">
-                      <span className="info-label">
-                        {t(
-                          'sessions.card.error',
-                        )}
-                      </span>
-                      <span
-                        className="info-value error-text"
-                        title={
-                          session.lastError
-                        }
-                      >
-                        {session.lastError}
-                      </span>
-                    </div>
-                  ) : null}
-
-                  {session.restriction ? (
-                    <div className="info-row session-restriction">
-                      <span className="info-label">
-                        {t(
-                          'sessions.card.restriction',
-                        )}
-                      </span>
-                      <span
-                        className="info-value restriction-text"
-                        title={restrictionTitle(
-                          session.restriction,
-                          t,
-                        )}
-                      >
-                        {t(
-                          `sessions.restriction.${session.restriction.kind}`,
-                        )}
-                      </span>
-                    </div>
-                  ) : null}
+              <div className="session-info">
+                <div className="info-row">
+                  <span className="info-label">
+                    {t(
+                      'sessions.card.phone',
+                    )}
+                  </span>
+                  <span className="info-value bidi-isolate">
+                    {session.phone || '—'}
+                  </span>
                 </div>
-              )}
+                <div className="info-row">
+                  <span className="info-label">
+                    {t(
+                      'sessions.card.sessionId',
+                    )}
+                  </span>
+                  <span className="info-value mono bidi-isolate">
+                    {session.id.substring(
+                      0,
+                      12,
+                    )}
+                  </span>
+                </div>
+                <div className="info-row">
+                  <span className="info-label">
+                    {t(
+                      'sessions.card.lastActive',
+                    )}
+                  </span>
+                  <span className="info-value">
+                    {formatLastActive(
+                      session.lastActive,
+                    )}
+                  </span>
+                </div>
+                <div className="info-row">
+                  <span className="info-label">
+                    {t('proxies.title', { defaultValue: 'Proxy' })}
+                  </span>
+                  <span className="info-value-group">
+                    <ProxyBadge proxy={session.proxy} />
+                    {isAdmin && (
+                      <Link
+                        className="btn-inline-action"
+                        to={'/admin/proxies?session=' + encodeURIComponent(session.id)}
+                        onClick={event => event.stopPropagation()}
+                      >
+                        {proxyActionLabel}
+                      </Link>
+                    )}
+                  </span>
+                </div>
+                {(canManagePrincipals || ownerTeamLeader) && (
+                  <div className="info-row">
+                    <span className="info-label">
+                      {t('sessions.assignment.teamLabel', { defaultValue: 'Team' })}
+                    </span>
+                    <span className="info-value-group">
+                      {ownerTeamLeader ? <span className="info-value">{ownerTeamLeader}</span> : null}
+                      {canManagePrincipals && (
+                        <button
+                          type="button"
+                          className="btn-inline-action"
+                          onClick={() => openAssignmentModal(session)}
+                        >
+                          <Users size={14} aria-hidden="true" />
+                          {t('sessions.actions.manageAssignment', { defaultValue: 'Manage assignment' })}
+                        </button>
+                      )}
+                    </span>
+                  </div>
+                )}
+
+                {(session.status === 'failed' ||
+                  session.status ===
+                    'action_required') &&
+                session.lastError ? (
+                  <div className="info-row session-error">
+                    <span className="info-label">
+                      {t(
+                        'sessions.card.error',
+                      )}
+                    </span>
+                    <span
+                      className="info-value error-text"
+                      title={
+                        session.lastError
+                      }
+                    >
+                      {session.lastError}
+                    </span>
+                  </div>
+                ) : null}
+
+                {session.restriction ? (
+                  <div className="info-row session-restriction">
+                    <span className="info-label">
+                      {t(
+                        'sessions.card.restriction',
+                      )}
+                    </span>
+                    <span
+                      className="info-value restriction-text"
+                      title={restrictionTitle(
+                        session.restriction,
+                        t,
+                      )}
+                    >
+                      {t(
+                        `sessions.restriction.${session.restriction.kind}`,
+                      )}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
 
               <div className="card-actions">
                 <button
@@ -3077,34 +3184,18 @@ export function Sessions() {
                     )
                   }
                 >
-                  <Eye size={16} />
+                  <Eye size={16} aria-hidden="true" />
                   {t('sessions.actions.view')}
                 </button>
 
-                {canManagePrincipals && (
-                  <button
-                    className="btn-action"
-                    onClick={() =>
-                      openAssignmentModal(session)
-                    }
-                  >
-                    <Users size={16} />
-                    {t('sessions.actions.assignment', {
-                      defaultValue:
-                        session.ownerTeamLeaderId
-                          ? 'Assignment'
-                          : 'Assign',
-                    })}
-                  </button>
-                )}
-
-                {!isAdmin && session.runtimeState==='required' && <span>{t('sessionRecovery.contact')}</span>}
-                {isAdmin && <SessionRecoveryDialog id={session.id} name={session.name} refresh={fetchSessions}
-                  visible={session.runtimeState ? session.runtimeState !== 'remote' : !!session.savedProfileReview}
+                {!canRecoverSessions && session.runtimeState==='required' && <span>{t('sessionRecovery.contact')}</span>}
+                {canRecoverSessions && <SessionRecoveryDialog id={session.id} name={session.name} refresh={fetchSessions}
+                  visible={!!session.runtimeState || !!session.savedProfileReview}
                   onPair={canManageSessions ? handleShowQR : undefined}/>}
                 <SessionRuntimeControls
                   id={session.id}
                   name={session.name}
+                  runtimeState={session.runtimeState}
                   canRestart={isAdmin}
                   canPair={canManageSessions}
                   onOpenQr={handleShowQR}
@@ -3121,7 +3212,7 @@ export function Sessions() {
                         )
                       }
                     >
-                      <Square size={16} />
+                      <Square size={16} aria-hidden="true" />
                       {t(
                         'sessions.actions.stop',
                       )}
@@ -3133,14 +3224,14 @@ export function Sessions() {
                       'disconnected') ? (
                   <button
                     className="btn-action"
-                    disabled={starting.current.has(session.id)}
+                    disabled={Boolean(startingIds[session.id])}
                     onClick={() =>
                       void handleStart(
                         session.id,
                       )
                     }
                   >
-                    <Play size={16} />
+                    <Play size={16} aria-hidden="true" />
                     {t(
                       'sessions.actions.start',
                     )}
@@ -3148,14 +3239,14 @@ export function Sessions() {
                 ) : canStartSessions ? (
                   <button
                     className="btn-action"
-                    disabled={starting.current.has(session.id)}
+                    disabled={Boolean(startingIds[session.id])}
                     onClick={() =>
                       void handleStart(
                         session.id,
                       )
                     }
                   >
-                    <RefreshCw size={16} />
+                    <RefreshCw size={16} aria-hidden="true" />
                     {t(
                       'sessions.actions.reconnect',
                     )}
@@ -3217,7 +3308,8 @@ export function Sessions() {
                 )}
               </div>
             </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>

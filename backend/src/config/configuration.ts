@@ -410,6 +410,8 @@ export default () => ({
   // Chat-media archiving (opt-in): a copy of each message's media in the file store, addressable
   // after delivery. Independent of the inline base64 the message row already carries.
   chatMedia: {
+    // Opt in to user-initiated retrieval of a single missing attachment from WhatsApp Web.
+    onDemand: process.env.CHAT_MEDIA_ON_DEMAND === 'true',
     // Off by default: archiving doubles storage for media under the cap, since the inline copy stays.
     archiveEnabled: process.env.CHAT_MEDIA_ARCHIVE_ENABLED === 'true',
     // Extend archiving to media this account SENT. A sub-flag rather than a mode of its own, so what

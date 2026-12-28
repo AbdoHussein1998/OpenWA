@@ -155,7 +155,14 @@
     "refresh": "רענון",
     "errorGeneric": "אירעה שגיאה",
     "unknownError": "שגיאה לא ידועה",
-    "retry": "נסה שוב"
+    "retry": "נסה שוב",
+    "skipToContent": "דלג לתוכן הראשי",
+    "openMenu": "פתח תפריט ניווט",
+    "closeMenu": "סגור תפריט ניווט",
+    "navigation": "ניווט ראשי",
+    "openStandalone": "פתח בכרטיסייה חדשה",
+    "copy": "העתק",
+    "copied": "הועתק"
   },
   "theme": {
     "light": "בהיר",
@@ -281,7 +288,9 @@
       "send": "שליחת ההודעה נכשלה",
       "react": "התגובה להודעה נכשלה",
       "delete": "מחיקת ההודעה נכשלה",
-      "fileTooLarge": "הקובץ גדול מדי (מקסימום 18 MB)"
+      "fileTooLarge": "הקובץ גדול מדי (מקסימום 18 MB)",
+      "loadTemplates": "לא ניתן לטעון תבניות",
+      "sendFailedRestore": "שליחת ההודעה נכשלה. הטיוטה נשמרה לעריכה או שליחה חוזרת."
     },
     "loadMessagesError": "לא ניתן לטעון את ההודעות. בדקו את יומני השרת.",
     "messageStatus": {
@@ -290,6 +299,31 @@
       "delivered": "נמסר",
       "read": "נקרא",
       "failed": "נכשל"
+    },
+    "removeAttachment": "הסר קובץ מצורף",
+    "cancelReply": "בטל תגובה",
+    "loadingTemplates": "טוען תבניות…",
+    "noTemplates": "אין תבניות זמינות",
+    "templates": {
+      "title": "תבניות",
+      "searchPlaceholder": "חפש תבניות…",
+      "noMatches": "אין תבניות התואמות לחיפוש שלך.",
+      "varCount": "{{count}} משתנים",
+      "selected": "תבנית שמורה",
+      "useEditable": "השתמש כטקסט ניתן לעריכה",
+      "variablePlaceholder": "ערך",
+      "preview": "תצוגה מקדימה של תבנית",
+      "send": "שלח תבנית",
+      "incompatibleShort": "נקה קובץ מצורף או תגובה כדי להשתמש בתבנית שמורה.",
+      "replaceDraftConfirm": "להחליף את הטיוטה הקיימת בטקסט התבנית?",
+      "cancelRestoresDraft": "הטיוטה הקיימת שלך שמורה. ביטול ישחזר אותה ללא שינוי.",
+      "draftPreservedNotice": "הטיוטה הקודמת שלך נשמרה.",
+      "restoreDraft": "שחזר טיוטה קודמת",
+      "missingVariables": "מלא את כל משתני התבנית לפני השליחה: {{vars}}",
+      "quotaReached": "הגעת למגבלת שליחת תבניות",
+      "quotaRetry": "נוצלו {{used}} מתוך {{limit}}. נסה שוב בעוד כ-{{retryAfter}}.",
+      "quotaUsage": "נוצלו {{used}} מתוך {{limit}} שליחות תבניות שמורות בחלון 24 השעות האחרונות.",
+      "quotaRetryShort": "נסה שוב בעוד כ-{{retryAfter}}."
     }
   },
   "errorBoundary": {
@@ -308,7 +342,12 @@
     "help": "צריך עזרה?",
     "viewDocs": "לצפייה בתיעוד",
     "footer": "נבנה באהבה על ידי Yudhi Armyndharis וקהילת OpenWA",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "rememberMe": "זכור אותי במכשיר זה",
+    "rememberHint": "השאר לא מסומן במחשבים משותפים כדי שהמפתח יימחק בסגירת הכרטיסייה.",
+    "offlineHint": "בדוק את חיבור הרשת וזמינות השער ונסה שוב.",
+    "embedSessionNote": "הפעלות מוטמעות נשמרות בזיכרון בלבד ונמחקות בעת סגירה או טעינה מחדש.",
+    "sessionExpired": "תוקף ההפעלה פג או שהיא בוטלה. הזן את מפתח ה-API כדי להתחבר שוב."
   },
   "dashboard": {
     "title": "דאשבורד",
@@ -349,7 +388,11 @@
       "messages": "הודעות",
       "empty": "אין פעילות הודעות בתקופה זו.",
       "error": "לא ניתן לטעון את ניתוח ההודעות. בדקו את יומני השרת."
-    }
+    },
+    "disconnectConfirmTitle": "לנתק את ההפעלה?",
+    "disconnectConfirmBody": "פעולה זו תעצור את {{name}} ותסיים את חיבור WhatsApp הפעיל.",
+    "disconnectSuccess": "{{name}} נותקה.",
+    "disconnectError": "ניתוק ההפעלה נכשל"
   },
   "sessionStatus": {
     "created": "חדש",
@@ -372,7 +415,10 @@
       "all": "כל הסטטוסים",
       "active": "פעיל (מחובר)",
       "inactive": "לא פעיל",
-      "connecting": "מתחבר"
+      "connecting": "מתחבר",
+      "assignmentAll": "כל השיוכים",
+      "assigned": "משויכות",
+      "unassigned": "לא משויכות"
     },
     "empty": {
       "title": "לא נמצאו Sessions",
@@ -432,7 +478,8 @@
       "reconnect": "התחברות מחדש",
       "unlink": "ביטול קישור",
       "delete": "מחיקה",
-      "killStuck": "סגור תקוע"
+      "killStuck": "סגור תקוע",
+      "manageAssignment": "ניהול שיוך"
     },
     "toasts": {
       "readyTitle": "ה-Session מוכן",
@@ -500,6 +547,16 @@
       "tos_block": "נחסם על ידי WhatsApp",
       "proxy_block": "החיבור חסום",
       "until": "עד {{date}}"
+    },
+    "assignment": {
+      "teamLabel": "צוות",
+      "confirmAgent": "שייך נציג",
+      "confirmOwner": "העבר בעלות"
+    },
+    "summary": {
+      "ariaLabel": "מסנני סקירת הפעלות",
+      "connected": "הפעלות מחוברות",
+      "connectedHint": "מוכנות לשליחה וקבלה"
     }
   },
   "webhooks": {
@@ -630,7 +687,8 @@
       "deleteFailed": "מחיקת התבנית נכשלה: {{message}}",
       "copied": "שם התבנית הועתק"
     },
-    "sessionSelect": "Session"
+    "sessionSelect": "Session",
+    "new": "צור תבנית"
   },
   "apiKeys": {
     "title": "מפתחות API",
@@ -807,6 +865,27 @@
     }
   },
   "infrastructure": {
+    "media": {
+      "title": "מדיה בשיחות",
+      "hint": "יש לשמור ולהפעיל מחדש את השרת כדי להחיל שינויים בכל החיבורים.",
+      "downloadEnabled": "הורדת מדיה נכנסת",
+      "downloadEnabledHint": "הורדת קבצים מצורפים בעת קבלת הודעות חדשות.",
+      "onDemand": "טעינת מדיה חסרה בלחיצה",
+      "onDemandHint": "נדרשות הורדות פעילות וחיבור ל־WhatsApp Web. ייתכן שקבצים ישנים אינם זמינים.",
+      "timeoutMs": "זמן המתנה (שניות)",
+      "concurrency": "הורדות במקביל",
+      "maxBytes": "מגבלת הורדה ושליחה לקובץ (MiB)",
+      "archiveEnabled": "שמירת מדיה בארכיון",
+      "archiveEnabledHint": "עותק נוסף באחסון המוגדר תופס מקום נוסף.",
+      "archiveOutbound": "הכללת מדיה שנשלחה",
+      "archiveOutboundHint": "נדרשים ארכיון פעיל ונתוני קובץ זמינים.",
+      "archiveMaxBytes": "מגבלת קובץ בארכיון (MiB)",
+      "retentionDays": "שמירה (ימים)",
+      "retentionHint": "0 מציין שמירה ללא הגבלה. הזמן נספר מתאריך ההודעה גם כשהארכיון כבוי. ההודעות נשמרות.",
+      "confirm": "אני מאשר מחיקת קבצים ישנים מהארכיון אחרי הפעלה מחדש.",
+      "pinned": "מנוהל בהגדרות האתחול",
+      "invalid": "יש לבדוק את השדות ולאשר קיצור של תקופת השמירה."
+    },
     "title": "תשתית",
     "subtitle": "הגדרת השרת, מסד נתונים, מטמון, אחסון ומנוע WhatsApp",
     "saveConfig": "שמירת תצורה",
@@ -1232,6 +1311,15 @@
     "unknownAssignment": "Managed proxy names and capacity are estimates from the latest inventory. The server checks capacity and compatibility atomically.",
     "estimatedNewSlots": "Estimated new slots",
     "tracking": "Tracking operation. Completion is reported by the server.",
-    "unverifiedLocalHint": "מצב מקומי לא מאומת מופעל: ניתן לפרוס/להקצות פרוקסי לא בדוק ולהפעיל הפעלות Chromium או Baileys מוקצות ללא ראיית רשת חתומה. אין להשתמש בייצור."
+    "unverifiedLocalHint": "מצב מקומי לא מאומת מופעל: ניתן לפרוס/להקצות פרוקסי לא בדוק ולהפעיל הפעלות Chromium או Baileys מוקצות ללא ראיית רשת חתומה. אין להשתמש בייצור.",
+    "assignProxy": "שייך פרוקסי",
+    "reassign": "שייך פרוקסי מחדש",
+    "checkProxy": "בדוק פרוקסי",
+    "selectedSessionContext": "הפעלה מבוקשת:",
+    "returnToSessions": "חזרה להפעלות"
+  },
+  "agent": {
+    "title": "נציג",
+    "sessionDetailsToggle": "פרטי ההפעלה"
   }
 }

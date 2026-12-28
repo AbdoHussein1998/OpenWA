@@ -137,6 +137,7 @@ function ChatSidebar({
           <div className="chat-item-top">
             <span
               className="chat-item-name"
+              dir="auto"
               title={chat.name || chat.id}
             >
               {chat.name || chat.id.split('@')[0]}
@@ -245,10 +246,11 @@ function ChatSidebar({
             SEARCH
             ============================================================ */}
         <div className="chat-search-input">
-          <Search size={18} />
+          <Search size={18} aria-hidden="true" />
 
           <input
             type="text"
+            aria-label={t('chats.searchPlaceholder')}
             placeholder={t('chats.searchPlaceholder')}
             value={searchQuery}
             onChange={e => onSearchQueryChange(e.target.value)}

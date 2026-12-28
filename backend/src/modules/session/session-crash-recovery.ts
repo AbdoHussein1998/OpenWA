@@ -158,7 +158,7 @@ export class SessionCrashRecovery {
         !validDate(row.claimedAt) ||
         !validDate(row.leaseExpiresAt) ||
         row.claimedAt >= row.leaseExpiresAt ||
-        row.leaseExpiresAt > now
+        (row.leaseExpiresAt > now && !localEnabled)
       )
         return result('OWNER_FENCED');
       if (!['RUN', 'STOP', 'UNSPECIFIED'].includes(row.lifecycleIntent)) return result('RUNTIME_UNVERIFIED');

@@ -917,4 +917,86 @@ describe('durable session runtime attempts', () => {
       env.restore();
     }
   });
+
+  it('lets manual local-single-node review probe an unexpired prior runtime lease while keeping automatic recovery fenced', async () => {
+    const id = randomUUID();
+    const oldOwner = 'runtime:' + randomUUID();
+    const oldIncarnation = oldOwner.slice(8);
+    const attemptId = randomUUID();
+    const now = new Date();
+    const claim = new Date(now.getTime() - 10_000);
+    const unexpiredLease = new Date(now.getTime() + 50_000);
+    const sessionName = 'unexpired-' + id.slice(0, 8);
+    await ds.getRepository(Session).insert({
+      id,
+      name: sessionName,
+      status: SessionStatus.READY,
+      phone: '201100000002',
+      everStarted: true,
+      lifecycleIntent: 'RUN',
+      lifecycleGeneration: 1,
+      proxyConfigVersion: 1,
+      nodeId: oldOwner,
+      nodeUrl: null,
+      claimedAt: claim,
+      leaseExpiresAt: unexpiredLease,
+    });
+    await ds.getRepository(SessionRuntimeAttempt).insert({
+      id: attemptId,
+      sessionId: id,
+      ownerId: oldOwner,
+      incarnation: oldIncarnation,
+      lifecycleGeneration: 1,
+      proxyConfigVersion: 1,
+      runtimeKind: 'chromium-direct',
+      providerFingerprint: 'fp-unexpired',
+      retirementKind: 'chromium-direct',
+      retirementReference: null,
+      state: 'ACTIVE',
+      reservedAt: new Date(claim.getTime() + 1000),
+      retiredAt: null,
+    });
+    const probe = jest.fn();
+    const env = jest.replaceProperty(process, 'env', { ...process.env, SESSION_RECOVERY_MODE: 'local-single-node' });
+    const recovery = new SessionCrashRecovery(ds.getRepository(Session), ownership.nodeId, probe);
+    try {
+      // Automatic recovery still fences unexpired leases without probing.
+      expect(await recovery.recover(id)).toBe('OWNER_FENCED');
+      expect(probe).not.toHaveBeenCalled();
+
+      // Live owner still blocks manual review immediately.
+      probe.mockResolvedValueOnce({
+        verdict: 'LIVE_OWNER_OR_BROWSER',
+        profilePresent: true,
+        ownerAlive: true,
+        browserRunning: true,
+        browserCount: 1,
+      });
+      await expect(recovery.review(id, 'admin-1')).resolves.toMatchObject({
+        eligible: false,
+        result: 'RUNTIME_UNVERIFIED',
+        localProbe: { verdict: 'LIVE_OWNER_OR_BROWSER' },
+      });
+
+      // Dead owner + no browser becomes eligible immediately without waiting for TTL expiry.
+      probe.mockResolvedValueOnce({
+        verdict: 'NO_BROWSER_OWNER_DEAD',
+        profilePresent: true,
+        ownerAlive: false,
+        browserRunning: false,
+        browserCount: 0,
+      });
+      const review = await recovery.review(id, 'admin-1');
+      expect(review).toMatchObject({ eligible: true, canReconnect: true, revision: expect.any(String) });
+
+      // NODE_URL re-enables the lease fence immediately.
+      process.env.NODE_URL = 'http://peer.internal';
+      await expect(recovery.review(id, 'admin-1')).resolves.toMatchObject({
+        eligible: false,
+        result: 'OWNER_FENCED',
+      });
+    } finally {
+      env.restore();
+    }
+  });
 });

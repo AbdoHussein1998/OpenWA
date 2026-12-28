@@ -43,7 +43,7 @@ function MessageBodyBase({ text, className, enableLinks = true }: Props) {
   const nodes = parseMessageBody(text);
   const rendered = <>{nodes.map(renderNode)}</>;
   return (
-    <div className={className}>{enableLinks ? <Linkify options={linkifyOptions}>{rendered}</Linkify> : rendered}</div>
+    <div className={className} dir="auto">{enableLinks ? <Linkify options={linkifyOptions}>{rendered}</Linkify> : rendered}</div>
   );
 }
 

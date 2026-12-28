@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsBoolean, Matches, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsBoolean, IsObject, Matches, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { ToStrictBoolean, ToStrictNumber } from '../../../common/utils/strict-boolean';
 import type { BrowserType } from '../../../engine/browser/browser.types';
 
@@ -217,7 +217,86 @@ export class LoggingConfigDto {
   acknowledgeRetentionReduction?: boolean;
 }
 
+export class MediaConfigDto {
+  @ApiPropertyOptional()
+  @ToStrictBoolean()
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  downloadEnabled?: boolean;
+
+  @ApiPropertyOptional()
+  @ToStrictBoolean()
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  onDemand?: boolean;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 300000 })
+  @ToStrictNumber()
+  @ValidateIf((_, value) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(300000)
+  timeoutMs?: number;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 524288000 })
+  @ToStrictNumber()
+  @ValidateIf((_, value) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(524288000)
+  maxBytes?: number;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 32 })
+  @ToStrictNumber()
+  @ValidateIf((_, value) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(32)
+  concurrency?: number;
+
+  @ApiPropertyOptional()
+  @ToStrictBoolean()
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  archiveEnabled?: boolean;
+
+  @ApiPropertyOptional()
+  @ToStrictBoolean()
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  archiveOutbound?: boolean;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 524288000 })
+  @ToStrictNumber()
+  @ValidateIf((_, value) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(524288000)
+  archiveMaxBytes?: number;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 36500 })
+  @ToStrictNumber()
+  @ValidateIf((_, value) => value !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(36500)
+  retentionDays?: number;
+
+  @ApiPropertyOptional()
+  @ToStrictBoolean()
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  acknowledgeRetentionReduction?: boolean;
+}
+
 export class SaveConfigDto {
+  @ApiPropertyOptional({ type: () => MediaConfigDto })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => MediaConfigDto)
+  media?: MediaConfigDto;
+
   @ApiPropertyOptional({ type: () => LoggingConfigDto })
   @IsOptional()
   @ValidateNested()

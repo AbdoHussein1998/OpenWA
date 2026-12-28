@@ -141,6 +141,10 @@ import {
   Modal,
 } from '../components/Modal';
 
+import {
+  SessionRecoveryDialog,
+} from '../components/SessionRecoveryDialog';
+
 import ChatSidebar from '../components/chats/ChatSidebar';
 
 import ChatThread from '../components/chats/ChatThread';
@@ -464,6 +468,7 @@ export function Agent() {
     canReadTemplates,
     canStartSessions,
     canShutdownSessions,
+    canRecoverSessions,
   } =
     useRole();
 
@@ -618,6 +623,12 @@ export function Agent() {
   ] =
     useState(false);
 
+  const [
+    detailsOpen,
+    setDetailsOpen,
+  ] =
+    useState(false);
+
   /**
    * Stable copy of the latest generated QR for the currently assigned Session.
    *
@@ -690,6 +701,11 @@ export function Agent() {
       null,
     );
 
+  const wsServerErrorKeyRef =
+    useRef<string | null>(
+      null,
+    );
+
   const previousAssignedSessionIdRef =
     useRef(
       selectedSessionId,
@@ -738,6 +754,7 @@ export function Agent() {
 
   const {
     qrData,
+    qrError,
     pairingMode,
     phoneNumber,
     pairingCode,
@@ -938,6 +955,9 @@ export function Agent() {
         null;
 
       qrReadyNotifiedSessionRef.current =
+        null;
+
+      wsServerErrorKeyRef.current =
         null;
 
       previousAssignedSessionIdRef.current =
@@ -2848,6 +2868,9 @@ export function Agent() {
           return;
         }
 
+        wsServerErrorKeyRef.current =
+          null;
+
         void invalidateSessionMessages(
           event.sessionId,
         );
@@ -2862,6 +2885,45 @@ export function Agent() {
         invalidateSessionMessages,
         loadChats,
         sessionReady,
+      ],
+    );
+
+  const handleIncomingServerError =
+    useCallback(
+      (
+        event: {
+          code: string;
+          message: string;
+        },
+      ) => {
+        const key = `${selectedSessionIdRef.current}:${event.code}`;
+        if (wsServerErrorKeyRef.current === key) {
+          return;
+        }
+        wsServerErrorKeyRef.current = key;
+
+        console.warn('[Agent WS] Server error:', event.code, event.message);
+
+        if (
+          event.code === 'FORBIDDEN_EVENTS' ||
+          event.code === 'FORBIDDEN_SESSION'
+        ) {
+          showLoadChatsWarning(
+            t(
+              'agent.wsSubscriptionFailedTitle',
+              'Live updates unavailable',
+            ),
+            event.message ||
+              t(
+                'agent.wsSubscriptionFailedDescription',
+                'Could not subscribe to realtime updates for your assigned session.',
+              ),
+          );
+        }
+      },
+      [
+        showLoadChatsWarning,
+        t,
       ],
     );
 
@@ -2886,6 +2948,8 @@ export function Agent() {
           handleIncomingMessageEdited,
         onSubscribed:
           handleSubscriptionConfirmed,
+        onServerError:
+          handleIncomingServerError,
       }),
       [
         handleIncomingMessage,
@@ -2894,6 +2958,7 @@ export function Agent() {
         handleIncomingMessageReaction,
         handleIncomingMessageRevoked,
         handleIncomingQRCode,
+        handleIncomingServerError,
         handleIncomingSessionRestriction,
         handleIncomingSessionStatus,
         handleSubscriptionConfirmed,
@@ -3090,6 +3155,10 @@ export function Agent() {
   const loadingIdentity =
     agentQuery.isLoading ||
     sessionsQuery.isLoading;
+
+  const teamLeaderName =
+    agent?.teamLeaderName?.trim() ||
+    '';
 
   const refreshing =
     agentQuery.isFetching ||
@@ -3310,10 +3379,15 @@ export function Agent() {
           </h2>
 
           <p>
-            {t(
-              'agent.unassignedDescription',
-              'Your Team Leader has not assigned a WhatsApp session to this Agent account. Contact your Team Leader.',
-            )}
+            {teamLeaderName
+              ? t('agent.unassignedDescriptionNamed', {
+                  teamLeaderName,
+                  defaultValue: `${teamLeaderName} has not assigned a WhatsApp session to this Agent account. Contact ${teamLeaderName}.`,
+                })
+              : t(
+                  'agent.unassignedDescription',
+                  'Your Team Leader has not assigned a WhatsApp session to this Agent account. Contact your Team Leader.',
+                )}
           </p>
 
           <span className="agent-status">
@@ -3388,10 +3462,15 @@ export function Agent() {
           </h2>
 
           <p>
-            {t(
-              'agent.assignmentUnavailableDescription',
-              'Your Agent account has an assignment, but that session is not present in the sessions authorized for this API key. Refresh the page or contact your Team Leader.',
-            )}
+            {teamLeaderName
+              ? t('agent.assignmentUnavailableDescriptionNamed', {
+                  teamLeaderName,
+                  defaultValue: `Your Agent account has an assignment, but that session is not present in the sessions authorized for this API key. Refresh the page or contact ${teamLeaderName}.`,
+                })
+              : t(
+                  'agent.assignmentUnavailableDescription',
+                  'Your Agent account has an assignment, but that session is not present in the sessions authorized for this API key. Refresh the page or contact your Team Leader.',
+                )}
           </p>
 
           <code>
@@ -3412,7 +3491,34 @@ export function Agent() {
   }
 
   return (
-    <div className="agent-page chats-page">
+    <div className={`agent-page chats-page${sessionReady ? ' agent-page--ready' : ''}`}>
+      {sessionReady && (
+        <button
+          type="button"
+          className="agent-ready-summary"
+          aria-expanded={detailsOpen}
+          aria-controls="agent-session-details"
+          onClick={() => setDetailsOpen(open => !open)}
+        >
+          <span className="agent-ready-summary-main">
+            <strong dir="auto">{assignedSession.name}</strong>
+            <span className={`agent-status agent-status--${assignedSession.status}`}>
+              {assignedSession.runtimeState
+                ? t(`sessionRecovery.${assignedSession.runtimeState}`)
+                : statusLabel(assignedSession.status)}
+            </span>
+            <ProxyBadge proxy={assignedSession.proxy} />
+          </span>
+          <span className="agent-ready-summary-hint">
+            {t('agent.sessionDetailsToggle', { defaultValue: 'Session details' })}
+          </span>
+        </button>
+      )}
+
+      <div
+        id="agent-session-details"
+        className={`agent-ready-collapsible${sessionReady && !detailsOpen ? ' is-collapsed' : ''}`}
+      >
       <header className="agent-header">
         <div>
           <h1>
@@ -3423,10 +3529,15 @@ export function Agent() {
           </h1>
 
           <p>
-            {t(
-              'agent.description',
-              'Chat workspace for the WhatsApp session assigned by your Team Leader.',
-            )}
+            {teamLeaderName
+              ? t('agent.descriptionWithTeamLeader', {
+                  teamLeaderName,
+                  defaultValue: `Chat workspace for the WhatsApp session assigned by ${teamLeaderName}.`,
+                })
+              : t(
+                  'agent.description',
+                  'Chat workspace for the WhatsApp session assigned by your Team Leader.',
+                )}
           </p>
         </div>
 
@@ -3639,6 +3750,24 @@ export function Agent() {
                       )}
                 </button>
               )
+            )}
+
+            {canRecoverSessions && (
+              <SessionRecoveryDialog
+                id={assignedSession.id}
+                name={assignedSession.name}
+                refresh={reloadSessions}
+                visible={Boolean(
+                  assignedSession.runtimeState ||
+                    assignedSession.savedProfileReview,
+                )}
+                onPair={sessionId =>
+                  void handleShowQRRef.current(
+                    sessionId,
+                  )
+                }
+                buttonClassName="btn-secondary"
+              />
             )}
 
             {qrCodeReady && (
@@ -3855,6 +3984,19 @@ export function Agent() {
                           'agent.qrReadyControlHint',
                           'Use the green Show QR Code button in the Session controls above.',
                         )}
+                      </span>
+                    </div>
+                  ) : qrError ? (
+                    <div
+                      className="agent-session-warning agent-session-warning--error"
+                      role="alert"
+                    >
+                      <AlertCircle
+                        size={16}
+                      />
+
+                      <span>
+                        {qrError}
                       </span>
                     </div>
                   ) : (
@@ -4075,10 +4217,15 @@ export function Agent() {
           </strong>
 
           <span className="agent-info-secondary">
-            {t(
-              'agent.configuredPhoneHint',
-              'Configured by Team Leader',
-            )}
+            {teamLeaderName
+              ? t('agent.configuredPhoneHintNamed', {
+                  teamLeaderName,
+                  defaultValue: `Configured by ${teamLeaderName}`,
+                })
+              : t(
+                  'agent.configuredPhoneHint',
+                  'Configured by Team Leader',
+                )}
           </span>
         </article>
 
@@ -4138,6 +4285,7 @@ export function Agent() {
           </span>
         </article>
       </section>
+      </div>
 
       {!sessionReady ? (
         <div className="agent-state agent-state--compact">
@@ -4299,14 +4447,14 @@ export function Agent() {
                       </div>
 
                       <div className="room-contact-info">
-                        <h3>
+                        <h3 dir="auto">
                           {activeChat.name ||
                             activeChat.id.split(
                               '@',
                             )[0]}
                         </h3>
 
-                        <span className="room-contact-phone">
+                        <span className="room-contact-phone bidi-isolate">
                           {activeChat.isGroup
                             ? t(
                                 'chats.groupSubtitle',
@@ -4319,7 +4467,7 @@ export function Agent() {
                         </span>
 
                         <span
-                          className="room-contact-jid"
+                          className="room-contact-jid bidi-isolate"
                           title={
                             activeChat.id
                           }
@@ -4485,6 +4633,23 @@ export function Agent() {
                 </span>
               </div>
             </>
+          ) : qrError ? (
+            <div className="agent-qr-modal-loading" role="alert">
+              <AlertCircle
+                size={36}
+              />
+
+              <strong>
+                {t(
+                  'agent.qrLoadFailedTitle',
+                  'Unable to load QR code',
+                )}
+              </strong>
+
+              <span>
+                {qrError}
+              </span>
+            </div>
           ) : (
             <div className="agent-qr-modal-loading">
               <Loader2

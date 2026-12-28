@@ -109,6 +109,7 @@ export type MessageMedia = {
   filename?: string;
   data?: string;
   omitted?: boolean;
+  onDemand?: boolean;
   sizeBytes?: number;
 };
 

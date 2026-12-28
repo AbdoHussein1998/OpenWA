@@ -7,10 +7,11 @@ import {
   Param,
   Post,
   Res,
+  StreamableFile,
   GatewayTimeoutException,
   HttpException,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { IsUUID } from 'class-validator';
 import type { Response } from 'express';
 import { ApiCapability } from '../auth/capabilities/api-capability';
@@ -33,6 +34,20 @@ export class ChatHistoryController {
   @RequireCapability(ApiCapability.CHAT_READ)
   window(@Param('sessionId') s: string, @Param('chatId') c: string) {
     return this.history.window(s, c);
+  }
+
+  @Post(':messageId/media')
+  @ApiOperation({ summary: 'Load one chat attachment from storage or an active WhatsApp Web session when enabled' })
+  @ApiResponse({ status: 200, content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } })
+  @ApiResponse({ status: 404, description: 'Retrieval disabled, message missing or file unavailable' })
+  @ApiResponse({ status: 409, description: 'Session unavailable for retrieval' })
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @RequireCapability(ApiCapability.CHAT_READ)
+  async attachment(@Param('sessionId') s: string, @Param('chatId') c: string, @Param('messageId') id: string) {
+    const { buffer, mimetype } = await this.history.attachment(s, c, id);
+    return new StreamableFile(buffer, { type: mimetype, disposition: 'attachment' });
   }
 
   @Get('history-actions')

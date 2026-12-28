@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '../components/PageHeader';
 import { Modal } from '../components/Modal';
@@ -24,6 +24,17 @@ export function Proxies() {
   const [params,setParams]=useSearchParams();
   const rawId=params.get('operation') ?? '';
   const operationId=UUID_PATTERN.test(rawId) ? rawId : '';
+  const rawSessionParam = params.get('session') ?? '';
+  const requestedSessionId = UUID_PATTERN.test(rawSessionParam) ? rawSessionParam : '';
+  const requestedSessionQuery = useQuery({
+    queryKey: queryKeys.sessions,
+    queryFn: sessionApi.list,
+    enabled: !!requestedSessionId,
+    retry: false,
+  });
+  const requestedSession = requestedSessionId
+    ? requestedSessionQuery.data?.find(s => s.id === requestedSessionId)
+    : undefined;
   const [resumeId,setResumeId]=useState(operationId);
   const [action,setAction]=useState<Action|null>(null);
   const [busy,setBusy]=useState(false);
@@ -107,6 +118,23 @@ export function Proxies() {
       <button className="btn-secondary" disabled={busy} onClick={()=>{void caps.refetch();if(registry)refresh();}}>{t('proxies.refresh')}</button>
       <button className="btn-primary" disabled={!registry||busy||inventory.isError} onClick={()=>setAction({kind:'add'})}>{t('proxies.add')}</button>
     </>}/>
+    {requestedSessionId && (
+      <div className="proxy-context-banner" role="status">
+        <div className="proxy-context-info">
+          <strong>{t('proxies.selectedSessionContext', { defaultValue: 'Requested session:' })}</strong>
+          <span dir="auto">{requestedSession ? requestedSession.name : requestedSessionId.slice(0, 12)}</span>
+          {requestedSession && (
+            <>
+              <ProxyBadge proxy={requestedSession.proxy} />
+              <span>{t(`sessionStatus.${requestedSession.status}`, { defaultValue: requestedSession.status })}</span>
+            </>
+          )}
+        </div>
+        <Link className="btn-secondary" to="/sessions">
+          {t('proxies.returnToSessions', { defaultValue: 'Back to Sessions' })}
+        </Link>
+      </div>
+    )}
     {caps.isLoading && <p role="status">{t('proxies.loading')}</p>}
     {caps.isError && <p role="alert" className="proxy-warning">{t('proxies.capabilityUnavailable')} ({proxyErrorCode(caps.error)})</p>}
     {caps.isSuccess&&!registry&&<p className="proxy-warning">{t('proxies.registryDisabled')}</p>}
@@ -235,7 +263,14 @@ function ProxyDialog({offline,allowUnverified,action,registry,mutations,busy,err
   ));
   const endpoint={name:name.trim(),scheme,host:host.trim(),port:Number(port)};
   const endpointValid=!!endpoint.name&&endpoint.name.length<=100&&!!endpoint.host&&endpoint.host.length<=253&& !/[\s/@?#]/.test(endpoint.host)&&validCapacity(port)&&Number(port)<=65535;
-  const credsValid=secret!=='replace'||(username.length>=1&&username.length<=255&&password.length>=1&&password.length<=1024&&!/[\x00-\x1f\x7f]/.test(username+password)&&scheme!=='socks4');
+  const hasControlChar = (value: string) => {
+    for (let i = 0; i < value.length; i++) {
+      const code = value.charCodeAt(i);
+      if (code <= 0x1f || code === 0x7f) return true;
+    }
+    return false;
+  };
+  const credsValid=secret!=='replace'||(username.length>=1&&username.length<=255&&password.length>=1&&password.length<=1024&&!hasControlChar(username+password)&&scheme!=='socks4');
   const patch=proxy?endpointPatch(proxy,endpoint,secret,username,password):{};
   let allowed=registry;
   if(action.kind==='deploy'||action.kind==='assign') {

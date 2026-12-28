@@ -73,6 +73,7 @@ const ROLE_CAPABILITIES: Readonly<Record<ApiKeyRole, ReadonlySet<ApiCapability>>
     ApiCapability.SESSION_RESTART,
     ApiCapability.SESSION_START,
     ApiCapability.SESSION_SHUTDOWN,
+    ApiCapability.SESSION_PAIR,
 
     ApiCapability.CHAT_READ,
     ApiCapability.CHAT_HISTORY_MANAGE,
@@ -121,6 +122,7 @@ const ROLE_CAPABILITIES: Readonly<Record<ApiKeyRole, ReadonlySet<ApiCapability>>
     ApiCapability.SESSION_CONFIGURE,
     ApiCapability.SESSION_START,
     ApiCapability.SESSION_SHUTDOWN,
+    ApiCapability.SESSION_PAIR,
 
     ApiCapability.CHAT_READ,
     ApiCapability.CHAT_HISTORY_MANAGE,
@@ -161,8 +163,10 @@ const ROLE_CAPABILITIES: Readonly<Record<ApiKeyRole, ReadonlySet<ApiCapability>>
     ApiCapability.SESSION_CREATE,
     ApiCapability.SESSION_MANAGE,
     ApiCapability.SESSION_CONFIGURE,
+    ApiCapability.SESSION_RECOVER,
     ApiCapability.SESSION_START,
     ApiCapability.SESSION_SHUTDOWN,
+    ApiCapability.SESSION_PAIR,
 
     ApiCapability.CHAT_READ,
     ApiCapability.CHAT_OPERATE,
@@ -186,8 +190,10 @@ const ROLE_CAPABILITIES: Readonly<Record<ApiKeyRole, ReadonlySet<ApiCapability>>
 
   [ApiKeyRole.AGENT]: new Set([
     ApiCapability.SESSION_READ,
+    ApiCapability.SESSION_RECOVER,
     ApiCapability.SESSION_START,
     ApiCapability.SESSION_SHUTDOWN,
+    ApiCapability.SESSION_PAIR,
 
     ApiCapability.CHAT_READ,
     ApiCapability.CHAT_OPERATE,

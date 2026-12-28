@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotImplementedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, NotImplementedException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -7,8 +7,11 @@ import { EngineStatus } from '../../engine/interfaces/whatsapp-engine.interface'
 import { toNeutralJid } from '../../engine/identity/wa-id';
 import { SessionRestrictionStore } from '../session/session-restriction-store.service';
 import { MessageProjector } from '../session/message-projector.service';
-import { Message } from './entities/message.entity';
-import { MessageService, spendInlineMediaBudget, resolveMessageListInlineMediaBudgetBytes } from './message.service';
+import { Message, MessageDirection } from './entities/message.entity';
+import { inertMimetype, MessageService, spendInlineMediaBudget, resolveMessageListInlineMediaBudgetBytes } from './message.service';
+import { ChatMediaArchiveService } from '../chat-media/chat-media-archive.service';
+import { MEDIA_MESSAGE_TYPES } from '../session/message-row.mapper';
+import { isMediaDownloadEnabled } from '../../engine/adapters/inbound-media-cap';
 import { HistoryAdmission } from './chat-history-admission.service';
 import { Action, WINDOW, PAGE, MAX_DEPTH } from './chat-history.policy';
 
@@ -22,6 +25,7 @@ export class ChatHistoryService {
     private readonly restrictions: SessionRestrictionStore,
     private readonly config: ConfigService,
     private readonly projector: MessageProjector,
+    @Optional() private readonly archive?: ChatMediaArchiveService,
   ) {}
 
   private aliases(chat: string) {
@@ -74,7 +78,47 @@ export class ChatHistoryService {
       );
     }
     spendInlineMediaBudget(messages, cursor ? 0 : resolveMessageListInlineMediaBudgetBytes());
+    if (this.onDemandEnabled()) {
+      for (const message of messages) {
+        const media = message.metadata?.media as { omitted?: boolean; onDemand?: boolean } | undefined;
+        if (media?.omitted && MEDIA_MESSAGE_TYPES.has(message.type)) media.onDemand = true;
+      }
+    }
     return { messages, oldestCursor: messages.at(-1)?.id, hasOlderStored: keys.length > size };
+  }
+
+  private onDemandEnabled() {
+    return this.config.get('chatMedia.onDemand', false) === true && isMediaDownloadEnabled();
+  }
+
+  // The ordinary GET remains a storage-only read, including for deleted sessions.
+  async attachment(s: string, c: string, messageId: string) {
+    if (!this.onDemandEnabled()) throw new NotFoundException();
+    const aliases = this.aliases(c);
+    const row = await this.db.findOne({ where: { sessionId: s, chatId: In(aliases), waMessageId: messageId } });
+    if (!row || !MEDIA_MESSAGE_TYPES.has(row.type)) throw new NotFoundException();
+    try {
+      return await this.messages.getChatMedia(s, row.chatId, messageId);
+    } catch (error) {
+      if (!(error instanceof NotFoundException)) throw error;
+    }
+    if (!(row.metadata?.media as { omitted?: boolean })?.omitted) throw new NotFoundException();
+    const engine = this.engines.get(s);
+    if (!engine?.fetchChatAttachment || engine.getStatus() !== EngineStatus.READY || this.restrictions.get(s)) {
+      throw new ConflictException('Session unavailable');
+    }
+    const media = await engine.fetchChatAttachment(aliases, row.waMessageId);
+    if (!this.engines.isLive(s, engine) || engine.getStatus() !== EngineStatus.READY || this.restrictions.get(s)) {
+      throw new ConflictException('Session unavailable');
+    }
+    if (!media?.data || !media.mimetype || media.omitted) throw new NotFoundException('Media unavailable');
+    const ttl = this.config.get<number>('chatMedia.ttlDays', 0);
+    const withinRetention = !ttl || row.createdAt.getTime() >= Date.now() - ttl * 86400000;
+    const mayArchive = row.direction === MessageDirection.INCOMING || this.config.get('chatMedia.archiveOutbound', false);
+    if (withinRetention && mayArchive && this.archive?.enabled) {
+      await this.archive.archive({ ...row, metadata: { media } });
+    }
+    return { buffer: Buffer.from(media.data, 'base64'), mimetype: inertMimetype(media.mimetype) };
   }
 
   async execute(s: string, c: string, actor: string, action: Action, cursor?: string, signal?: AbortSignal) {

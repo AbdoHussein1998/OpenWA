@@ -306,9 +306,12 @@ export class SessionController {
     const check=await this.sessionService.runtimeCheck(id);
     const canRestart=RoleCapabilityPolicy.hasCapability(actor,ApiCapability.SESSION_RESTART);
     if (!canRestart) {
+      const canRecover=RoleCapabilityPolicy.hasCapability(actor,ApiCapability.SESSION_RECOVER);
       return {
         ...check,
-        ...(check.supportedActions ? { supportedActions: check.supportedActions.filter(a => a !== 'restart' && a !== 'review_recovery') } : {}),
+        ...(check.supportedActions
+          ? { supportedActions: check.supportedActions.filter(a => a !== 'restart' && (canRecover || a !== 'review_recovery')) }
+          : {}),
       };
     }
     return {...check,...await this.restarts!.review(id,actor.id)};
@@ -519,7 +522,7 @@ export class SessionController {
   }
 
   @Get(':sessionId/qr')
-  @RequireCapability(ApiCapability.SESSION_MANAGE)
+  @RequireCapability(ApiCapability.SESSION_PAIR)
   @ApiOperation({ summary: 'Get QR code for session authentication' })
   @ApiParam({ name: 'sessionId', description: 'Session ID' })
   @ApiResponse({
@@ -541,7 +544,7 @@ export class SessionController {
   }
 
   @Post(':sessionId/pairing-code')
-  @RequireCapability(ApiCapability.SESSION_MANAGE)
+  @RequireCapability(ApiCapability.SESSION_PAIR)
   @ApiOperation({ summary: 'Request an 8-char pairing code to link via phone number (alternative to QR)' })
   @ApiParam({ name: 'sessionId', description: 'Session ID' })
   @ApiResponse({ status: 201, description: 'Pairing code generated', type: PairingCodeResponseDto })

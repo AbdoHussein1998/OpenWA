@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenWA Embed Host Fixture</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: #f1f5f9;
+        color: #0f172a;
+        padding: 12px;
+      }
+      .host-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 12px;
+        font-size: 13px;
+      }
+      .host-bar button,
+      .host-bar a {
+        padding: 4px 10px;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        background: #fff;
+        color: #0f172a;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .openwa-slot {
+        width: 560px;
+        height: 480px;
+        max-width: 100%;
+        min-inline-size: 0;
+        min-block-size: 0;
+        border: 2px solid #94a3b8;
+        border-radius: 8px;
+        background: #fff;
+        overflow: hidden;
+        position: relative;
+      }
+      .openwa-slot > iframe {
+        display: block;
+        inline-size: 100%;
+        block-size: 100%;
+        border: 0;
+      }
+      .host-events {
+        margin-top: 10px;
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+        max-height: 120px;
+        overflow: auto;
+        background: #fff;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        padding: 6px 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="host-bar">
+      <strong>Host fixture</strong>
+      <button type="button" data-size="560x480">560×480</button>
+      <button type="button" data-size="800x600">800×600</button>
+      <button type="button" data-size="320x568">320×568</button>
+      <button type="button" data-size="1200x760">1200×760</button>
+      <a id="standalone-link" href="http://127.0.0.1:4173/" target="_blank" rel="noopener noreferrer">Open separately</a>
+    </div>
+    <div class="openwa-slot" id="slot">
+      <iframe
+        id="openwa-frame"
+        title="OpenWA workspace"
+        src="about:blank"
+        referrerpolicy="strict-origin-when-cross-origin"
+      ></iframe>
+    </div>
+    <pre class="host-events" id="events" aria-label="Received host messages"></pre>
+    <script>
+      const params = new URLSearchParams(window.location.search);
+      const target = params.get('src') || 'http://127.0.0.1:4173/?embed=1';
+      const frame = document.getElementById('openwa-frame');
+      const slot = document.getElementById('slot');
+      const events = document.getElementById('events');
+      const standalone = document.getElementById('standalone-link');
+      const w = params.get('w');
+      const h = params.get('h');
+      if (w) slot.style.width = `${Number(w)}px`;
+      if (h) slot.style.height = `${Number(h)}px`;
+      frame.src = target;
+      try {
+        const u = new URL(target);
+        u.searchParams.delete('embed');
+        standalone.href = u.toString();
+      } catch {
+        standalone.href = target;
+      }
+      document.querySelectorAll('[data-size]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [bw, bh] = btn.getAttribute('data-size').split('x');
+          slot.style.width = `${bw}px`;
+          slot.style.height = `${bh}px`;
+        });
+      });
+      window.addEventListener('message', event => {
+        if (event.source !== frame.contentWindow) return;
+        const line = JSON.stringify({ origin: event.origin, data: event.data });
+        events.textContent = `${line}\n${events.textContent}`.slice(0, 4000);
+      });
+    </script>
+  </body>
+</html>

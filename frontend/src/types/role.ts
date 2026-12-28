@@ -36,6 +36,7 @@ export interface RoleCapabilities {
   canReadSessions: boolean;
   canStartSessions: boolean;
   canShutdownSessions: boolean;
+  canRecoverSessions: boolean;
 
   canOperateChats: boolean;
   canSendMessages: boolean;

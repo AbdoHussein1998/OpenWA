@@ -52,8 +52,8 @@
   line-height: 1.5;
 }
 
-/* Mobile Responsive: stack as title -> subtitle -> actions */
-@media (max-width: 768px) {
+/* Mobile Responsive: stack as title -> subtitle -> actions (aligned with Layout <768px) */
+@media (max-width: 767px) {
   .page-header {
     grid-template-columns: 1fr;
     grid-template-areas:

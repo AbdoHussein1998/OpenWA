@@ -10,7 +10,7 @@ export const WS_EVENT_CAPABILITIES: Readonly<Record<(typeof SUBSCRIBABLE_EVENTS)
   'message.reaction': ApiCapability.CHAT_READ,
   'message.edited': ApiCapability.CHAT_READ,
   'session.status': ApiCapability.SESSION_READ,
-  'session.qr': ApiCapability.SESSION_MANAGE,
+  'session.qr': ApiCapability.SESSION_PAIR,
   'session.connection_stage': ApiCapability.SESSION_READ,
   'session.authenticated': ApiCapability.SESSION_READ,
   'session.disconnected': ApiCapability.SESSION_READ,

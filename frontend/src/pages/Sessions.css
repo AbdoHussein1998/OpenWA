@@ -1,11 +1,14 @@
 .sessions-page {
-  padding: 2rem;
+  padding: 1.5rem;
   width: 100%;
+  min-inline-size: 0;
   box-sizing: border-box;
+  container-type: inline-size;
+  container-name: sessions-page;
 }
 
 .sessions-page .page-header {
-  margin-bottom: 2rem;
+  margin-bottom: 1.25rem;
   width: 100%;
 }
 
@@ -13,17 +16,19 @@
 
 .sessions-page .filters-bar {
   display: flex;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
 }
 
 .sessions-page .search-input {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  flex: 1;
-  max-width: 400px;
-  padding: 0.75rem 1rem;
+  gap: 0.625rem;
+  flex: 1 1 220px;
+  max-width: 420px;
+  min-inline-size: 0;
+  padding: 0.625rem 0.875rem;
   background: var(--bg-white);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -36,6 +41,7 @@
 
 .sessions-page .search-input input {
   flex: 1;
+  min-inline-size: 0;
   border: none;
   background: none;
   font-size: 0.9375rem;
@@ -50,7 +56,8 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0 1rem;
+  padding: 0 0.875rem;
+  min-width: 170px;
   background: var(--bg-white);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -58,41 +65,61 @@
 
 .sessions-page .filter-group svg {
   color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 .sessions-page .filter-group .custom-select {
   flex: 1;
+  min-inline-size: 0;
 }
 
 .sessions-page .sessions-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 1.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr));
+  gap: 0.875rem;
   width: 100%;
+  min-inline-size: 0;
+  align-items: stretch;
+}
+
+.sessions-page .empty-state {
+  grid-column: 1 / -1;
 }
 
 .sessions-page .session-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-inline-size: 0;
   background: var(--bg-white);
   border-radius: 12px;
-  padding: 1.5rem;
+  padding: 0.875rem;
   box-shadow: var(--shadow-sm);
   border: 1px solid var(--border);
 }
 
 .sessions-page .card-header {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 1.25rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin-bottom: 0;
+  min-inline-size: 0;
 }
 
 .sessions-page .card-header h3 {
-  /* Inherits from H3 */
+  width: 100%;
+  min-inline-size: 0;
   margin: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 180px;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  max-width: none;
 }
 
 .sessions-page .qr-placeholder {
@@ -100,32 +127,37 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 2rem;
+  padding: 1.25rem 0.75rem;
   background: var(--bg-light);
   border-radius: var(--radius);
-  margin-bottom: 1rem;
+  margin-bottom: 0.25rem;
 }
 
 .sessions-page .qr-icon {
   color: var(--text-muted);
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.5rem;
 }
 
 .sessions-page .qr-placeholder p {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
+  text-align: center;
 }
 
 .sessions-page .session-info {
-  margin-bottom: 1rem;
+  margin-bottom: 0.25rem;
 }
 
 .sessions-page .info-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  padding: 0.5rem 0;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding: 0.35rem 0;
   border-bottom: 1px solid var(--border);
+  min-inline-size: 0;
 }
 
 .sessions-page .info-row:last-child {
@@ -133,109 +165,151 @@
 }
 
 .sessions-page .info-label {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   color: var(--text-secondary);
 }
 
 .sessions-page .info-value {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   color: var(--text-primary);
   font-weight: 500;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.sessions-page .info-value-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem 0.5rem;
+  min-inline-size: 0;
+}
+
+.sessions-page .btn-inline-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 28px;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-radius: 6px;
+  background: var(--bg-light);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.sessions-page .btn-inline-action:hover {
+  background: var(--bg-hover);
+  border-color: var(--primary);
+  color: var(--primary-text);
+  text-decoration: none;
+}
+
+.sessions-page .detail-id-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sessions-page .btn-copy-inline {
+  min-height: 32px;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.8125rem;
 }
 
 .sessions-page .info-value.mono {
-  font-family: monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .sessions-page .info-value.error-text {
   color: var(--error-text);
   font-weight: 500;
-  max-width: 60%;
-  text-align: right;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: 100%;
+  text-align: end;
+  overflow-wrap: anywhere;
 }
 
-/* Mirrors .error-text, in warning rather than error: a restriction is WhatsApp limiting the account,
-   not the gateway failing. --warning is :root-only and inherited by both themes, the same way
-   --error is, so it needs no dark-mode override. */
 .sessions-page .info-value.restriction-text {
   color: var(--warning-text);
   font-weight: 500;
-  max-width: 60%;
-  text-align: right;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: 100%;
+  text-align: end;
+  overflow-wrap: anywhere;
 }
 
 .sessions-page .card-actions {
   display: flex;
   gap: 0.5rem;
   flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
 }
 
 .sessions-page .btn-action {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
-  padding: 0.5rem 0.75rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
+  justify-content: center;
+  gap: 0.3rem;
+  min-height: 32px;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 600;
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.2s;
   background: var(--bg-light);
   border: 1px solid var(--border);
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 .sessions-page .btn-action:hover {
-  background: var(--bg-white);
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
   color: var(--text-primary);
 }
 
 .sessions-page .btn-action.danger {
   color: var(--error-text);
+  border-color: color-mix(in srgb, var(--error) 35%, transparent);
 }
 
 .sessions-page .btn-action.danger:hover {
-  background: rgba(239, 68, 68, 0.12);
-  border-color: rgba(239, 68, 68, 0.3);
+  background: rgba(185, 28, 28, 0.12);
+  border-color: rgba(185, 28, 28, 0.4);
+  color: #991b1b;
 }
 
-@media (max-width: 1400px) {
-  .sessions-page .sessions-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
+[data-theme='dark'] .sessions-page .btn-action.danger:hover {
+  color: #fca5a5;
 }
 
-@media (max-width: 1000px) {
-  .sessions-page .sessions-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (max-width: 600px) {
-  .sessions-page .sessions-grid {
-    grid-template-columns: 1fr;
-  }
-
+@media (max-width: 767px) {
   .sessions-page {
-    padding: 1rem;
+    padding: 0.875rem;
+  }
+
+  .sessions-page .page-header {
+    margin-bottom: 0.875rem;
   }
 
   .sessions-page .filters-bar {
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 0.625rem;
   }
 
   .sessions-page .search-input {
     max-width: none;
+    flex: 1 1 auto;
   }
 
   .sessions-page .filter-group {
@@ -243,31 +317,31 @@
     justify-content: space-between;
   }
 
-  .sessions-page .filter-group .custom-select {
-    flex: 1;
-  }
-
   .sessions-page .btn-primary {
     width: 100%;
     justify-content: center;
   }
 
-  .sessions-page .session-card {
-    padding: 1rem;
-  }
-
-  .sessions-page .card-actions {
-    flex-direction: column;
-  }
-
   .sessions-page .card-actions .btn-action {
-    justify-content: center;
+    flex: 1 1 auto;
   }
 }
 
-@media (max-width: 480px) {
+@media (max-height: 600px) {
   .sessions-page {
     padding: 0.75rem;
+  }
+
+  .sessions-page .page-header {
+    margin-bottom: 0.625rem;
+  }
+
+  .sessions-page .page-header__subtitle {
+    display: none;
+  }
+
+  .sessions-page .filters-bar {
+    margin-bottom: 0.625rem;
   }
 }
 
@@ -683,7 +757,7 @@
   font-size: 0.8125rem;
   font-weight: 600;
   background: var(--primary);
-  color: white;
+  color: var(--text-on-primary);
   border: none;
   border-radius: 6px;
   cursor: pointer;
@@ -863,8 +937,8 @@
   outline-offset: 2px;
 }
 
-.session-start-feedback { padding: .6rem .85rem; border-inline-start: 3px solid currentColor; overflow-wrap:anywhere; font-size:.9rem; }
-.session-runtime-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.session-runtime-status { font-size: .85rem; opacity: .9; overflow-wrap: anywhere; }
-.session-runtime-reason { opacity: .85; }
-.session-recovery-probe { display: grid; gap: .25rem; margin-block: .6rem; padding: .6rem .75rem; border: 1px solid var(--border, rgba(255,255,255,.12)); border-radius: 6px; font-size: .88rem; }
+.sessions-page .session-start-feedback { padding: .6rem .85rem; border-inline-start: 3px solid currentColor; overflow-wrap:anywhere; font-size:.9rem; }
+.sessions-page .session-runtime-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.sessions-page .session-runtime-status { font-size: .85rem; opacity: .9; overflow-wrap: anywhere; }
+.sessions-page .session-runtime-reason { opacity: .85; }
+.sessions-page .session-recovery-probe { display: grid; gap: .25rem; margin-block: .6rem; padding: .6rem .75rem; border: 1px solid var(--border, rgba(255,255,255,.12)); border-radius: 6px; font-size: .88rem; }

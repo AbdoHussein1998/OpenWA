@@ -422,7 +422,45 @@ export class InfraConfigLoggingDto {
   archiveLevel!: string;
 }
 
+export class InfraConfigMediaDto {
+  @ApiProperty({ example: true })
+  downloadEnabled!: boolean;
+
+  @ApiProperty({ example: false })
+  onDemand!: boolean;
+
+  @ApiProperty({ example: 30000 })
+  timeoutMs!: number;
+
+  @ApiProperty({ example: 52428800 })
+  maxBytes!: number;
+
+  @ApiProperty({ example: 4 })
+  concurrency!: number;
+
+  @ApiProperty({ example: false })
+  archiveEnabled!: boolean;
+
+  @ApiProperty({ example: false })
+  archiveOutbound!: boolean;
+
+  @ApiProperty({ example: 26214400 })
+  archiveMaxBytes!: number;
+
+  @ApiProperty({ example: 0 })
+  retentionDays!: number;
+
+  @ApiProperty({ type: [String], description: 'Fields controlled by the host or startup configuration.' })
+  pinned!: string[];
+
+  @ApiProperty()
+  pendingRestart!: boolean;
+}
+
 export class InfraConfigResponseDto {
+  @ApiProperty({ type: InfraConfigMediaDto })
+  media!: InfraConfigMediaDto;
+
   @ApiProperty({ type: InfraConfigLoggingDto })
   logging!: InfraConfigLoggingDto;
 

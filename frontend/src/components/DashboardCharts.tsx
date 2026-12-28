@@ -79,6 +79,12 @@ export function DashboardCharts() {
     .slice(0, 8)
     .map(c => ({ name: c.chatName || shortChat(c.chatId), count: c.messageCount }));
   const hasData = timeSeries.length > 0 || byType.length > 0 || topChats.length > 0;
+  const tooltipContentStyle = {
+    backgroundColor: 'var(--bg-white)',
+    borderColor: 'var(--border)',
+    color: 'var(--text-primary)',
+    borderRadius: '8px',
+  };
 
   return (
     <section className="dashboard-charts">
@@ -127,7 +133,7 @@ export function DashboardCharts() {
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="label" tick={{ fontSize: 12, fill: 'var(--text-secondary)' }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: 'var(--text-secondary)' }} />
-                <Tooltip />
+                <Tooltip contentStyle={tooltipContentStyle} labelStyle={{ color: 'var(--text-primary)' }} />
                 <Legend />
                 <Area
                   type="monotone"
@@ -161,7 +167,7 @@ export function DashboardCharts() {
                       <Cell key={entry.name} fill={colorForType(entry.name)} />
                     ))}
                   </Pie>
-                  <Tooltip />
+                  <Tooltip contentStyle={tooltipContentStyle} labelStyle={{ color: 'var(--text-primary)' }} />
                   <Legend />
                 </PieChart>
               </ResponsiveContainer>
@@ -183,7 +189,7 @@ export function DashboardCharts() {
                     width={120}
                     tick={{ fontSize: 12, fill: 'var(--text-secondary)' }}
                   />
-                  <Tooltip />
+                  <Tooltip contentStyle={tooltipContentStyle} labelStyle={{ color: 'var(--text-primary)' }} />
                   <Bar dataKey="count" name={t('dashboard.charts.messages')} fill="#25d366" radius={[0, 4, 4, 0]} />
                 </BarChart>
               </ResponsiveContainer>

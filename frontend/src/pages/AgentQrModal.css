@@ -133,9 +133,9 @@
   justify-content: center;
   gap: 0.45rem;
   padding: 0.625rem 0.9rem;
-  border: 1px solid #15803d;
+  border: 1px solid #166534;
   border-radius: var(--radius);
-  background: #16a34a;
+  background: #15803d;
   color: #fff;
   font: inherit;
   font-size: 0.875rem;
@@ -149,8 +149,8 @@
 }
 
 :where(.agent-page) .agent-show-qr-btn:hover:not(:disabled) {
-  background: #15803d;
-  border-color: #166534;
+  background: #166534;
+  border-color: #14532d;
   box-shadow: 0 6px 16px rgba(22, 163, 74, 0.2);
   transform: translateY(-1px);
 }

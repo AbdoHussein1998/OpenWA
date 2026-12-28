@@ -263,14 +263,14 @@
 /* Positive action (Enable / Activate): the one solid brand-green CTA, so an action never reads
    the same as the passive "Active" state below. */
 .plugins-page .btn-toggle.enable {
-  background: var(--primary, #25d366);
-  border: 1px solid var(--primary, #25d366);
-  color: #fff;
+  background: var(--primary);
+  border: 1px solid var(--primary);
+  color: var(--text-on-primary);
 }
 
 .plugins-page .btn-toggle.enable:hover {
-  background: #16a34a;
-  border-color: #16a34a;
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 
 .plugins-page .btn-toggle.disable {
@@ -587,7 +587,7 @@
 .plugins-page .btn-update {
   padding: 0.75rem 1.5rem;
   background: #f59e0b;
-  color: white;
+  color: #1c1917;
   border: none;
   border-radius: 8px;
   font-size: 0.9375rem;
@@ -609,7 +609,7 @@
 }
 
 /* Responsive */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .plugins-page {
     padding: 1rem;
   }
@@ -899,7 +899,7 @@
 .plugins-page .install-tab.active,
 .plugins-page .config-modal .modal-tab.active {
   background: var(--primary);
-  color: #fff;
+  color: var(--text-on-primary);
 }
 
 /* Keep the inactive tabs legible against the pill's light track and give them a hover affordance so

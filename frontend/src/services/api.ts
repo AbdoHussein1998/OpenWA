@@ -12,7 +12,7 @@
 // Centralized API client with TypeScript types
 
 import { warnIfInsecureHttpUrl } from '../utils/urlSecurity';
-import { clearStoredApiKey, getStoredApiKey } from '../utils/authStorage';
+import { clearStoredApiKey, getStoredApiKey, notifyAuthExpired } from '../utils/authStorage';
 import type { UserRole } from '../types/role';
 import type { SessionProxy } from '../types/proxy';
 import { createProxyClient } from './proxyClient';
@@ -154,6 +154,7 @@ export interface Agent {
   name: string;
   email: string | null;
   teamLeaderId: string;
+  teamLeaderName?: string | null;
   assignedSessionId: string | null;
   /**
    * Stored-template send quota for the rolling previous 24 hours.
@@ -578,7 +579,7 @@ export interface ChatMessage {
   timestamp?: number;
   createdAt: string;
   metadata?: {
-    media?: { mimetype: string; filename?: string; data?: string; omitted?: boolean; sizeBytes?: number };
+    media?: { mimetype: string; filename?: string; data?: string; omitted?: boolean; sizeBytes?: number; onDemand?: boolean };
     quotedMessage?: { id: string; body: string };
     reactions?: Record<string, string>;
     call?: { video: boolean; missed: boolean };
@@ -904,9 +905,22 @@ export interface InfraStatus {
   envPinned?: string[];
 }
 
+export interface MediaSettings {
+  downloadEnabled: boolean;
+  onDemand: boolean;
+  timeoutMs: number;
+  maxBytes: number;
+  concurrency: number;
+  archiveEnabled: boolean;
+  archiveOutbound: boolean;
+  archiveMaxBytes: number;
+  retentionDays: number;
+}
+
 // Saved infrastructure config (from data/.env.generated) used to hydrate the form.
 // Secrets are never returned — `*Set` flags indicate whether a value is stored.
 export interface SavedConfig {
+  media?: MediaSettings & { pinned: (keyof MediaSettings)[]; pendingRestart: boolean };
   database: {
     type: 'sqlite' | 'postgres';
     builtIn: boolean;
@@ -943,6 +957,7 @@ export interface SavedConfig {
 }
 
 export interface SaveConfigPayload {
+  media?: Partial<MediaSettings> & { acknowledgeRetentionReduction?: boolean };
   database?: {
     type: 'sqlite' | 'postgres';
     builtIn?: boolean;
@@ -1040,6 +1055,9 @@ export interface SearchResults {
 async function handleErrorResponse<T>(response: Response): Promise<T> {
   if (response.status === 401) {
     clearStoredApiKey();
+    if (notifyAuthExpired()) {
+      return new Promise<T>(() => {});
+    }
     if (typeof window !== 'undefined') {
       window.location.assign('/');
       return new Promise<T>(() => {});
@@ -1154,7 +1172,7 @@ async function requestText(endpoint: string): Promise<string> {
 }
 
 /** Like {@link request} but returns a Blob — e.g. for status media downloads. */
-async function requestBlob(endpoint: string): Promise<Blob> {
+async function requestBlob(endpoint: string, options?: Pick<RequestInit, 'method' | 'signal'>): Promise<Blob> {
   const url = `${API_BASE_URL}${endpoint}`;
 
   // Retrieve the active credential from either browser storage.
@@ -1164,7 +1182,7 @@ async function requestBlob(endpoint: string): Promise<Blob> {
     ...(apiKey ? { 'X-API-Key': apiKey } : {}),
   };
 
-  const response = await fetch(url, { headers });
+  const response = await fetch(url, { ...options, headers });
 
   if (!response.ok) {
     return handleErrorResponse<Blob>(response);
@@ -1321,6 +1339,10 @@ export const sessionApi = {
       }`,
       { signal },
     ),
+  // Explicit user action. The session-scoped POST can retrieve a missing file from WhatsApp.
+  loadChatAttachment: (id: string, chatId: string, messageId: string, signal: AbortSignal) =>
+    requestBlob(historyPath(id, chatId) + encodeURIComponent(messageId) + '/media', { method: 'POST', signal }),
+
   // A message's stored media, fetched on demand. The message list carries its media inline only up to
   // MESSAGE_LIST_INLINE_MEDIA_BUDGET_BYTES; past that budget the payload arrives as the
   // `{ omitted: true, sizeBytes }` marker and the bytes are only reachable here. Served as an

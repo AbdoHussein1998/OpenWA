@@ -31,7 +31,7 @@
 
 **OpenWA** is a free, open-source WhatsApp API Gateway designed for developers who need full control over their messaging infrastructure—without vendor lock-in or hidden paywalls.
 
-Built on a **pluggable architecture**, OpenWA lets you select database engines (SQLite/PostgreSQL), backup/migration storage backends (Local/S3), and cache layers (disabled/Redis) through configuration rather than application-code changes. Message media itself is returned inline to API and webhook consumers; it is not automatically persisted to the storage backend.
+OpenWA supports SQLite or PostgreSQL, local or S3-compatible file storage, and optional Redis caching. Archived chat attachments and status media use the configured file store. Inline message data stays in the database. See the [S3 administrator guide](./docs/storage/README.md) before switching an existing installation.
 
 |                               |                                                                                                                                          |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -134,7 +134,7 @@ For any deployment where ethical, legal, or regulatory compliance matters (healt
 | SQLite           | ✅     | Zero-config embedded database            |
 | PostgreSQL       | ✅     | Production-grade database                |
 | Redis Cache      | ✅     | Optional performance caching             |
-| S3/MinIO Storage | ✅     | Media-directory backup/migration backend |
+| S3/MinIO Storage | ✅     | Archived chat and status media, with export and import |
 | Docker           | ✅     | One-command deployment                   |
 | Health Checks    | ✅     | Kubernetes-ready probes                  |
 | Data Migration   | ✅     | Export/import between backends           |
@@ -427,7 +427,10 @@ Comprehensive documentation is available in the `docs/` folder:
 | [Database](./docs/05-database-design.md)                | Data models and migrations   |
 | [API Spec](./docs/06-api-specification.md)              | Complete API reference       |
 | [Development](./docs/08-development-guidelines.md)      | Coding standards             |
-| [Migration Guide](./docs/14-migration-guide.md)         | Database & storage migration |
+| [Final session storage plan](./docs/storage/session-storage.md) | Session paths, unchanged local Brave profiles and deleted-session archive |
+| [S3 administrator guide](./docs/storage/README.md)      | Current single-bucket setup, permissions and operation |
+| [S3 readiness audit](./docs/storage/audit.md)           | Deployment findings and recommended changes |
+| [Local to S3 migration](./docs/storage/migration.md)    | Backup and recovery for the current single-bucket layout |
 
 ---
 

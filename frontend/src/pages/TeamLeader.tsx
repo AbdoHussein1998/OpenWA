@@ -48,6 +48,14 @@ import {
 } from '../hooks/useToast';
 
 import {
+  useRole,
+} from '../hooks/useRole';
+
+import {
+  SessionRecoveryDialog,
+} from '../components/SessionRecoveryDialog';
+
+import {
   useDocumentTitle,
 } from '../hooks/useDocumentTitle';
 
@@ -183,6 +191,10 @@ export function TeamLeader() {
 
   const toast =
     useToast();
+
+  const {
+    canRecoverSessions,
+  } = useRole();
 
   const meQuery =
     useTeamLeaderMeQuery();
@@ -1364,6 +1376,18 @@ export function TeamLeader() {
 
                                   Session
                                 </button>
+
+                                {session && canRecoverSessions && (
+                                  <SessionRecoveryDialog
+                                    id={session.id}
+                                    name={session.name}
+                                    refresh={sessionsQuery.refetch}
+                                    visible={Boolean(
+                                      session.runtimeState || session.savedProfileReview,
+                                    )}
+                                    buttonClassName="team-leader-action-btn"
+                                  />
+                                )}
 
                                 <button
                                   type="button"

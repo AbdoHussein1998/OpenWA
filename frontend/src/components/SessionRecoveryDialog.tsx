@@ -20,9 +20,11 @@ export function SessionRecoveryDialog({
   refresh,
   visible = true,
   onPair,
+  buttonClassName = 'btn-action',
 }: {
   visible?: boolean;
   onPair?: (id:string) => void;
+  buttonClassName?: string;
   id: string;
   name: string;
   refresh: () => Promise<unknown>;
@@ -93,7 +95,7 @@ export function SessionRecoveryDialog({
       : t('sessionRecovery.blocked');
   return (
     <>
-      {visible && <button type="button" className="btn-action" disabled={busy} onClick={() => void run()}>
+      {visible && <button type="button" className={buttonClassName} disabled={busy} onClick={() => void run()}>
         {t('sessionRecovery.review')}
       </button>}
       <Modal

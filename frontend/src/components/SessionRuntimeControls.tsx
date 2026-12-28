@@ -66,6 +66,7 @@ function writeStoredOperationId(id: string, operationId?: string): void {
 export function SessionRuntimeControls({
   id,
   name,
+  runtimeState,
   canRestart = false,
   canPair = false,
   onOpenQr,
@@ -74,6 +75,7 @@ export function SessionRuntimeControls({
 }: {
   id: string;
   name?: string;
+  runtimeState?: Session['runtimeState'];
   canRestart?: boolean;
   canPair?: boolean;
   onOpenQr?: (sessionId: string) => void;
@@ -101,6 +103,12 @@ export function SessionRuntimeControls({
       mountedRef.current = false;
     };
   }, []);
+
+  // Drop stale live-probe readouts (e.g. "Connected" / Restart) when the session moves to a recovery state.
+  useEffect(() => {
+    if (!runtimeState) return;
+    setCheck(prev => (prev && prev.state !== runtimeState ? undefined : prev));
+  }, [runtimeState]);
 
   // Tick cooldown display once per second while active.
   useEffect(() => {
@@ -205,14 +213,17 @@ export function SessionRuntimeControls({
     }
   };
 
+  const visibleCheck =
+    runtimeState && check && check.state !== runtimeState ? undefined : check;
+
   const canOfferRestart =
     canRestart &&
     !operation?.active &&
     cooldownSeconds === 0 &&
-    !!check?.revision &&
-    (check.supportedActions
-      ? check.supportedActions.includes('restart')
-      : check.state === 'connected' || check.state === 'unresponsive');
+    !!visibleCheck?.revision &&
+    (visibleCheck.supportedActions
+      ? visibleCheck.supportedActions.includes('restart')
+      : visibleCheck.state === 'connected' || visibleCheck.state === 'unresponsive');
 
   const submitRestart = async () => {
     if (!check?.revision || submitting) return;
@@ -252,7 +263,7 @@ export function SessionRuntimeControls({
     }
   };
 
-  const checkReason = reasonLabel(check?.reason);
+  const checkReason = reasonLabel(visibleCheck?.reason);
   const opReason = reasonLabel(operation?.reason);
 
   return (
@@ -287,10 +298,10 @@ export function SessionRuntimeControls({
             {t('sessionRuntime.fallback')}{' '}
             <time dateTime={fallbackAt}>{new Date(fallbackAt).toLocaleTimeString()}</time>
           </>
-        ) : check ? (
+        ) : visibleCheck ? (
           <>
-            {t(`sessionRuntime.state.${check.state}`)}{' '}
-            <time dateTime={check.checkedAt}>{new Date(check.checkedAt).toLocaleTimeString()}</time>
+            {t(`sessionRuntime.state.${visibleCheck.state}`)}{' '}
+            <time dateTime={visibleCheck.checkedAt}>{new Date(visibleCheck.checkedAt).toLocaleTimeString()}</time>
             {checkReason ? <span className="session-runtime-reason"> · {checkReason}</span> : null}
           </>
         ) : null}

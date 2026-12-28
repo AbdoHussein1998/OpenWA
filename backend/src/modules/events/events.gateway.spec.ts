@@ -167,9 +167,21 @@ describe('EventsGateway connection auth + subscribe re-validation', () => {
     expect(sock.join).not.toHaveBeenCalledWith(buildRoomName('sess-1', 'session.qr'));
   });
 
-  it('rejects an explicit mixed allowed/forbidden event request atomically', async () => {
+  it('allows AGENT to subscribe to session.qr alongside session status and chat events', async () => {
     authenticator.validateApiKey.mockResolvedValue({ role: ApiKeyRole.AGENT, allowedSessions: ['sess-1'] });
     const sock = makeSocket({ apiKey: 'agent' });
+    await gateway.handleConnection(asSocket(sock));
+    const res = (await gateway.handleMessage(
+      asSocket(sock), subscribeMsg('sess-1', ['session.status', 'session.qr', 'message.received']),
+    )) as WSSubscribedResponse;
+    expect(res.type).toBe('subscribed');
+    expect(res.events).toEqual(['session.status', 'session.qr', 'message.received']);
+    expect(sock.join).toHaveBeenCalledWith(buildRoomName('sess-1', 'session.qr'));
+  });
+
+  it('rejects an explicit mixed allowed/forbidden event request atomically', async () => {
+    authenticator.validateApiKey.mockResolvedValue({ role: ApiKeyRole.VIEWER, allowedSessions: ['sess-1'] });
+    const sock = makeSocket({ apiKey: 'viewer' });
     await gateway.handleConnection(asSocket(sock));
     const res = (await gateway.handleMessage(
       asSocket(sock), subscribeMsg('sess-1', ['message.received', 'session.qr']),

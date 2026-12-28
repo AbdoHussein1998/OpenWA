@@ -83,6 +83,7 @@ import {
 } from './inbound-media-cap';
 import { ConcurrencyLimiter } from '../../common/utils/concurrency-limiter';
 import { readWid } from '../types/whatsapp-web-js.types';
+import { toNeutralJid } from '../identity/wa-id';
 
 export interface WhatsAppWebJsConfig {
   sessionId: string;
@@ -807,6 +808,20 @@ export class WhatsAppWebJsAdapter extends EventEmitter implements IWhatsAppEngin
   }
 
   // ========== Gap Quick Wins Implementation ==========
+
+  async fetchChatAttachment(chatIds: string[], messageId: string): Promise<IncomingMessage['media']> {
+    this.ensureReady();
+    if (!isMediaDownloadEnabled()) return;
+    const client = this.client!;
+    const message = await withInboundDownloadTimeout(client.getMessageById(messageId), inboundMediaTimeoutMs())
+      .catch(() => null);
+    if (!message?.hasMedia || client !== this.client || readWid(message.id) !== messageId) return;
+    const peer = message.fromMe ? message.to : message.from;
+    if (!peer || !chatIds.includes(toNeutralJid(peer))) return;
+    const raw = message.rawData as { isViewOnce?: boolean; ephemeralDuration?: number };
+    if (message.isEphemeral || Number(raw?.ephemeralDuration) > 0 || raw?.isViewOnce) return;
+    return this.capInboundMediaFor(message);
+  }
 
   getChatHistory(
     chatId: string,

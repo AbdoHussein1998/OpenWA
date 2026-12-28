@@ -145,7 +145,14 @@
     "refresh": "Refresh",
     "errorGeneric": "An error occurred",
     "unknownError": "Unknown error",
-    "retry": "Retry"
+    "retry": "Retry",
+    "skipToContent": "Skip to main content",
+    "openMenu": "Open navigation menu",
+    "closeMenu": "Close navigation menu",
+    "navigation": "Primary navigation",
+    "openStandalone": "Open in new tab",
+    "copy": "Copy",
+    "copied": "Copied"
   },
   "theme": {
     "light": "Light",
@@ -264,7 +271,9 @@
       "send": "Failed to send message",
       "react": "Failed to react to message",
       "delete": "Failed to delete message",
-      "fileTooLarge": "File is too large (max 18 MB)"
+      "fileTooLarge": "File is too large (max 18 MB)",
+      "loadTemplates": "Unable to load templates",
+      "sendFailedRestore": "Message failed to send. Your draft is saved to edit or resend."
     },
     "loadMessagesError": "Couldn't load messages. Check the server logs.",
     "messageStatus": {
@@ -273,6 +282,31 @@
       "delivered": "Delivered",
       "read": "Read",
       "failed": "Failed"
+    },
+    "removeAttachment": "Remove attachment",
+    "cancelReply": "Cancel reply",
+    "loadingTemplates": "Loading templates…",
+    "noTemplates": "No templates available",
+    "templates": {
+      "title": "Templates",
+      "searchPlaceholder": "Search templates…",
+      "noMatches": "No templates match your search.",
+      "varCount": "{{count}} vars",
+      "selected": "Stored template",
+      "useEditable": "Use as editable text",
+      "variablePlaceholder": "Value",
+      "preview": "Template preview",
+      "send": "Send template",
+      "incompatibleShort": "Clear attachment or reply to use a stored template.",
+      "replaceDraftConfirm": "Replace your existing draft with this template text?",
+      "cancelRestoresDraft": "Your existing draft is saved. Cancel restores it unchanged.",
+      "draftPreservedNotice": "Your previous draft was kept.",
+      "restoreDraft": "Restore previous draft",
+      "missingVariables": "Fill in all template placeholders before sending: {{vars}}",
+      "quotaReached": "Template send limit reached",
+      "quotaRetry": "Used {{used}} of {{limit}}. Try again in about {{retryAfter}}.",
+      "quotaUsage": "Used {{used}} of {{limit}} stored-template sends in the rolling 24-hour window.",
+      "quotaRetryShort": "Retry in about {{retryAfter}}."
     }
   },
   "errorBoundary": {
@@ -291,7 +325,12 @@
     "help": "Need help?",
     "viewDocs": "Commuincate With ",
     "footer": "Made with ❤️ by Abdulrhman Al.Hakim Data Engineer  & Data Team",
-    "version": "v{{version}} · {{date}}"
+    "version": "v{{version}} · {{date}}",
+    "rememberMe": "Remember me on this device",
+    "rememberHint": "Leave unchecked on shared computers so the key clears when you close this tab.",
+    "offlineHint": "Check your network connection and gateway availability, then retry.",
+    "embedSessionNote": "Embedded sessions stay in memory only and clear when this frame closes or reloads.",
+    "sessionExpired": "Your session expired or was revoked. Enter your API key to sign in again."
   },
   "dashboard": {
     "title": "Dashboard",
@@ -332,7 +371,11 @@
       "messages": "Messages",
       "empty": "No message activity in this period.",
       "error": "Couldn't load message analytics. Check the server logs."
-    }
+    },
+    "disconnectConfirmTitle": "Disconnect session?",
+    "disconnectConfirmBody": "This will stop {{name}} and end its active WhatsApp connection.",
+    "disconnectSuccess": "Disconnected {{name}}.",
+    "disconnectError": "Failed to disconnect session"
   },
   "sessionStatus": {
     "created": "New",
@@ -355,7 +398,10 @@
       "all": "All Status",
       "active": "Active (Connected)",
       "inactive": "Inactive",
-      "connecting": "Connecting"
+      "connecting": "Connecting",
+      "assignmentAll": "All Assignment",
+      "assigned": "Assigned",
+      "unassigned": "Unassigned"
     },
     "empty": {
       "title": "No sessions found",
@@ -419,7 +465,8 @@
       "reconnect": "Reconnect",
       "unlink": "Unlink",
       "delete": "Delete",
-      "killStuck": "Kill Stuck"
+      "killStuck": "Kill Stuck",
+      "manageAssignment": "Manage assignment"
     },
     "toasts": {
       "readyTitle": "Session Ready",
@@ -483,6 +530,16 @@
       "tos_block": "Blocked by WhatsApp",
       "proxy_block": "Connection blocked",
       "until": "until {{date}}"
+    },
+    "assignment": {
+      "teamLabel": "Team",
+      "confirmAgent": "Assign agent",
+      "confirmOwner": "Transfer ownership"
+    },
+    "summary": {
+      "ariaLabel": "Session overview filters",
+      "connected": "Connected Sessions",
+      "connectedHint": "Ready to send and receive"
     }
   },
   "webhooks": {
@@ -611,7 +668,8 @@
       "deleteFailed": "Failed to delete template: {{message}}",
       "copied": "Template name copied"
     },
-    "sessionSelect": "Session"
+    "sessionSelect": "Session",
+    "new": "Create template"
   },
   "apiKeys": {
     "title": "API Keys",
@@ -789,6 +847,27 @@
     }
   },
   "infrastructure": {
+    "media": {
+      "title": "Chat media",
+      "hint": "Save configuration and restart the server to apply changes to all sessions.",
+      "downloadEnabled": "Download incoming media",
+      "downloadEnabledHint": "Download attachments as new messages arrive.",
+      "onDemand": "Load missing media on click",
+      "onDemandHint": "Requires downloads and a connected WhatsApp Web session. Older files may be unavailable.",
+      "timeoutMs": "Timeout (seconds)",
+      "concurrency": "Parallel downloads",
+      "maxBytes": "File limit for downloads and sends (MiB)",
+      "archiveEnabled": "Archive chat media",
+      "archiveEnabledHint": "Store an extra copy in the configured storage. This uses more space.",
+      "archiveOutbound": "Include sent media",
+      "archiveOutboundHint": "Requires archiving. Only files with available data can be saved.",
+      "archiveMaxBytes": "Archive file limit (MiB)",
+      "retentionDays": "Retention (days)",
+      "retentionHint": "0 keeps files indefinitely. Retention uses the message date and still applies when archiving is off. Message records are kept.",
+      "confirm": "I confirm that older archived files may be deleted after restart.",
+      "pinned": "Managed by startup configuration",
+      "invalid": "Check the chat media fields and confirm any reduction in retention."
+    },
     "title": "Infrastructure",
     "subtitle": "Configure server, database, cache, storage, and engine settings",
     "saveConfig": "Save Configuration",
@@ -1632,6 +1711,15 @@
     "unknownAssignment": "Managed proxy names and capacity are estimates from the latest inventory. The server checks capacity and compatibility atomically.",
     "estimatedNewSlots": "Estimated new slots",
     "tracking": "Tracking operation. Completion is reported by the server.",
-    "unverifiedLocalHint": "Unverified local mode is enabled: untested proxies can be deployed/assigned and assigned Chromium or Baileys sessions can start without signed network evidence. Do not use in production."
+    "unverifiedLocalHint": "Unverified local mode is enabled: untested proxies can be deployed/assigned and assigned Chromium or Baileys sessions can start without signed network evidence. Do not use in production.",
+    "assignProxy": "Assign proxy",
+    "reassign": "Reassign proxy",
+    "checkProxy": "Check proxy",
+    "selectedSessionContext": "Requested session:",
+    "returnToSessions": "Back to Sessions"
+  },
+  "agent": {
+    "title": "Agent",
+    "sessionDetailsToggle": "Session details"
   }
 }

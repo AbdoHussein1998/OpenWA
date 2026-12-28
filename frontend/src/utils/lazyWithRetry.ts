@@ -1,5 +1,6 @@
 import { lazy, type ComponentType } from 'react';
 import { loadChunkWithReload } from './chunkReload';
+import { safeSessionStorage } from './safeStorage';
 
 /**
  * Drop-in replacement for React.lazy that survives a stale-chunk failure after a redeploy: a failed
@@ -11,7 +12,7 @@ export function lazyWithRetry<T extends ComponentType<any>>(factory: () => Promi
   return lazy(() =>
     loadChunkWithReload(factory, {
       reload: () => window.location.reload(),
-      storage: window.sessionStorage,
+      storage: safeSessionStorage,
     }),
   );
 }
